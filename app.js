@@ -861,14 +861,24 @@ async function onAuthSuccess(session) {
 }
 
 // ==================== API HELPERS ====================
+async function getAccessToken_() {
+  if (currentSession?.access_token) return currentSession.access_token;
+  const { data } = await sbClient.auth.getSession();
+  if (data?.session?.access_token) {
+    currentSession = data.session;
+    return data.session.access_token;
+  }
+  return '';
+}
+
 async function gasGet(pathQuery, timeoutMs = 30000) {
-  const token = currentSession?.access_token || '';
+  const token = await getAccessToken_();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const sep = pathQuery.includes('?') ? '&' : '?';
+  const cleanQuery = String(pathQuery || '').replace(/^\?+/, '');
 
   try {
-    const res = await fetch(`${GAS_API_URL}?action=${pathQuery}${sep}token=${encodeURIComponent(token)}`, { signal: controller.signal });
+    const res = await fetch(`${GAS_API_URL}?action=${cleanQuery}&token=${encodeURIComponent(token)}`, { signal: controller.signal });
     const data = await res.json();
     if (data.status !== 'ok') {
       if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
@@ -884,7 +894,7 @@ async function gasGet(pathQuery, timeoutMs = 30000) {
 }
 
 async function gasPost(payloadObj, timeoutMs = 45000) {
-  const token = currentSession?.access_token || '';
+  const token = await getAccessToken_();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
