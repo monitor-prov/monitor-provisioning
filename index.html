@@ -537,46 +537,51 @@
                   <i class="fa-solid fa-circle-check"></i>
                 </div>
               </div>
-              <div class="grid grid-cols-4 gap-1.5 mt-3 pt-2 border-t ta-border text-center">
+              <div class="grid grid-cols-3 gap-1.5 mt-2.5 pt-2 border-t ta-border text-center">
                 <button type="button" id="psBoxINDIHOME" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'INDIHOME')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS IndiHome (CREATE/New Install)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS IndiHome (CREATE/New Install)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">IndiHome</div>
-                  <div id="psIndihomeToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psIndihomeToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxHSI" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'HSI')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS HSI &amp; WIFI (CREATE/New Install)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS HSI &amp; WIFI (CREATE/New Install)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">HSI</div>
-                  <div id="psHsiToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psHsiToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxDATIN" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DATIN')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS DATIN (ASTINET, VPN, Metro OLO)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS DATIN (ASTINET, VPN, Metro OLO)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DATIN</div>
-                  <div id="psDatinToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psDatinToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxTIF" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'TIF')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS TIF (VULA/BITSTREAM)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS TIF (VULA/BITSTREAM, METRONEXIA)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">TIF</div>
-                  <div id="psTifToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psTifToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
+                </button>
+                <button type="button" id="psBoxORBIT" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'ORBIT')"
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Orbit (WO Description: Delivery_Orbit)">
+                  <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Orbit</div>
+                  <div id="psOrbitToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxPDA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'PDA')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Pindah Alamat (PDA)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Pindah Alamat (PDA)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">PDA</div>
-                  <div id="psPdaToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psPdaToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxMO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'MO')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Modifikasi (MO)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Modifikasi (MO)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Modif</div>
-                  <div id="psMoToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psMoToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxDO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DO')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Cabut / DO">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Cabut / DO">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DO</div>
-                  <div id="psDoToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psDoToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
                 <button type="button" id="psBoxLAINNYA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'LAINNYA')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Lainnya">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Lainnya">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Lainnya</div>
-                  <div id="psLainnyaToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                  <div id="psLainnyaToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</div>
                 </button>
               </div>
             </div>
@@ -618,6 +623,9 @@
                 </button>
                 <button type="button" data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                   Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-cat="ORBIT" onclick="setCategory('ORBIT')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Orbit <span id="cntORBIT" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                 </button>
                 <button type="button" data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                   Lainnya <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
@@ -700,7 +708,7 @@
                 <thead>
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3.5 px-3 w-10 text-center">No</th>
-                    <th class="py-3.5 px-3 min-w-[230px]">SC &amp; Workorder</th>
+                    <th class="py-3.5 px-3 min-w-[265px]">SC &amp; Workorder</th>
                     <th class="py-3.5 px-3 min-w-[115px]">Service Area / STO</th>
                     <th class="py-3.5 px-3 min-w-[140px]">ODP</th>
                     <th class="py-3.5 px-3">Service No.</th>
@@ -1187,7 +1195,7 @@
     </div>
   </div>
 
-  <script src="parser.js?v=19"></script>
-  <script src="app.js?v=20"></script>
+  <script src="parser.js?v=21"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
