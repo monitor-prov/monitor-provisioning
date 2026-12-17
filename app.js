@@ -63,6 +63,37 @@ function isOrbitOrder(order) {
   return wos.some(w => String(w?.description || '').toLowerCase().includes('delivery_orbit'));
 }
 
+const NORMALIZED_STATUS_SET = new Set(['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED']);
+
+function getOrderProductName(order) {
+  if (isOrbitOrder(order)) return 'ORBIT';
+  return String(order?.product_name || '').trim();
+}
+
+function getCleanWoDescription(desc) {
+  const d = String(desc || '').trim();
+  if (!d || d === '-' || /^kpro\s*order$/i.test(d) || /^xpro\s*order$/i.test(d)) return '';
+  return d;
+}
+
+function getWoDisplayStatus(wo, order, totalWos) {
+  const raw = String(wo?.wo_status || '').trim().toUpperCase();
+  if (raw && raw !== '-' && !NORMALIZED_STATUS_SET.has(raw)) {
+    return raw;
+  }
+  // Fallback khusus single-WO jika DB lama masih menyimpan status hasil normalisasi (OPEN/PS/dll.)
+  if (totalWos === 1 && order) {
+    const candidates = [order.status_kpro, order.status_xpro, order.raw_status];
+    for (const c of candidates) {
+      const cu = String(c || '').trim().toUpperCase();
+      if (cu && cu !== '-' && !NORMALIZED_STATUS_SET.has(cu)) {
+        return cu;
+      }
+    }
+  }
+  return (raw && raw !== '-') ? raw : '';
+}
+
 function getOrderCategory(order) {
   // Case khusus: jika salah satu WO memiliki description mengandung "Delivery_Orbit" -> ORBIT
   if (isOrbitOrder(order)) return 'ORBIT';
@@ -85,7 +116,7 @@ function getPsBucket(order) {
   if (cat === 'ORBIT' || isOrbitOrder(order)) return 'ORBIT';
 
   const crm = String(order.effective_crm_type || order.crm_order_type || '').trim().toUpperCase();
-  const prod = String(order.product_name || '').trim().toUpperCase();
+  const prod = getOrderProductName(order).toUpperCase();
   const sc = String(order.sc_normalized || '').trim().toUpperCase();
 
   if (cat === 'DO') return 'DO';
@@ -200,9 +231,52 @@ function toTimeMs(isoStr) {
   return isNaN(t) ? 0 : t;
 }
 
-// Resolusi Status dari File Resmi: BIMA / KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS)
+function normalizeWoStatus(rawSt) {
+  const u = String(rawSt || '').trim().toUpperCase();
+  if (!u || u === '-') return '';
+  return FE_STATUS_MAP[u] || FE_XPRO_KELOMPOK_MAP[u] || u;
+}
+
+// Hitung status terbanyak (majority rule) untuk SC dengan >1 Workorder
+function getMajorityWoStatus(order) {
+  const wos = Array.isArray(order?.workorders) ? order.workorders : [];
+  if (wos.length <= 1) return null;
+
+  const counts = {};
+  wos.forEach(w => {
+    const norm = normalizeWoStatus(w?.wo_status);
+    if (!norm) return;
+    counts[norm] = (counts[norm] || 0) + 1;
+  });
+
+  const entries = Object.entries(counts);
+  if (!entries.length) return null;
+
+  const maxCount = Math.max(...entries.map(([, c]) => c));
+  const tied = entries.filter(([, c]) => c === maxCount).map(([st]) => st);
+
+  if (tied.length === 1) {
+    return { status: tied[0], count: maxCount, total: wos.length, isTie: false };
+  }
+
+  // Tie-break: pertahankan status_mapped DB jika termasuk seri, jika tidak ikuti prioritas
+  const dbMapped = String(order.status_mapped || '').trim().toUpperCase();
+  if (tied.includes(dbMapped)) {
+    return { status: dbMapped, count: maxCount, total: wos.length, isTie: true };
+  }
+  const prio = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
+  tied.sort((a, b) => {
+    const ia = prio.indexOf(a);
+    const ib = prio.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+  return { status: tied[0], count: maxCount, total: wos.length, isTie: true };
+}
+
+// Resolusi Status dari File Resmi: BIMA (majority WO jika multi-WO) / KPRO / XPRO
 function getSystemStatusInfo(order) {
-  const bimaStatus = order.status_mapped || 'OPEN';
+  const woMaj = getMajorityWoStatus(order);
+  const bimaStatus = (woMaj && !woMaj.isTie) ? woMaj.status : (order.status_mapped || 'OPEN');
   const bimaMs = toTimeMs(order.status_date);
 
   const xproRaw = String(order.status_xpro || '').toUpperCase();
@@ -262,7 +336,8 @@ function getEffectiveStatus(order) {
 }
 
 function isHsiOrder(order) {
-  return String(order.product_name || '').toUpperCase() === 'HSI' ||
+  if (isOrbitOrder(order)) return false;
+  return getOrderProductName(order).toUpperCase() === 'HSI' ||
          String(order.sc_normalized || '').toUpperCase().startsWith('SC');
 }
 
@@ -275,10 +350,11 @@ function getEffectiveBookingDate(order) {
 }
 
 function getEffectivePsDate(order) {
-  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA), Manual hanya fallback
+  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA termasuk majority WO), Manual hanya fallback
+  const sysInfo = getSystemStatusInfo(order);
   if (order.ps_date_kpro) return order.ps_date_kpro;
   if (order.ps_date_xpro) return order.ps_date_xpro;
-  if (order.status_mapped === 'PS' && order.status_date) return order.status_date;
+  if ((order.status_mapped === 'PS' || sysInfo.status === 'PS') && order.status_date) return order.status_date;
   if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
   if (order.ps_date) return order.ps_date;
   if (getEffectiveStatus(order) === 'PS') {
@@ -1289,7 +1365,7 @@ function refreshDropdownOptions() {
 
   syncWorkzoneOptionsBySA(true);
 
-  const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
+  const prods = [...new Set(allOrders.map(o => getOrderProductName(o)).filter(Boolean))].sort();
   syncTomSelectOptionsSafe(tsProduct, prods.map(p => ({ value: p, text: p })), true);
 
   const timFilterOpts = [
@@ -1474,7 +1550,7 @@ function updateSummaryAndTabCounts() {
     if (!matchesPeriode(o)) return;
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
-    if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
+    if (selectedProds.length > 0 && !selectedProds.includes(getOrderProductName(o))) return;
     const cat = getOrderCategory(o);
     counts[cat] = (counts[cat] || 0) + 1;
     tabTotal++;
@@ -1503,7 +1579,7 @@ function updateSummaryAndTabCounts() {
   allOrders.forEach(o => {
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
-    if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
+    if (selectedProds.length > 0 && !selectedProds.includes(getOrderProductName(o))) return;
 
     const effStatus = getEffectiveStatus(o);
     const cat = getOrderCategory(o);
@@ -2383,7 +2459,8 @@ async function deleteTeam(id) {
 
 // ==================== ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1 — 4 SERVICE AREA) ====================
 function isKproIndihome(order) {
-  const prod = String(order.product_name || '').toUpperCase();
+  if (isOrbitOrder(order)) return false;
+  const prod = getOrderProductName(order).toUpperCase();
   const sc = String(order.sc_normalized || '').toUpperCase();
   return prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
 }
@@ -2559,6 +2636,14 @@ function woStatusBadge(rawStatus) {
   return `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border whitespace-nowrap ${cls}">${esc(st)}</span>`;
 }
 
+function renderWoItemHtml(w, order, totalWos) {
+  const desc = getCleanWoDescription(w?.description);
+  const rawSt = getWoDisplayStatus(w, order, totalWos);
+  const descHtml = desc ? `<span class="ta-text-muted">• ${esc(desc)}</span>` : '';
+  const badgeHtml = woStatusBadge(rawSt);
+  return `<div class="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span>${descHtml}${badgeHtml}</div>`;
+}
+
 function fmtDate(iso) {
   if (!iso) return '-';
   return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -2625,12 +2710,12 @@ function getFilteredOrders() {
     if (sts.length > 0 && !sts.includes(getEffectiveStatus(o))) return false;
     if (slas.length > 0 && !slas.includes(getSlaPriority(o).bucket)) return false;
     if (kds.length > 0 && !kds.includes(o.kendala_sub)) return false;
-    if (prs.length > 0 && !prs.includes(o.product_name)) return false;
+    if (prs.length > 0 && !prs.includes(getOrderProductName(o))) return false;
     if (q) {
       const hay = [
         o.sc_normalized, o.secondary_ref, o.service_no, o.customer_name,
-        o.odp_display, o.teknisi_nama, timName, o.kendala_sub, o.kendala_kategori, sa,
-        ...(o.workorders || []).map(w => `${w.wo_number} ${w.description} ${w.wo_status || ''}`)
+        o.odp_display, getOrderProductName(o), o.teknisi_nama, timName, o.kendala_sub, o.kendala_kategori, sa,
+        ...(o.workorders || []).map(w => `${w.wo_number} ${getCleanWoDescription(w.description)} ${getWoDisplayStatus(w, o, (o.workorders || []).length)}`)
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
@@ -2657,9 +2742,9 @@ function renderTable() {
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
            <div id="wo-${scSafe}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 ta-border">
-             ${wos.map(w => `<div class="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span><span class="ta-text-muted">• ${esc(w.description)}</span>${woStatusBadge(w.wo_status)}</div>`).join('')}
+             ${wos.map(w => renderWoItemHtml(w, o, wos.length)).join('')}
            </div>`
-        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="font-mono ta-text-strong">${esc(wos[0].wo_number)}</span><span>• ${esc(wos[0].description)}</span>${woStatusBadge(wos[0].wo_status)}</div>` : '');
+        : (wos[0] ? `<div class="mt-0.5">${renderWoItemHtml(wos[0], o, 1)}</div>` : '');
 
       const secondaryTag = o.secondary_ref
         ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${esc(o.secondary_ref)}</div>` : '';
@@ -2721,7 +2806,14 @@ function renderTable() {
             : (effStDate ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">St: ${fmtDate(effStDate)}</div>` : '')}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold ta-text-strong">${esc(o.product_name || '-')}</div>
+          ${(() => {
+            const pName = getOrderProductName(o);
+            if (!pName) return '<div class="font-semibold ta-text-muted">-</div>';
+            if (pName.toUpperCase() === 'ORBIT') {
+              return `<div class="mb-0.5"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/15 text-indigo-500 border border-indigo-500/30">ORBIT</span></div>`;
+            }
+            return `<div class="font-semibold ta-text-strong">${esc(pName)}</div>`;
+          })()}
           <div class="text-[11px] ta-text-muted truncate max-w-[160px]" title="${esc(o.package_name || '')}">${esc(o.package_name || '-')}</div>
         </td>
         <td class="py-3 px-3 text-[11px] tabular-nums">
@@ -2773,8 +2865,12 @@ function openEditDrawer(sc) {
   const sysInfo = getSystemStatusInfo(o);
   const manualSuperseded = isManualStatusSuperseded(o, sysInfo);
   const woList = Array.isArray(o.workorders) ? o.workorders : [];
+  const woMaj = getMajorityWoStatus(o);
   if (woList.length > 0) {
-    notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => `<div class="flex flex-wrap items-center gap-1.5"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span><span class="ta-text-muted">• ${esc(w.description)}</span>${woStatusBadge(w.wo_status)}</div>`).join('')}</div></div>`);
+    notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => renderWoItemHtml(w, o, woList.length)).join('')}</div></div>`);
+  }
+  if (woMaj && !woMaj.isTie) {
+    notes.unshift(`<div><span class="font-semibold ta-text-strong">Mayoritas WO:</span> ${esc(woMaj.status)} (${woMaj.count}/${woMaj.total} WO)</div>`);
   }
   notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
   if (manualSuperseded) {
@@ -2870,6 +2966,7 @@ async function saveManualUpdate() {
       allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
         effective_crm_type: nextEffCrm,
         order_category: isOrbitOrder(allOrders[idx]) ? 'ORBIT' : deriveCategoryFromCrm(nextEffCrm),
+        product_name: isOrbitOrder(allOrders[idx]) ? 'ORBIT' : allOrders[idx].product_name,
         odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
         tim_display: payload.tim_nama || '',
         updated_at: new Date().toISOString()
