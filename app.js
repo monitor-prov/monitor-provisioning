@@ -292,10 +292,10 @@ function initTomSelects() {
   // Acuan Tanggal Periode
   tsDateField = new TomSelect('#filterDateField', {
     options: [
-      { value: 'any', text: 'Tgl: Semua (Status/Created/PS)' },
-      { value: 'status_date', text: 'Tgl: Status Date (BIMA)' },
-      { value: 'date_created', text: 'Tgl: Date Created (BIMA)' },
-      { value: 'ps_date', text: 'Tgl: Tanggal PS' }
+      { value: 'any', text: 'Semua Tanggal' },
+      { value: 'status_date', text: 'Status Date' },
+      { value: 'date_created', text: 'Date Created' },
+      { value: 'ps_date', text: 'Tanggal PS' }
     ],
     items: ['any'],
     allowEmptyOption: false,
@@ -303,33 +303,33 @@ function initTomSelects() {
   });
 
   // Main Monitoring Filters (All Multi-Select)
-  tsYear = new TomSelect('#filterYear', { ...multiCfg, options: [], placeholder: 'Tahun: Semua (Multi)', onChange: () => onFilterChanged() });
+  tsYear = new TomSelect('#filterYear', { ...multiCfg, options: [], placeholder: 'Tahun', onChange: () => onFilterChanged() });
   tsMonth = new TomSelect('#filterMonth', {
     ...multiCfg, options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
-    placeholder: 'Bulan: Semua (Multi)', onChange: () => onFilterChanged()
+    placeholder: 'Bulan', onChange: () => onFilterChanged()
   });
   tsSA = new TomSelect('#filterSA', {
     ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Service Area: Semua', onChange: () => onFilterChanged()
+    placeholder: 'Service Area', onChange: () => onFilterChanged()
   });
   tsWz = new TomSelect('#filterWz', {
-    ...multiCfg, options: [], placeholder: 'Workzone: Semua',
+    ...multiCfg, options: [], placeholder: 'Workzone',
     onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
     ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
-    placeholder: 'Status: Semua', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'Status', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsSlaPriority = new TomSelect('#filterSlaPriority', {
     ...multiCfg, options: SLA_BUCKETS.map(v => ({ value: v, text: v })),
-    placeholder: 'Prioritas SLA: Semua', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'SLA', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
     ...multiCfg, options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
-    placeholder: 'Sub-Kendala: Semua', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'Sub-Kendala', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsProduct = new TomSelect('#filterProduct', {
-    ...multiCfg, options: [], placeholder: 'Produk: Semua',
+    ...multiCfg, options: [], placeholder: 'Produk',
     onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
 
@@ -347,12 +347,12 @@ function initTomSelects() {
   // Edit Drawer Selects
   tsEditCrm = new TomSelect('#editCrmType', {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
-    allowEmptyOption: true, placeholder: 'Pilih CRM Order Type...'
+    allowEmptyOption: true, placeholder: 'Pilih Order Type'
   });
-  tsEditTeknisi = new TomSelect('#editTeknisi', { options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...' });
+  tsEditTeknisi = new TomSelect('#editTeknisi', { options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi' });
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
     options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
-    allowEmptyOption: true, placeholder: 'Pilih Status Kendala...',
+    allowEmptyOption: true, placeholder: 'Pilih Kendala',
     onChange: (val) => updateKendalaCatBadge(val)
   });
 }
@@ -383,7 +383,7 @@ async function handleLogin(e) {
   btn.disabled = true; btn.textContent = 'Memverifikasi...';
 
   const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
-  btn.disabled = false; btn.textContent = 'Masuk ke Workspace';
+  btn.disabled = false; btn.textContent = 'Masuk';
 
   if (error) return Swal.fire('Login Gagal', error.message, 'error');
   await onAuthSuccess(data.session);
@@ -724,12 +724,12 @@ function updateSummaryAndTabCounts() {
   document.getElementById('sumPsTodayTotal').textContent = psIndihome + psHsi + psPda + psMo;
 
   document.getElementById('sumKendalaToday').textContent = kendalaHariIni;
-  document.getElementById('sumKendalaMeta').textContent = `Tab: ${activeCatName}`;
+  document.getElementById('sumKendalaMeta').textContent = activeCatName;
 
   const subContainer = document.getElementById('sumSubKendalaList');
   const sortedSubs = Object.entries(subKendalaTodayMap).sort((a, b) => b[1] - a[1]);
   if (sortedSubs.length === 0) {
-    subContainer.innerHTML = `<span class="text-[11px] ta-text-muted italic">Belum ada update kendala hari ini pada tab ${activeCatName}</span>`;
+    subContainer.innerHTML = `<span class="text-[11px] ta-text-muted">—</span>`;
   } else {
     subContainer.innerHTML = sortedSubs.map(([sub, cnt]) => `
       <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ta-card text-[#d98a00]">
@@ -985,7 +985,7 @@ function renderTable() {
 
   const tbody = document.getElementById('orderTableBody');
   if (slice.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center ta-text-muted">Tidak ada order sesuai filter periode & kriteria aktif.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center ta-text-muted">Tidak ada data.</td></tr>`;
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = o.workorders || [];
@@ -1006,7 +1006,7 @@ function renderTable() {
       const atensiBadge = isAtensi
         ? `<div class="mb-1">
              <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/40">
-               <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> ATENSI: BELUM WORKFAIL
+               <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Belum WORKFAIL
              </span>
            </div>` : '';
 
@@ -1171,18 +1171,18 @@ function handleFileSelected(evt) {
     if (source === 'BIMA') {
       const parsed = parseBimaRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC unik & ${parsed.workorders.length} Workorder siap di-upsert.</div>`;
+      box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO</div>`;
     } else if (source === 'KPRO') {
       const parsed = parseKproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA KPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC siap memperkaya ODP, Package, Errorcode & Memo.</div>`;
+      box.innerHTML = `<div class="font-semibold">KPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC</div>`;
     } else if (source === 'XPRO') {
       const parsed = parseXproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA XPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC siap memperkaya LOC_ID, Package & Comment.</div>`;
+      box.innerHTML = `<div class="font-semibold">XPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC</div>`;
     } else {
       parsedUpload = null;
-      box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format header tidak dikenali sebagai BIMA, KPRO, atau XPRO.</span>`;
+      box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format file tidak dikenali.</span>`;
       box.classList.remove('hidden');
       document.getElementById('btnExecuteUpload').disabled = true;
       return;
@@ -1277,9 +1277,9 @@ function switchView(view) {
   const views = { orders: 'viewOrders', overview: 'viewOverview', teknisi: 'viewTeknisi' };
   const navs = { orders: 'navOrders', overview: 'navOverview', teknisi: 'navTeknisi' };
   const titles = {
-    orders: ['Monitoring Order', 'BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam'],
-    overview: ['Analytics Overview (KPRO INDIHOME)', 'Performa MTD H-1 per Service Area & Pareto ERRORCODE / SUBERRORCODE'],
-    teknisi: ['List Teknisi', 'Manajemen data teknisi lapangan SA Tegal']
+    orders: ['Monitoring Order', ''],
+    overview: ['Analytics', ''],
+    teknisi: ['Teknisi', '']
   };
 
   Object.entries(views).forEach(([k, id]) => {
@@ -1294,7 +1294,7 @@ function switchView(view) {
   });
 
   document.getElementById('pageTitle').textContent = titles[view][0];
-  document.getElementById('pageSubtitle').textContent = titles[view][1];
+  
   toggleMobileSidebar(false);
 
   if (view === 'overview') {
