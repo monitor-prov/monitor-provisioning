@@ -78,6 +78,36 @@ function getEffectivePsDate(order) {
   return null;
 }
 
+// Klasifikasi Skala Prioritas SLA (5 Bucket: LATE > 3 Hari, LATE > 2 Hari, LATE > 1 Hari, ORDER HI, ORDER H+)
+const SLA_BUCKETS = ['LATE > 3 Hari', 'LATE > 2 Hari', 'LATE > 1 Hari', 'ORDER HI', 'ORDER H+'];
+
+function getSlaPriority(order) {
+  const baseStr = order.booking_date || order.date_created;
+  if (!baseStr) return { bucket: '', diffDays: 0 };
+  const baseDate = new Date(baseStr);
+  if (isNaN(baseDate)) return { bucket: '', diffDays: 0 };
+
+  const todayMid = new Date();
+  todayMid.setHours(0, 0, 0, 0);
+  const baseMid = new Date(baseDate);
+  baseMid.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.round((todayMid - baseMid) / 86400000);
+  if (diffDays < 0) return { bucket: 'ORDER H+', diffDays };
+  if (diffDays === 0) return { bucket: 'ORDER HI', diffDays };
+  if (diffDays === 1) return { bucket: 'LATE > 1 Hari', diffDays };
+  if (diffDays === 2) return { bucket: 'LATE > 2 Hari', diffDays };
+  return { bucket: 'LATE > 3 Hari', diffDays };
+}
+
+// Atensi Khusus: Ada update kendala manual tetapi status BIMA belum WORKFAIL (belum lurus di sistem)
+function needsWorkfailAttention(order) {
+  const hasManualKendala = Boolean(order.kendala_sub || order.detail_kendala_manual);
+  const isSystemWorkfail = String(order.raw_status || '').toUpperCase() === 'WORKFAIL' || order.status_mapped === 'KENDALA';
+  const isClosed = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
+  return hasManualKendala && !isSystemWorkfail && !isClosed;
+}
+
 const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentSession = null;
@@ -99,7 +129,8 @@ let isUploading = false;
 let realtimeDebounceTimer = null;
 
 // Main Filters (All Multi-Select) + Overview Independent Filters + Drawer Selects
-let tsYear, tsMonth, tsSA, tsWz, tsStatus, tsKendalaFilter, tsProduct;
+let filterAtensiOnly = false;
+let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
 let tsOvYear, tsOvMonth;
 let tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
 let fpDateRange = null;
@@ -195,7 +226,8 @@ function initDateRangePicker() {
     onChange: (selectedDates) => {
       selectedDateRange = selectedDates;
       document.getElementById('btnClearDateRange').classList.toggle('hidden', selectedDates.length === 0);
-      if (selectedDates.length === 2 || selectedDates.length === 0) onFilterChanged();
+      // Langsung filter baik saat memilih 1 tanggal saja (klik 1x) maupun rentang 2 tanggal
+      onFilterChanged();
     }
   });
 }
@@ -207,8 +239,26 @@ function clearDateRange() {
   onFilterChanged();
 }
 
+function toggleAtensiFilter() {
+  filterAtensiOnly = !filterAtensiOnly;
+  const btn = document.getElementById('btnToggleAtensi');
+  if (btn) {
+    btn.className = filterAtensiOnly
+      ? 'px-3 py-1.5 rounded-lg border border-[#fa896b] bg-[#fa896b] text-white font-semibold text-[11px] flex items-center gap-1.5 transition shadow-sm'
+      : 'px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition';
+  }
+  currentPage = 1;
+  renderTable();
+}
+
 function resetAllFilters() {
-  [tsYear, tsMonth, tsSA, tsWz, tsStatus, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+  filterAtensiOnly = false;
+  const btn = document.getElementById('btnToggleAtensi');
+  if (btn) {
+    btn.className = 'px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition';
+  }
+  if (tsDateField) tsDateField.setValue('any', true);
+  [tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
   if (fpDateRange) fpDateRange.clear();
   selectedDateRange = [];
   document.getElementById('btnClearDateRange').classList.add('hidden');
@@ -239,6 +289,19 @@ function initKeyboardShortcuts() {
 function initTomSelects() {
   const multiCfg = { plugins: ['remove_button'] };
 
+  // Acuan Tanggal Periode
+  tsDateField = new TomSelect('#filterDateField', {
+    options: [
+      { value: 'any', text: 'Tgl: Semua (Status/Created/PS)' },
+      { value: 'status_date', text: 'Tgl: Status Date (BIMA)' },
+      { value: 'date_created', text: 'Tgl: Date Created (BIMA)' },
+      { value: 'ps_date', text: 'Tgl: Tanggal PS' }
+    ],
+    items: ['any'],
+    allowEmptyOption: false,
+    onChange: () => onFilterChanged()
+  });
+
   // Main Monitoring Filters (All Multi-Select)
   tsYear = new TomSelect('#filterYear', { ...multiCfg, options: [], placeholder: 'Tahun: Semua (Multi)', onChange: () => onFilterChanged() });
   tsMonth = new TomSelect('#filterMonth', {
@@ -256,6 +319,10 @@ function initTomSelects() {
   tsStatus = new TomSelect('#filterStatus', {
     ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
     placeholder: 'Status: Semua', onChange: () => { currentPage = 1; renderTable(); }
+  });
+  tsSlaPriority = new TomSelect('#filterSlaPriority', {
+    ...multiCfg, options: SLA_BUCKETS.map(v => ({ value: v, text: v })),
+    placeholder: 'Prioritas SLA: Semua', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
     ...multiCfg, options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
@@ -492,23 +559,51 @@ function refreshDropdownOptions() {
 }
 
 // ==================== SUMMARY BARU (STRICT HARI INI + PS 4 ITEM) ====================
-function matchesPeriode(order) {
-  const baseStr = order.date_created || order.booking_date;
-  if (!baseStr) return true;
-  const d = new Date(baseStr);
-  if (isNaN(d)) return true;
-
-  if (selectedDateRange.length === 2) {
-    const start = new Date(selectedDateRange[0]); start.setHours(0, 0, 0, 0);
-    const end = new Date(selectedDateRange[1]); end.setHours(23, 59, 59, 999);
-    return d >= start && d <= end;
+function getOrderCandidateDates(order) {
+  const mode = tsDateField ? (tsDateField.getValue() || 'any') : 'any';
+  const rawList = [];
+  if (mode === 'status_date') {
+    if (order.status_date) rawList.push(order.status_date);
+  } else if (mode === 'date_created') {
+    if (order.date_created) rawList.push(order.date_created);
+  } else if (mode === 'ps_date') {
+    const ps = getEffectivePsDate(order);
+    if (ps) rawList.push(ps);
+  } else {
+    // Mode 'any': cocok jika salah satu dari Status Date, Date Created, atau Tanggal PS masuk periode
+    if (order.status_date) rawList.push(order.status_date);
+    if (order.date_created) rawList.push(order.date_created);
+    const ps = getEffectivePsDate(order);
+    if (ps) rawList.push(ps);
   }
+  return rawList.map(s => new Date(s)).filter(d => !isNaN(d));
+}
 
+function matchesPeriode(order) {
+  const hasRange = selectedDateRange.length >= 1;
   const yrs = tsYear ? tsYear.getValue() : [];
   const mos = tsMonth ? tsMonth.getValue() : [];
-  if (yrs.length > 0 && !yrs.includes(String(d.getFullYear()))) return false;
-  if (mos.length > 0 && !mos.includes(String(d.getMonth() + 1))) return false;
-  return true;
+
+  if (!hasRange && yrs.length === 0 && mos.length === 0) return true;
+
+  const dates = getOrderCandidateDates(order);
+  if (dates.length === 0) return false;
+
+  // Prioritas 1: Pilihan Tanggal / Rentang Tanggal Flatpickr (mendukung 1 tanggal maupun 2 tanggal)
+  if (hasRange) {
+    const start = new Date(selectedDateRange[0]);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(selectedDateRange[selectedDateRange.length === 2 ? 1 : 0]);
+    end.setHours(23, 59, 59, 999);
+    return dates.some(d => d >= start && d <= end);
+  }
+
+  // Prioritas 2: Filter Multi-Select Tahun & Bulan
+  return dates.some(d => {
+    const okY = yrs.length === 0 || yrs.includes(String(d.getFullYear()));
+    const okM = mos.length === 0 || mos.includes(String(d.getMonth() + 1));
+    return okY && okM;
+  });
 }
 
 function updateSummaryAndTabCounts() {
@@ -548,6 +643,8 @@ function updateSummaryAndTabCounts() {
   let openBulanBerjalan = 0;
   let psIndihome = 0, psHsi = 0, psPda = 0, psMo = 0;
   let kendalaHariIni = 0;
+  let atensiCount = 0;
+  let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
   const subKendalaTodayMap = {};
 
   allOrders.forEach(o => {
@@ -556,8 +653,7 @@ function updateSummaryAndTabCounts() {
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
 
     const psYMD = isoToLocalYMD(getEffectivePsDate(o));
-    const statusYMD = isoToLocalYMD(o.status_date || o.updated_at);
-    const updYMD = isoToLocalYMD(o.updated_at);
+    const statusYMD = isoToLocalYMD(o.status_date);
 
     // PS Hari Berjalan (Strict Hari Ini — berdasarkan COMP_DATE_TESTING_BROADBAND KPRO / Status Date BIMA)
     if (o.status_mapped === 'PS' && psYMD === todayYMD) {
@@ -584,13 +680,38 @@ function updateSummaryAndTabCounts() {
       openBulanBerjalan++;
     }
 
-    const isKendalaToday = o.kendala_sub ? (updYMD === todayYMD) : (statusYMD === todayYMD);
+    // Hitung Atensi Belum WORKFAIL & Skala Prioritas SLA untuk order belum selesai (aktif)
+    if (needsWorkfailAttention(o)) atensiCount++;
+
+    if (o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED') {
+      const { bucket } = getSlaPriority(o);
+      if (bucket === 'LATE > 3 Hari') cLate3++;
+      else if (bucket === 'LATE > 2 Hari') cLate2++;
+      else if (bucket === 'LATE > 1 Hari') cLate1++;
+      else if (bucket === 'ORDER HI') cHI++;
+      else if (bucket === 'ORDER H+') cHPlus++;
+    }
+
+    // Tanggal Kendala hari berjalan:
+    // - Dari sistem BIMA/KPRO: status_date === hari ini
+    // - Atau jika KPRO belum ada errorcode & diupdate manual hari ini: updated_at === hari ini
+    const updYMD = isoToLocalYMD(o.updated_at);
+    const isKendalaToday = (statusYMD === todayYMD) || (needsWorkfailAttention(o) && updYMD === todayYMD);
     if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isKendalaToday) {
       kendalaHariIni++;
-      const subLabel = o.kendala_sub || o.kpro_suberror_code || 'BELUM DIISI';
+      const subLabel = o.kpro_suberror_code || o.kendala_sub || 'BELUM DIISI';
       subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
     }
   });
+
+  const elAtensi = document.getElementById('atensiCountBadge');
+  if (elAtensi) elAtensi.textContent = atensiCount;
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('cntLate3', cLate3);
+  setTxt('cntLate2', cLate2);
+  setTxt('cntLate1', cLate1);
+  setTxt('cntHI', cHI);
+  setTxt('cntHPlus', cHPlus);
 
   const activeCatName = CAT_LABELS[currentCategory] || currentCategory;
   document.getElementById('sumOpenMonth').textContent = openBulanBerjalan;
@@ -763,32 +884,29 @@ function renderOverviewAnalytics() {
 
 // ==================== FORMATTERS & RENDER TABEL ====================
 function formatSLA(order) {
-  const target = order.sla_target_hours || 72;
-  const elapsed = parseFloat(order.sla_elapsed_hours || 0);
-  if (isNaN(elapsed) || !order.sla_base_time) return `<span class="ta-text-muted">-</span>`;
-
-  const remaining = target - elapsed;
   const isDone = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
-  const absH = Math.abs(Math.floor(remaining));
-  const labelTarget = target === 24 ? 'HSI 24J' : 'SLA 72J';
+  const { bucket, diffDays } = getSlaPriority(order);
+  if (!bucket) return `<span class="ta-text-muted">-</span>`;
 
   if (isDone) {
-    return `<div class="ta-text-muted font-medium tabular-nums">${Math.floor(elapsed)}j</div>
-            <div class="text-[10px] ta-text-muted opacity-75">${labelTarget}</div>`;
+    const elapsed = Math.max(0, Math.floor(parseFloat(order.sla_elapsed_hours || 0)));
+    return `<div class="ta-text-muted font-medium tabular-nums">${elapsed}j</div>
+            <div class="text-[10px] ta-text-muted opacity-75">Selesai</div>`;
   }
-  if (remaining < 0) {
-    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 tabular-nums">
-      OVER +${absH}j
-    </span><div class="text-[10px] text-[#fa896b] mt-0.5">${labelTarget}</div>`;
-  }
-  if (remaining <= (target === 24 ? 6 : 18)) {
-    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 tabular-nums">
-      Sisa ${absH}j
-    </span><div class="text-[10px] ta-text-muted mt-0.5">${labelTarget}</div>`;
-  }
-  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#13deb9]/15 text-[#0fa98c] border border-[#13deb9]/30 tabular-nums">
-    Sisa ${absH}j
-  </span><div class="text-[10px] ta-text-muted mt-0.5">${labelTarget}</div>`;
+
+  const styles = {
+    'LATE > 3 Hari': 'bg-rose-600/15 text-rose-500 border-rose-500/35 font-bold',
+    'LATE > 2 Hari': 'bg-[#fa896b]/15 text-[#fa896b] border-[#fa896b]/35 font-bold',
+    'LATE > 1 Hari': 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/35 font-semibold',
+    'ORDER HI':      'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/35 font-semibold',
+    'ORDER H+':      'bg-purple-500/15 text-purple-500 border-purple-500/35 font-semibold'
+  };
+  const subTxt = diffDays > 0
+    ? `Telat ${diffDays} hari`
+    : (diffDays === 0 ? 'Target Hari Ini' : `Jadwal H+${Math.abs(diffDays)}`);
+
+  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] border ${styles[bucket]} whitespace-nowrap">${bucket}</span>
+          <div class="text-[10px] ta-text-muted mt-0.5 tabular-nums">${subTxt}</div>`;
 }
 
 function statusBadge(st) {
@@ -828,16 +946,22 @@ function getFilteredOrders() {
   const sas = tsSA ? tsSA.getValue() : [];
   const wzs = tsWz ? tsWz.getValue() : [];
   const sts = tsStatus ? tsStatus.getValue() : [];
+  const slas = tsSlaPriority ? tsSlaPriority.getValue() : [];
   const kds = tsKendalaFilter ? tsKendalaFilter.getValue() : [];
   const prs = tsProduct ? tsProduct.getValue() : [];
 
   return allOrders.filter(o => {
     const sa = getOrderSA(o);
+    if (filterAtensiOnly && !needsWorkfailAttention(o)) return false;
     if (!matchesPeriode(o)) return false;
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
     if (sas.length > 0 && !sas.includes(sa)) return false;
     if (wzs.length > 0 && !wzs.includes(o.workzone)) return false;
     if (sts.length > 0 && !sts.includes(o.status_mapped)) return false;
+    if (slas.length > 0) {
+      const { bucket } = getSlaPriority(o);
+      if (!slas.includes(bucket)) return false;
+    }
     if (kds.length > 0 && !kds.includes(o.kendala_sub)) return false;
     if (prs.length > 0 && !prs.includes(o.product_name)) return false;
     if (q) {
@@ -878,11 +1002,25 @@ function renderTable() {
         ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${o.secondary_ref}</div>`
         : '';
 
-      const kendalaChip = o.kendala_sub
+      const isAtensi = needsWorkfailAttention(o);
+      const atensiBadge = isAtensi
+        ? `<div class="mb-1">
+             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/40">
+               <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> ATENSI: BELUM WORKFAIL
+             </span>
+           </div>` : '';
+
+      const kproErrChip = o.kpro_suberror_code
+        ? `<div class="mb-1">
+             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${o.kpro_suberror_code}</span>
+             <span class="text-[9px] ta-text-muted ml-1">${o.kpro_error_code || ''}</span>
+           </div>` : '';
+
+      const kendalaChip = atensiBadge + kproErrChip + (o.kendala_sub
         ? `<div class="mb-1">
              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${o.kendala_sub}</span>
              <span class="text-[9px] ta-text-muted ml-1">${o.kendala_kategori || ''}</span>
-           </div>` : '';
+           </div>` : '');
 
       const memoPreview = o.engineer_memo_short || o.xpro_comment
         ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
@@ -904,7 +1042,9 @@ function renderTable() {
         <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${o.service_no || '-'}</td>
         <td class="py-3 px-3">
           ${statusBadge(o.status_mapped)}
-          ${o.status_mapped === 'PS' && getEffectivePsDate(o) ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">PS: ${fmtDate(getEffectivePsDate(o))}</div>` : ''}
+          ${o.status_mapped === 'PS' && getEffectivePsDate(o)
+            ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">PS: ${fmtDate(getEffectivePsDate(o))}</div>`
+            : (o.status_date ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">St: ${fmtDate(o.status_date)}</div>` : '')}
         </td>
         <td class="py-3 px-3">
           <div class="font-semibold ta-text-strong">${o.product_name || '-'}</div>
