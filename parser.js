@@ -1,12 +1,20 @@
 /**
- * Multi-Source Smart Parser: BIMA, KPRO, XPRO — SA BTS (BREBES, TEGAL, SLAWI)
+ * Multi-Source Smart Parser: BIMA, KPRO, XPRO — 4 Service Area (19 STO)
+ * - SA BREBES     : BRB, BKA, BMU, KTM, TTL
+ * - SA TEGAL      : ADW, BLU, SLW, TEG, MGN
+ * - SA PEKALONGAN : PKL, BTG, SBA, BDY
+ * - SA PEMALANG   : KDW, KJE, PML, RDD, CMA
  * - Booking Date HSI diambil dari kolom TANGGAL_MANJA (bukan TGL_MANJA yang bisa berisi 1970-01-01)
- * - Mendukung filter opsional hanya 10 STO SA BTS saat upload
  * - Mendukung fallback status KPRO (STATUS) & XPRO (STATUS_BIMA / KELOMPOK_STATUS)
  * - Mendukung insert sementara order baru dari KPRO & XPRO dengan object keys seragam
  */
 
-const BTS_STOS = new Set(['BRB', 'BKA', 'BMU', 'KTM', 'TTL', 'TEG', 'MGN', 'SLW', 'ADW', 'BLU']);
+const VALID_SA_STOS = new Set([
+  'BRB', 'BKA', 'BMU', 'KTM', 'TTL',       // SA BREBES
+  'ADW', 'BLU', 'SLW', 'TEG', 'MGN',       // SA TEGAL
+  'PKL', 'BTG', 'SBA', 'BDY',              // SA PEKALONGAN
+  'KDW', 'KJE', 'PML', 'RDD', 'CMA'        // SA PEMALANG
+]);
 
 const STATUS_MAP = {
   'COMPWORK': 'PS',
@@ -42,9 +50,9 @@ const XPRO_TYPE_TRANS_MAP = {
   'RO': 'Resume'
 };
 
-function isBtsSto(sto) {
+function isValidSaSto(sto) {
   const s = String(sto || '').trim().toUpperCase();
-  return BTS_STOS.has(s);
+  return VALID_SA_STOS.has(s);
 }
 
 function normalizeSC(raw) {
@@ -170,17 +178,17 @@ function detectSourceType(headers) {
   return 'UNKNOWN';
 }
 
-function parseBimaRows(rows, opts = { onlyBts: true }) {
-  const onlyBts = opts && opts.onlyBts !== false;
+function parseBimaRows(rows, opts = { onlyValidSA: true }) {
+  const onlyValidSA = opts ? (opts.onlyValidSA !== false && opts.onlyBts !== false) : true;
   const custToPrimarySC = new Map();
-  let skippedBts = 0;
+  let skippedOutside = 0;
 
   rows.forEach(r => {
     const rawSc = String(r['SC Order No/Track ID/CSRM No'] || '').trim();
     const cust = String(r['Customer Name'] || '').trim().toUpperCase();
     const wz = cleanStr(r['Workzone']);
     if (!rawSc || !cust) return;
-    if (onlyBts && wz && !isBtsSto(wz)) return;
+    if (onlyValidSA && wz && !isValidSaSto(wz)) return;
     if (!/^(MYDB-|MYIA-)/i.test(rawSc)) {
       custToPrimarySC.set(cust, normalizeSC(rawSc));
     }
@@ -195,8 +203,8 @@ function parseBimaRows(rows, opts = { onlyBts: true }) {
     if (!rawSc) return;
 
     const wz = cleanStr(r['Workzone']);
-    if (onlyBts && !isBtsSto(wz)) {
-      skippedBts++;
+    if (onlyValidSA && !isValidSaSto(wz)) {
+      skippedOutside++;
       return;
     }
 
@@ -260,16 +268,16 @@ function parseBimaRows(rows, opts = { onlyBts: true }) {
   return {
     orders: Array.from(orderMap.values()),
     workorders: Array.from(woMap.values()),
-    skippedBts: skippedBts
+    skippedOutside: skippedOutside
   };
 }
 
-function parseKproRows(rows, opts = { onlyBts: true }) {
-  const onlyBts = opts && opts.onlyBts !== false;
+function parseKproRows(rows, opts = { onlyValidSA: true }) {
+  const onlyValidSA = opts ? (opts.onlyValidSA !== false && opts.onlyBts !== false) : true;
   const enrichMap = new Map();
   const insertMap = new Map();
   const woMap = new Map();
-  let skippedBts = 0;
+  let skippedOutside = 0;
 
   rows.forEach(r => {
     const rawSc = cleanStr(r['SCORDERNO']);
@@ -277,8 +285,8 @@ function parseKproRows(rows, opts = { onlyBts: true }) {
     if (!scNorm) return;
 
     const sto = cleanStr(r['STO']);
-    if (onlyBts && !isBtsSto(sto)) {
-      skippedBts++;
+    if (onlyValidSA && !isValidSaSto(sto)) {
+      skippedOutside++;
       return;
     }
 
@@ -346,7 +354,7 @@ function parseKproRows(rows, opts = { onlyBts: true }) {
     enrich: Array.from(enrichMap.values()),
     inserts: Array.from(insertMap.values()),
     workorders: Array.from(woMap.values()),
-    skippedBts: skippedBts
+    skippedOutside: skippedOutside
   };
 }
 
@@ -355,19 +363,19 @@ function parseKproRows(rows, opts = { onlyBts: true }) {
  * - Booking Date HSI diambil EKSKLUSIF dari kolom TANGGAL_MANJA (disimpan ke booking_date_xpro)
  * - TIDAK memakai TGL_MANJA karena mengandung nilai 1970-01-01 pada sebagian baris kosong
  */
-function parseXproRows(rows, opts = { onlyBts: true }) {
-  const onlyBts = opts && opts.onlyBts !== false;
+function parseXproRows(rows, opts = { onlyValidSA: true }) {
+  const onlyValidSA = opts ? (opts.onlyValidSA !== false && opts.onlyBts !== false) : true;
   const enrichMap = new Map();
   const insertMap = new Map();
   const woMap = new Map();
-  let skippedBts = 0;
+  let skippedOutside = 0;
 
   rows.forEach(r => {
     const rawId = cleanNumStr(r['ORDER_ID']);
     if (!rawId) return;
     const sto = cleanStr(r['STO']);
-    if (onlyBts && !isBtsSto(sto)) {
-      skippedBts++;
+    if (onlyValidSA && !isValidSaSto(sto)) {
+      skippedOutside++;
       return;
     }
 
@@ -448,6 +456,6 @@ function parseXproRows(rows, opts = { onlyBts: true }) {
     enrich: Array.from(enrichMap.values()),
     inserts: Array.from(insertMap.values()),
     workorders: Array.from(woMap.values()),
-    skippedBts: skippedBts
+    skippedOutside: skippedOutside
   };
 }
