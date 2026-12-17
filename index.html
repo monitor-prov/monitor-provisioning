@@ -500,33 +500,54 @@
               </div>
             </div>
 
-            <!-- Row 2: PERIODE FILTER (Multi-Select Tahun, Multi-Select Bulan, Flatpickr Range) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pb-3 border-b ta-border items-start">
+            <!-- Row 2: PERIODE FILTER (Acuan Tanggal, Multi-Select Tahun/Bulan, Flatpickr Single/Range) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pb-3 border-b ta-border items-start">
+              <div><select id="filterDateField" placeholder="Acuan Tanggal"></select></div>
               <div><select id="filterYear" multiple placeholder="Tahun: Semua (Multi)"></select></div>
               <div><select id="filterMonth" multiple placeholder="Bulan: Semua (Multi)"></select></div>
               <div class="relative">
                 <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
-                <input id="filterDateRange" type="text" readonly placeholder="Rentang Tanggal (Opsional)"
+                <input id="filterDateRange" type="text" readonly placeholder="Pilih Tanggal / Rentang"
                   class="w-full h-[38px] pl-8 pr-8 text-xs ta-input rounded-lg cursor-pointer transition" />
-                <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Rentang Tanggal"
+                <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Tanggal"
                   class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
                   <i class="fa-solid fa-xmark"></i>
                 </button>
               </div>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="resetAllFilters()" class="h-[38px] px-3.5 rounded-lg text-xs font-semibold ta-subtle border ta-text-strong hover:border-[#fa896b] transition flex items-center gap-1.5">
-                  <i class="fa-solid fa-filter-circle-xmark text-[#fa896b]"></i> Reset Semua Filter
+                <button type="button" onclick="resetAllFilters()" class="w-full h-[38px] px-3 rounded-lg text-xs font-semibold ta-subtle border ta-text-strong hover:border-[#fa896b] transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-filter-circle-xmark text-[#fa896b]"></i> Reset Filter
                 </button>
               </div>
             </div>
 
-            <!-- Row 3: 5-COLUMN MULTI-SELECT OPERATIONAL FILTERS -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <!-- Row 3: 6-COLUMN MULTI-SELECT OPERATIONAL FILTERS (Termasuk Prioritas SLA) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
               <div><select id="filterSA" multiple placeholder="Service Area: Semua"></select></div>
               <div><select id="filterWz" multiple placeholder="Workzone: Semua"></select></div>
               <div><select id="filterStatus" multiple placeholder="Status: Semua"></select></div>
+              <div><select id="filterSlaPriority" multiple placeholder="Prioritas SLA: Semua"></select></div>
               <div><select id="filterKendala" multiple placeholder="Sub-Kendala: Semua"></select></div>
               <div><select id="filterProduct" multiple placeholder="Produk: Semua"></select></div>
+            </div>
+
+            <!-- Row 4: Quick Filter Atensi Sinkronisasi Sistem (Manual Kendala != WORKFAIL) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t ta-border text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnToggleAtensi" onclick="toggleAtensiFilter()"
+                  class="px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  <span>Atensi Belum WORKFAIL: <strong id="atensiCountBadge" class="font-mono">0</strong></span>
+                </button>
+                <span class="text-[11px] ta-text-muted hidden sm:inline">Order berkendala manual namun status BIMA belum <code class="font-mono text-[#fa896b]">WORKFAIL</code> (perlu dikejar ke teknisi)</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                <span class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30">LATE &gt;3H: <b id="cntLate3">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30">LATE &gt;2H: <b id="cntLate2">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30">LATE &gt;1H: <b id="cntLate1">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30">HI: <b id="cntHI">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30">H+: <b id="cntHPlus">0</b></span>
+              </div>
             </div>
           </div>
 
@@ -544,7 +565,7 @@
                     <th class="py-3.5 px-3">Status</th>
                     <th class="py-3.5 px-3 min-w-[155px]">Product & Package</th>
                     <th class="py-3.5 px-3 min-w-[140px]">Created / Booking</th>
-                    <th class="py-3.5 px-3 min-w-[115px]">Usia SLA</th>
+                    <th class="py-3.5 px-3 min-w-[130px]">Prioritas SLA</th>
                     <th class="py-3.5 px-3 min-w-[155px]">Teknisi / Tim</th>
                     <th class="py-3.5 px-3 min-w-[210px]">Kendala & Keterangan</th>
                     <th class="py-3.5 px-3 text-center w-14">Aksi</th>
@@ -757,7 +778,7 @@
     </div>
   </div>
 
-  <script src="parser.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="parser.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
