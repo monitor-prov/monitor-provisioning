@@ -55,7 +55,12 @@ function getOrderCategory(order) {
   return deriveCategoryFromCrm(order.effective_crm_type || order.crm_order_type);
 }
 
-// Klasifikasi PS Hari Berjalan per jenis order (DO dipisah; IndiHome & HSI hanya CREATE / New Install)
+// Klasifikasi PS Hari Berjalan per jenis order:
+// - DO, MO, PDA dipisah tersendiri
+// - ASTINET, VPN, Metro OLO -> DATIN
+// - VULA / BITSTREAM -> TIF
+// - CREATE / New Install / NEW SALES: WIFI & HSI -> HSI, INDIHOME -> INDIHOME
+// - Di luar aturan tersebut -> LAINNYA
 function getPsBucket(order) {
   const cat = getOrderCategory(order);
   const crm = String(order.effective_crm_type || order.crm_order_type || '').trim().toUpperCase();
@@ -66,11 +71,32 @@ function getPsBucket(order) {
   if (cat === 'MO') return 'MO';
   if (cat === 'PDA') return 'PDA';
 
-  const isCreateOrNew = cat === 'PSB' || crm === 'CREATE' || crm === 'NEW INSTALL';
+  // Cek produk khusus DATIN & TIF sebelum cek prefix SC agar tidak salah masuk HSI
+  const isDatin =
+    prod.includes('ASTINET') ||
+    prod.includes('VPN') ||
+    prod.includes('METRO') ||
+    /\bOLO\b/.test(prod);
+  if (isDatin) return 'DATIN';
+
+  const isTif =
+    prod.includes('VULA') ||
+    prod.includes('BITSTREAM') ||
+    sc.startsWith('TIF');
+  if (isTif) return 'TIF';
+
+  const isCreateOrNew =
+    cat === 'PSB' ||
+    crm === 'CREATE' ||
+    crm === 'NEW INSTALL' ||
+    crm === 'NEW SALES';
+
   if (isCreateOrNew) {
-    if (prod === 'HSI' || sc.startsWith('SC')) return 'HSI';
-    return 'INDIHOME';
+    if (prod.includes('WIFI') || prod.includes('HSI') || sc.startsWith('SC')) return 'HSI';
+    if (prod.includes('INDIHOME') || /^(AO|DO)/.test(sc)) return 'INDIHOME';
+    return 'LAINNYA';
   }
+
   return 'LAINNYA';
 }
 
@@ -301,6 +327,8 @@ let tsOvYear, tsOvMonth;
 let tsTaPeriod, tsTaSA, tsTaCategory, tsTaRoster;
 let tsRosterSA, tsMapSA;
 let tsEditStatusManual, tsEditCrm, tsEditTim, tsEditTeknisi, tsEditKendalaSub;
+let tsTmArea = null, tsTmM1 = null, tsTmM2 = null;
+let activeEditTeamId = null;
 let fpDateRange = null, fpPsDateManual = null, fpRosterDate = null, fpTaDateRange = null;
 
 // Charts
@@ -635,7 +663,10 @@ function getCardFilterLabel(cf) {
   if (cf.type === 'other_today') return 'PI / Batal Hari Ini';
   if (cf.type === 'sisa_open') return 'Sisa Open Bulan';
   if (cf.type === 'ps_today') return 'Semua PS';
-  if (cf.type === 'ps_bucket') return `PS • ${cf.value === 'MO' ? 'Modif' : cf.value}`;
+  if (cf.type === 'ps_bucket') {
+    const lblMap = { INDIHOME: 'IndiHome', HSI: 'HSI', DATIN: 'DATIN', TIF: 'TIF', PDA: 'PDA', MO: 'Modif', DO: 'DO', LAINNYA: 'Lainnya' };
+    return `PS • ${lblMap[cf.value] || cf.value}`;
+  }
   if (cf.type === 'kendala_today') return 'Kendala';
   if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
   return '';
@@ -704,7 +735,7 @@ function applyCardFilter(type, value = null) {
         setTabUiOnly('ALL');
         if (tsStatus) tsStatus.setValue(['PS'], true);
       } else if (type === 'ps_bucket') {
-        const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'LAINNYA' };
+        const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', DATIN: 'ALL', TIF: 'ALL', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'ALL' };
         setTabUiOnly(tabMap[value] || 'ALL');
         if (tsStatus) tsStatus.setValue(['PS'], true);
       } else if (type === 'total_today') {
@@ -755,7 +786,7 @@ function syncCardFilterUI() {
   setRing('cardPsToday', cf?.type === 'ps_today', 'sum-active-green');
   setRing('cardKendalaToday', cf?.type === 'kendala_today', 'sum-active-amber');
 
-  ['INDIHOME', 'HSI', 'PDA', 'MO', 'DO'].forEach(b => {
+  ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'PDA', 'MO', 'DO', 'LAINNYA'].forEach(b => {
     const box = document.getElementById('psBox' + b);
     if (!box) return;
     box.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === b);
@@ -764,8 +795,6 @@ function syncCardFilterUI() {
       (currentCategory === b);
     box.classList.toggle('ps-box-match', matchTab && !(cf?.type === 'ps_bucket' && cf?.value === b));
   });
-  const chipLain = document.getElementById('chipPsLainnya');
-  if (chipLain) chipLain.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === 'LAINNYA');
 }
 
 function toggleAtensiFilter() {
@@ -818,6 +847,7 @@ function initKeyboardShortcuts() {
       document.getElementById('searchInput')?.focus();
     } else if (e.key === 'Escape') {
       closeEditDrawer();
+      closeTeamModal();
       closeUploadModal();
       toggleMobileSidebar(false);
     }
@@ -848,7 +878,7 @@ function initTomSelects() {
   });
   tsSA = new TomSelect('#filterSA', {
     ...multiCfg, options: [...SA_LIST.map(sa => ({ value: sa, text: sa })), { value: 'LUAR BTS', text: 'LUAR BTS' }],
-    placeholder: 'Area', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; syncWorkzoneOptionsBySA(); updateSummaryAndTabCounts(); renderTable(); }
+    placeholder: 'Service Area', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; syncWorkzoneOptionsBySA(); updateSummaryAndTabCounts(); renderTable(); }
   });
   tsWz = new TomSelect('#filterWz', {
     ...multiCfg, options: [], placeholder: 'Workzone',
@@ -892,7 +922,7 @@ function initTomSelects() {
   });
   tsTaSA = new TomSelect('#taFilterSA', {
     ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Area', onChange: () => renderTeamAnalysis()
+    placeholder: 'Service Area', onChange: () => renderTeamAnalysis()
   });
   tsTaCategory = new TomSelect('#taFilterCategory', {
     options: [
@@ -919,11 +949,11 @@ function initTomSelects() {
   // Tim & Roster Filters
   tsRosterSA = new TomSelect('#rosterFilterSA', {
     ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Area', onChange: () => renderRosterTable()
+    placeholder: 'Service Area', onChange: () => renderRosterTable()
   });
   tsMapSA = new TomSelect('#mapFilterSA', {
     ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Area', onChange: () => renderTeamMappingTable()
+    placeholder: 'Service Area', onChange: () => renderTeamMappingTable()
   });
 
   // Overview Independent Period Filters
@@ -1421,7 +1451,7 @@ function updateSummaryAndTabCounts() {
   let totalToday = 0, openToday = 0, otherToday = 0;
   let totalMonthOrders = 0;
   let sisaOpenMonth = 0, sisaOpenHI = 0, sisaOpenLate = 0;
-  let psIndihome = 0, psHsi = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
+  let psIndihome = 0, psHsi = 0, psDatin = 0, psTif = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
   let kendalaHariIni = 0;
   let atensiCount = 0;
   let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
@@ -1436,11 +1466,13 @@ function updateSummaryAndTabCounts() {
     const cat = getOrderCategory(o);
     const dayBucket = classifyDayBucket(o, bounds.start, bounds.end);
 
-    // PS card breakdown (seluruh jenis order dipisah: IndiHome, HSI, PDA, Modif, DO, Lainnya)
+    // PS card breakdown (8 kategori: IndiHome, HSI, DATIN, TIF, PDA, Modif, DO, Lainnya)
     if (dayBucket === 'PS') {
       const pb = getPsBucket(o);
       if (pb === 'INDIHOME') psIndihome++;
       else if (pb === 'HSI') psHsi++;
+      else if (pb === 'DATIN') psDatin++;
+      else if (pb === 'TIF') psTif++;
       else if (pb === 'PDA') psPda++;
       else if (pb === 'MO') psMo++;
       else if (pb === 'DO') psDo++;
@@ -1501,15 +1533,16 @@ function updateSummaryAndTabCounts() {
   setTxt('sumSisaOpenLate', sisaOpenLate);
   setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
 
-  const psTotalAll = psIndihome + psHsi + psPda + psMo + psDo + psLainnya;
+  const psTotalAll = psIndihome + psHsi + psDatin + psTif + psPda + psMo + psDo + psLainnya;
   setTxt('psIndihomeToday', psIndihome);
   setTxt('psHsiToday', psHsi);
+  setTxt('psDatinToday', psDatin);
+  setTxt('psTifToday', psTif);
   setTxt('psPdaToday', psPda);
   setTxt('psMoToday', psMo);
   setTxt('psDoToday', psDo);
   setTxt('psLainnyaToday', psLainnya);
   setTxt('sumPsTodayTotal', psTotalAll);
-  document.getElementById('chipPsLainnya')?.classList.toggle('hidden', psLainnya === 0);
 
   setTxt('sumKendalaToday', kendalaHariIni);
   setTxt('sumKendalaMeta', activeCatName);
@@ -1733,7 +1766,6 @@ function renderTeamAnalysis() {
         </td>
         <td class="py-3 px-3">
           <div class="font-semibold ta-text-strong">${esc(r.area)}</div>
-          <div class="text-[10px] ta-text-muted font-mono">${esc(r.sto || '-')}</div>
         </td>
         <td class="py-3 px-3">${rosterBadgeHtml(r.roster)}</td>
         <td class="py-3 px-3 text-center font-bold ta-text-strong tabular-nums">
@@ -2021,7 +2053,7 @@ function renderRosterTable() {
     if (members.length === 0) {
       rowsHtml.push(`<tr class="ta-row opacity-70">
         <td class="py-3 px-3"><div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div></td>
-        <td class="py-3 px-3"><div class="font-semibold">${esc(tim.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(tim.sto || '-')}</div></td>
+        <td class="py-3 px-3"><div class="font-semibold ta-text-strong">${esc(tim.homebase_sa)}</div></td>
         <td colspan="3" class="py-3 px-3 ta-text-muted text-[11px]">Belum ada teknisi. Atur di tab Mapping Tim.</td>
       </tr>`);
       return;
@@ -2037,7 +2069,7 @@ function renderRosterTable() {
           ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
         </td>
         <td class="py-2.5 px-3 align-middle">
-          ${idx === 0 ? `<div class="font-semibold">${esc(tim.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(tim.sto || '-')}</div>` : ''}
+          ${idx === 0 ? `<div class="font-semibold ta-text-strong">${esc(tim.homebase_sa)}</div>` : ''}
         </td>
         <td class="py-2.5 px-3 align-middle">
           <div class="font-semibold ta-text-strong">${esc(m.nama)}</div>
@@ -2094,7 +2126,7 @@ function renderTeamMappingTable() {
     if (selSAs.length > 0 && !selSAs.includes(t.homebase_sa)) return false;
     if (q) {
       const members = getTeamMembersList(t.id).map(m => m.nama).join(' ');
-      if (!`${t.nama_tim} ${t.homebase_sa} ${t.sto || ''} ${t.mitra || ''} ${members}`.toLowerCase().includes(q)) return false;
+      if (!`${t.nama_tim} ${t.homebase_sa} ${t.mitra || ''} ${members}`.toLowerCase().includes(q)) return false;
     }
     return true;
   });
@@ -2117,7 +2149,7 @@ function renderTeamMappingTable() {
     return `<tr class="ta-row transition-colors">
       <td class="py-3 px-3 text-center ta-text-muted font-mono">${i + 1}</td>
       <td class="py-3 px-3 font-bold ta-text-strong">${esc(t.nama_tim)}</td>
-      <td class="py-3 px-3"><div class="font-semibold">${esc(t.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(t.sto || '-')}</div></td>
+      <td class="py-3 px-3"><div class="font-semibold ta-text-strong">${esc(t.homebase_sa)}</div></td>
       <td class="py-3 px-3 ta-text-muted">${esc(t.mitra || '—')}</td>
       <td class="py-3 px-3 text-center">${tipeBadge}</td>
       <td class="py-3 px-3">${m1 ? `<div class="font-semibold ta-text-strong">${esc(m1.nama)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(m1.nik || '-')}</div>` : '<span class="ta-text-muted">—</span>'}</td>
@@ -2135,111 +2167,153 @@ function renderTeamMappingTable() {
   }).join('');
 }
 
-async function openTeamModal(editId = null) {
+function positionModalDropdown(tsInstance) {
+  const dd = tsInstance && tsInstance.dropdown;
+  const ctrl = tsInstance && tsInstance.control;
+  if (!dd || !ctrl) return;
+  dd.classList.add('ts-team-dd');
+
+  requestAnimationFrame(() => {
+    const ctrlRect = ctrl.getBoundingClientRect();
+    dd.style.position = 'fixed';
+    dd.style.width = ctrlRect.width + 'px';
+    dd.style.left = ctrlRect.left + 'px';
+
+    const content = dd.querySelector('.ts-dropdown-content');
+    if (content) {
+      content.style.maxHeight = '165px';
+      content.style.overflowY = 'auto';
+    }
+
+    const footer = document.getElementById('teamModalFooter');
+    const footerLimit = footer ? (footer.getBoundingClientRect().top - 8) : (window.innerHeight - 12);
+    const ddHeight = Math.min(dd.offsetHeight || 170, 210);
+    const spaceBelow = footerLimit - ctrlRect.bottom;
+    const spaceAbove = ctrlRect.top - 12;
+
+    if (spaceBelow < ddHeight && spaceAbove > spaceBelow) {
+      // Flip ke atas agar tombol Batal / Simpan tidak pernah tertimpa
+      const usableH = Math.min(ddHeight, Math.max(96, spaceAbove - 6));
+      if (content) content.style.maxHeight = Math.max(72, usableH - 12) + 'px';
+      const finalH = dd.offsetHeight || usableH;
+      dd.style.top = Math.max(8, ctrlRect.top - finalH - 4) + 'px';
+    } else {
+      dd.style.top = (ctrlRect.bottom + 4) + 'px';
+    }
+  });
+}
+
+function ensureTeamModalSelects() {
+  const formScroll = document.querySelector('#teamForm > div');
+  if (formScroll && !formScroll.dataset.ddBound) {
+    formScroll.dataset.ddBound = '1';
+    formScroll.addEventListener('scroll', () => {
+      [tsTmArea, tsTmM1, tsTmM2].forEach(ts => ts && ts.isOpen && positionModalDropdown(ts));
+    });
+  }
+  if (!tsTmArea) {
+    tsTmArea = new TomSelect('#tmArea', {
+      options: SA_LIST.map(s => ({ value: s, text: s })),
+      items: ['TEGAL'],
+      allowEmptyOption: false,
+      dropdownParent: 'body',
+      onDropdownOpen: function () { positionModalDropdown(this); }
+    });
+  }
+  if (!tsTmM1) {
+    tsTmM1 = new TomSelect('#tmM1', {
+      options: [],
+      allowEmptyOption: true,
+      placeholder: 'Pilih Teknisi 1',
+      dropdownParent: 'body',
+      onDropdownOpen: function () { positionModalDropdown(this); }
+    });
+  }
+  if (!tsTmM2) {
+    tsTmM2 = new TomSelect('#tmM2', {
+      options: [],
+      allowEmptyOption: true,
+      placeholder: 'Kosongkan jika Solo',
+      dropdownParent: 'body',
+      onDropdownOpen: function () { positionModalDropdown(this); }
+    });
+  }
+}
+
+function openTeamModal(editId = null) {
+  ensureTeamModalSelects();
+  activeEditTeamId = editId;
   const existing = editId ? allTeams.find(t => t.id === editId) : null;
   const members = editId ? getTeamMembersList(editId) : [];
+
+  document.getElementById('teamModalTitle').textContent = existing ? 'Edit Tim' : 'Tambah Tim';
+  document.getElementById('tmNama').value = existing?.nama_tim || '';
+  document.getElementById('tmMitra').value = existing?.mitra || '';
+  tsTmArea.setValue(existing?.homebase_sa || 'TEGAL', true);
+
   const tekOptions = allTeknisi.filter(t => t.is_active).map(t => {
     const owner = getTeamByTeknisiId(t.id);
     const note = owner && owner.id !== editId ? ` (${owner.nama_tim})` : '';
     return { value: t.id, text: `${t.nama}${t.nik ? ' - ' + t.nik : ''}${note}` };
   });
 
-  let tsAreaSwal, tsStoSwal, tsM1, tsM2;
-  const { value: fv } = await Swal.fire({
-    title: existing ? 'Edit Tim' : 'Tambah Tim',
-    width: 480,
-    html: `
-      <div class="text-left space-y-3 mt-2 text-xs">
-        <div>
-          <label class="block font-semibold mb-1">Nama Tim</label>
-          <input id="swalTimNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="TIM TEG 01" value="${esc(existing?.nama_tim || '')}">
-        </div>
-        <div class="grid grid-cols-2 gap-2.5">
-          <div>
-            <label class="block font-semibold mb-1">Area</label>
-            <select id="swalTimArea"></select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">STO</label>
-            <select id="swalTimSto"></select>
-          </div>
-        </div>
-        <div>
-          <label class="block font-semibold mb-1">Mitra</label>
-          <input id="swalTimMitra" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="TA / PT ..." value="${esc(existing?.mitra || '')}">
-        </div>
-        <div class="pt-2 border-t ta-border space-y-2.5">
-          <div>
-            <label class="block font-semibold mb-1">Teknisi 1 (Leader)</label>
-            <select id="swalTimM1"></select>
-          </div>
-          <div>
-            <label class="block font-semibold mb-1">Teknisi 2 (Opsional)</label>
-            <select id="swalTimM2"></select>
-          </div>
-        </div>
-      </div>
-    `,
-    didOpen: () => {
-      const updateStos = (sa) => {
-        const list = SA_MAPPING[sa] || [];
-        tsStoSwal.clearOptions();
-        list.forEach(s => tsStoSwal.addOption({ value: s, text: s }));
-        tsStoSwal.refreshOptions(false);
-        if (existing?.sto && list.includes(existing.sto)) tsStoSwal.setValue(existing.sto, true);
-        else if (list[0]) tsStoSwal.setValue(list[0], true);
-      };
-      tsAreaSwal = new TomSelect('#swalTimArea', {
-        options: SA_LIST.map(s => ({ value: s, text: s })),
-        items: [existing?.homebase_sa || 'TEGAL'],
-        onChange: (val) => updateStos(val)
-      });
-      tsStoSwal = new TomSelect('#swalTimSto', { options: [], allowEmptyOption: true, placeholder: 'STO' });
-      updateStos(existing?.homebase_sa || 'TEGAL');
-      tsM1 = new TomSelect('#swalTimM1', { options: tekOptions, allowEmptyOption: true, placeholder: 'Pilih Teknisi 1' });
-      tsM2 = new TomSelect('#swalTimM2', { options: tekOptions, allowEmptyOption: true, placeholder: 'Kosongkan jika Solo' });
-      if (members[0]) tsM1.setValue(members[0].teknisi_id, true);
-      if (members[1]) tsM2.setValue(members[1].teknisi_id, true);
-    },
-    focusConfirm: false,
-    showCancelButton: true,
-    confirmButtonText: 'Simpan',
-    cancelButtonText: 'Batal',
-    preConfirm: () => {
-      const nama_tim = document.getElementById('swalTimNama').value.trim().toUpperCase();
-      if (!nama_tim) return Swal.showValidationMessage('Nama tim wajib diisi');
-      const m1 = tsM1.getValue();
-      const m2 = tsM2.getValue();
-      if (m1 && m2 && m1 === m2) return Swal.showValidationMessage('Teknisi 1 dan 2 tidak boleh sama');
-      return {
-        payload: {
-          nama_tim,
-          homebase_sa: tsAreaSwal.getValue() || 'TEGAL',
-          sto: tsStoSwal.getValue() || null,
-          mitra: document.getElementById('swalTimMitra').value.trim() || null,
-          is_active: true
-        },
-        member_ids: [m1, m2].filter(Boolean)
-      };
-    }
-  });
+  syncTomSelectOptionsSafe(tsTmM1, tekOptions, false);
+  syncTomSelectOptionsSafe(tsTmM2, tekOptions, false);
+  tsTmM1.setValue(members[0]?.teknisi_id || '', true);
+  tsTmM2.setValue(members[1]?.teknisi_id || '', true);
 
-  if (!fv) return;
+  const btn = document.getElementById('btnSaveTeam');
+  if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
+
+  document.getElementById('teamModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('tmNama')?.focus(), 50);
+}
+
+function closeTeamModal() {
+  [tsTmArea, tsTmM1, tsTmM2].forEach(ts => ts && ts.close());
+  document.getElementById('teamModal')?.classList.add('hidden');
+}
+
+async function saveTeamModal() {
+  const nama_tim = document.getElementById('tmNama').value.trim().toUpperCase();
+  if (!nama_tim) {
+    return Swal.fire('Validasi', 'Nama tim wajib diisi.', 'warning');
+  }
+  const m1 = tsTmM1 ? tsTmM1.getValue() : '';
+  const m2 = tsTmM2 ? tsTmM2.getValue() : '';
+  if (m1 && m2 && m1 === m2) {
+    return Swal.fire('Validasi', 'Teknisi 1 dan Teknisi 2 tidak boleh sama.', 'warning');
+  }
+
+  const payload = {
+    nama_tim,
+    homebase_sa: (tsTmArea ? tsTmArea.getValue() : 'TEGAL') || 'TEGAL',
+    mitra: document.getElementById('tmMitra').value.trim() || null,
+    is_active: true
+  };
+  const member_ids = [m1, m2].filter(Boolean);
+
+  const btn = document.getElementById('btnSaveTeam');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
   try {
-    let timId = editId;
-    if (existing) {
-      await gasPost({ action: 'update_tim', id: editId, payload: fv.payload });
+    let timId = activeEditTeamId;
+    if (activeEditTeamId) {
+      await gasPost({ action: 'update_tim', id: activeEditTeamId, payload });
     } else {
-      const created = await gasPost({ action: 'add_tim', payload: fv.payload });
+      const created = await gasPost({ action: 'add_tim', payload });
       timId = created.tim?.id;
     }
     if (timId) {
-      await gasPost({ action: 'save_tim_members', tim_id: timId, member_ids: fv.member_ids });
+      await gasPost({ action: 'save_tim_members', tim_id: timId, member_ids });
     }
+    closeTeamModal();
     await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Tim Tersimpan', timer: 1000, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
   }
 }
 
