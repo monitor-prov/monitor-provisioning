@@ -17,6 +17,7 @@ const CAT_LABELS = {
   MO: 'Modifikasi',
   PDA: 'Pindah Alamat',
   DO: 'Cabut / DO',
+  ORBIT: 'Orbit',
   LAINNYA: 'Lainnya',
   ALL: 'Semua'
 };
@@ -57,7 +58,14 @@ function deriveCategoryFromCrm(crmRaw) {
   return 'LAINNYA';
 }
 
+function isOrbitOrder(order) {
+  const wos = Array.isArray(order?.workorders) ? order.workorders : [];
+  return wos.some(w => String(w?.description || '').toLowerCase().includes('delivery_orbit'));
+}
+
 function getOrderCategory(order) {
+  // Case khusus: jika salah satu WO memiliki description mengandung "Delivery_Orbit" -> ORBIT
+  if (isOrbitOrder(order)) return 'ORBIT';
   if (order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '') {
     return deriveCategoryFromCrm(order.crm_order_type_manual);
   }
@@ -66,13 +74,16 @@ function getOrderCategory(order) {
 }
 
 // Klasifikasi PS Hari Berjalan per jenis order:
+// - Case khusus WO description mengandung "Delivery_Orbit" -> ORBIT
 // - DO, MO, PDA dipisah tersendiri
+// - VULA / BITSTREAM, METRONEXIA -> TIF (dicek SEBELUM DATIN agar METRONEXIA tidak tertangkap 'METRO')
 // - ASTINET, VPN, Metro OLO -> DATIN
-// - VULA / BITSTREAM -> TIF
 // - CREATE / New Install / NEW SALES: WIFI & HSI -> HSI, INDIHOME -> INDIHOME
 // - Di luar aturan tersebut -> LAINNYA
 function getPsBucket(order) {
   const cat = getOrderCategory(order);
+  if (cat === 'ORBIT' || isOrbitOrder(order)) return 'ORBIT';
+
   const crm = String(order.effective_crm_type || order.crm_order_type || '').trim().toUpperCase();
   const prod = String(order.product_name || '').trim().toUpperCase();
   const sc = String(order.sc_normalized || '').trim().toUpperCase();
@@ -81,19 +92,20 @@ function getPsBucket(order) {
   if (cat === 'MO') return 'MO';
   if (cat === 'PDA') return 'PDA';
 
-  // Cek produk khusus DATIN & TIF sebelum cek prefix SC agar tidak salah masuk HSI
+  const isTif =
+    prod.includes('VULA') ||
+    prod.includes('BITSTREAM') ||
+    prod.includes('METRONEXIA') ||
+    prod.includes('METRO NEXIA') ||
+    sc.startsWith('TIF');
+  if (isTif) return 'TIF';
+
   const isDatin =
     prod.includes('ASTINET') ||
     prod.includes('VPN') ||
     prod.includes('METRO') ||
     /\bOLO\b/.test(prod);
   if (isDatin) return 'DATIN';
-
-  const isTif =
-    prod.includes('VULA') ||
-    prod.includes('BITSTREAM') ||
-    sc.startsWith('TIF');
-  if (isTif) return 'TIF';
 
   const isCreateOrNew =
     cat === 'PSB' ||
@@ -694,7 +706,7 @@ function getCardFilterLabel(cf) {
   if (cf.type === 'sisa_open') return 'Sisa Open Bulan';
   if (cf.type === 'ps_today') return 'Semua PS';
   if (cf.type === 'ps_bucket') {
-    const lblMap = { INDIHOME: 'IndiHome', HSI: 'HSI', DATIN: 'DATIN', TIF: 'TIF', PDA: 'PDA', MO: 'Modif', DO: 'DO', LAINNYA: 'Lainnya' };
+    const lblMap = { INDIHOME: 'IndiHome', HSI: 'HSI', DATIN: 'DATIN', TIF: 'TIF', ORBIT: 'Orbit', PDA: 'PDA', MO: 'Modif', DO: 'DO', LAINNYA: 'Lainnya' };
     return `PS • ${lblMap[cf.value] || cf.value}`;
   }
   if (cf.type === 'kendala_today') return 'Kendala';
@@ -765,7 +777,7 @@ function applyCardFilter(type, value = null) {
         setTabUiOnly('ALL');
         if (tsStatus) tsStatus.setValue(['PS'], true);
       } else if (type === 'ps_bucket') {
-        const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', DATIN: 'ALL', TIF: 'ALL', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'ALL' };
+        const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', DATIN: 'ALL', TIF: 'ALL', ORBIT: 'ORBIT', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'ALL' };
         setTabUiOnly(tabMap[value] || 'ALL');
         if (tsStatus) tsStatus.setValue(['PS'], true);
       } else if (type === 'total_today') {
@@ -816,7 +828,7 @@ function syncCardFilterUI() {
   setRing('cardPsToday', cf?.type === 'ps_today', 'sum-active-green');
   setRing('cardKendalaToday', cf?.type === 'kendala_today', 'sum-active-amber');
 
-  ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'PDA', 'MO', 'DO', 'LAINNYA'].forEach(b => {
+  ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'ORBIT', 'PDA', 'MO', 'DO', 'LAINNYA'].forEach(b => {
     const box = document.getElementById('psBox' + b);
     if (!box) return;
     box.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === b);
@@ -960,7 +972,8 @@ function initTomSelects() {
       { value: 'PSB', text: 'Pasang Baru' },
       { value: 'MO', text: 'Modifikasi' },
       { value: 'PDA', text: 'Pindah Alamat' },
-      { value: 'DO', text: 'Cabut / DO' }
+      { value: 'DO', text: 'Cabut / DO' },
+      { value: 'ORBIT', text: 'Orbit' }
     ],
     items: ['ALL'], allowEmptyOption: false,
     onChange: () => renderTeamAnalysis()
@@ -1454,7 +1467,7 @@ function updateSummaryAndTabCounts() {
   const selectedProds = tsProduct ? tsProduct.getValue() : [];
 
   // 1. Tab Counters (mengikuti periode + Area/WZ/Produk)
-  const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
+  const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
   let tabTotal = 0;
 
   allOrders.forEach(o => {
@@ -1481,7 +1494,7 @@ function updateSummaryAndTabCounts() {
   let totalToday = 0, openToday = 0, otherToday = 0;
   let totalMonthOrders = 0;
   let sisaOpenMonth = 0, sisaOpenHI = 0, sisaOpenLate = 0;
-  let psIndihome = 0, psHsi = 0, psDatin = 0, psTif = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
+  let psIndihome = 0, psHsi = 0, psDatin = 0, psTif = 0, psOrbit = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
   let kendalaHariIni = 0;
   let atensiCount = 0;
   let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
@@ -1496,13 +1509,14 @@ function updateSummaryAndTabCounts() {
     const cat = getOrderCategory(o);
     const dayBucket = classifyDayBucket(o, bounds.start, bounds.end);
 
-    // PS card breakdown (8 kategori: IndiHome, HSI, DATIN, TIF, PDA, Modif, DO, Lainnya)
+    // PS card breakdown (9 kategori: IndiHome, HSI, DATIN, TIF, Orbit, PDA, Modif, DO, Lainnya)
     if (dayBucket === 'PS') {
       const pb = getPsBucket(o);
       if (pb === 'INDIHOME') psIndihome++;
       else if (pb === 'HSI') psHsi++;
       else if (pb === 'DATIN') psDatin++;
       else if (pb === 'TIF') psTif++;
+      else if (pb === 'ORBIT') psOrbit++;
       else if (pb === 'PDA') psPda++;
       else if (pb === 'MO') psMo++;
       else if (pb === 'DO') psDo++;
@@ -1563,11 +1577,12 @@ function updateSummaryAndTabCounts() {
   setTxt('sumSisaOpenLate', sisaOpenLate);
   setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
 
-  const psTotalAll = psIndihome + psHsi + psDatin + psTif + psPda + psMo + psDo + psLainnya;
+  const psTotalAll = psIndihome + psHsi + psDatin + psTif + psOrbit + psPda + psMo + psDo + psLainnya;
   setTxt('psIndihomeToday', psIndihome);
   setTxt('psHsiToday', psHsi);
   setTxt('psDatinToday', psDatin);
   setTxt('psTifToday', psTif);
+  setTxt('psOrbitToday', psOrbit);
   setTxt('psPdaToday', psPda);
   setTxt('psMoToday', psMo);
   setTxt('psDoToday', psDo);
@@ -2526,6 +2541,24 @@ function statusBadge(st) {
   </span>`;
 }
 
+function woStatusBadge(rawStatus) {
+  const st = String(rawStatus || '').trim().toUpperCase();
+  if (!st || st === '-') return '';
+  let cls = 'bg-slate-500/10 ta-text-muted border-slate-500/25';
+  if (['COMPWORK', 'COMPLETE', 'PS', 'ACTCOMP'].includes(st)) {
+    cls = 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30';
+  } else if (['STARTWORK', 'VALSTART', 'CONTWORK', 'OPEN', 'PI'].includes(st)) {
+    cls = 'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30';
+  } else if (['WORKFAIL', 'KENDALA', 'FO_WFM'].includes(st)) {
+    cls = 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30';
+  } else if (['WAPPR', 'BELUM PI', 'PRE_PI', 'SURVEY_NEW_MANJA', 'UNSC', 'INPROGRESS_SC'].includes(st)) {
+    cls = 'bg-purple-500/15 text-purple-500 border-purple-500/30';
+  } else if (['CANCLWORK', 'CANCELED', 'CANCEL', 'REJECT_FCC', 'REVOKE'].includes(st)) {
+    cls = 'bg-slate-500/15 text-slate-500 border-slate-500/30';
+  }
+  return `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border whitespace-nowrap ${cls}">${esc(st)}</span>`;
+}
+
 function fmtDate(iso) {
   if (!iso) return '-';
   return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -2597,7 +2630,7 @@ function getFilteredOrders() {
       const hay = [
         o.sc_normalized, o.secondary_ref, o.service_no, o.customer_name,
         o.odp_display, o.teknisi_nama, timName, o.kendala_sub, o.kendala_kategori, sa,
-        ...(o.workorders || []).map(w => w.wo_number + ' ' + w.description)
+        ...(o.workorders || []).map(w => `${w.wo_number} ${w.description} ${w.wo_status || ''}`)
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
@@ -2624,9 +2657,9 @@ function renderTable() {
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
            <div id="wo-${scSafe}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 ta-border">
-             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span> <span class="ta-text-muted">• ${esc(w.description)}</span></div>`).join('')}
+             ${wos.map(w => `<div class="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span><span class="ta-text-muted">• ${esc(w.description)}</span>${woStatusBadge(w.wo_status)}</div>`).join('')}
            </div>`
-        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5"><span class="font-mono ta-text-strong">${esc(wos[0].wo_number)}</span> • ${esc(wos[0].description)}</div>` : '');
+        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><span class="font-mono ta-text-strong">${esc(wos[0].wo_number)}</span><span>• ${esc(wos[0].description)}</span>${woStatusBadge(wos[0].wo_status)}</div>` : '');
 
       const secondaryTag = o.secondary_ref
         ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${esc(o.secondary_ref)}</div>` : '';
@@ -2739,6 +2772,10 @@ function openEditDrawer(sc) {
   if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${esc(o.xpro_comment)}</div>`);
   const sysInfo = getSystemStatusInfo(o);
   const manualSuperseded = isManualStatusSuperseded(o, sysInfo);
+  const woList = Array.isArray(o.workorders) ? o.workorders : [];
+  if (woList.length > 0) {
+    notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => `<div class="flex flex-wrap items-center gap-1.5"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span><span class="ta-text-muted">• ${esc(w.description)}</span>${woStatusBadge(w.wo_status)}</div>`).join('')}</div></div>`);
+  }
   notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
   if (manualSuperseded) {
     notes.push(`<div class="text-[#0fa98c]"><i class="fa-solid fa-circle-check mr-1"></i>Sudah terkonfirmasi oleh file ${esc(sysInfo.source)} (input manual lama digantikan).</div>`);
@@ -2832,7 +2869,7 @@ async function saveManualUpdate() {
       const nextEffCrm = payload.crm_order_type_manual || allOrders[idx].crm_order_type || '';
       allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
         effective_crm_type: nextEffCrm,
-        order_category: deriveCategoryFromCrm(nextEffCrm),
+        order_category: isOrbitOrder(allOrders[idx]) ? 'ORBIT' : deriveCategoryFromCrm(nextEffCrm),
         odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
         tim_display: payload.tim_nama || '',
         updated_at: new Date().toISOString()
