@@ -70,6 +70,14 @@ function isoToLocalYMD(isoStr) {
   return isNaN(d) ? '' : toLocalYMD(d);
 }
 
+// Prioritas Tanggal PS: 1) KPRO COMP_DATE_TESTING_BROADBAND, 2) BIMA Status Date
+function getEffectivePsDate(order) {
+  if (order.ps_date) return order.ps_date;
+  if (order.ps_date_kpro) return order.ps_date_kpro;
+  if (order.status_mapped === 'PS') return order.status_date || null;
+  return null;
+}
+
 const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentSession = null;
@@ -547,12 +555,12 @@ function updateSummaryAndTabCounts() {
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
 
+    const psYMD = isoToLocalYMD(getEffectivePsDate(o));
+    const statusYMD = isoToLocalYMD(o.status_date || o.updated_at);
     const updYMD = isoToLocalYMD(o.updated_at);
-    const crYMD = isoToLocalYMD(o.date_created);
-    const isTodayStrict = (updYMD === todayYMD) || (crYMD === todayYMD);
 
-    // PS Hari Berjalan (Strict Hari Ini) per 4 item
-    if (o.status_mapped === 'PS' && isTodayStrict) {
+    // PS Hari Berjalan (Strict Hari Ini — berdasarkan COMP_DATE_TESTING_BROADBAND KPRO / Status Date BIMA)
+    if (o.status_mapped === 'PS' && psYMD === todayYMD) {
       const prod = String(o.product_name || '').toUpperCase();
       const sc = String(o.sc_normalized || '').toUpperCase();
       if (o.order_category === 'PDA') {
@@ -576,7 +584,8 @@ function updateSummaryAndTabCounts() {
       openBulanBerjalan++;
     }
 
-    if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isTodayStrict) {
+    const isKendalaToday = o.kendala_sub ? (updYMD === todayYMD) : (statusYMD === todayYMD);
+    if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isKendalaToday) {
       kendalaHariIni++;
       const subLabel = o.kendala_sub || o.kpro_suberror_code || 'BELUM DIISI';
       subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
@@ -639,7 +648,9 @@ function renderOverviewAnalytics() {
 
   const ovOrders = allOrders.filter(o => {
     if (!isKproIndihome(o)) return false;
-    const baseStr = o.date_created || o.updated_at;
+    const baseStr = (o.status_mapped === 'PS' && getEffectivePsDate(o))
+      ? getEffectivePsDate(o)
+      : (o.date_created || o.status_date || o.updated_at);
     if (!baseStr) return false;
     const d = new Date(baseStr);
     return !isNaN(d) && d >= startDate && d <= endDate;
@@ -891,7 +902,10 @@ function renderTable() {
         </td>
         <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display || '<span class="ta-text-muted opacity-50">-</span>'}</td>
         <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${o.service_no || '-'}</td>
-        <td class="py-3 px-3">${statusBadge(o.status_mapped)}</td>
+        <td class="py-3 px-3">
+          ${statusBadge(o.status_mapped)}
+          ${o.status_mapped === 'PS' && getEffectivePsDate(o) ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">PS: ${fmtDate(getEffectivePsDate(o))}</div>` : ''}
+        </td>
         <td class="py-3 px-3">
           <div class="font-semibold ta-text-strong">${o.product_name || '-'}</div>
           <div class="text-[11px] ta-text-muted truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
