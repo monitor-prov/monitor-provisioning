@@ -56,6 +56,7 @@ let activeEditSC = null;
 let parsedUpload = null;
 
 let tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let chartSaBar = null, chartStatusDonut = null, chartKendalaBar = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
   initSaMultiSelect();
@@ -63,7 +64,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   initKeyboardShortcuts();
   restoreSidebarState();
 
-  // Tutup dropdown SA saat klik di luar area
   document.addEventListener('click', (e) => {
     const wrap = document.getElementById('saDropdownWrap');
     if (wrap && !wrap.contains(e.target)) {
@@ -113,12 +113,12 @@ function initSaMultiSelect() {
     const stoHint = SA_MAPPING[sa] ? SA_MAPPING[sa].join(', ') : 'Lainnya';
     return `
       <button type="button" onclick="toggleSaItem('${sa}')" data-sa-opt="${sa}"
-        class="w-full px-2.5 py-2 rounded-md hover:bg-zinc-50 flex items-center justify-between gap-2 text-left transition">
+        class="w-full px-2.5 py-2 rounded-md hover:bg-slate-50 flex items-center justify-between gap-2 text-left transition">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="sa-check-box w-4 h-4 rounded border border-zinc-300 flex items-center justify-center text-[10px] text-white shrink-0"></span>
+          <span class="sa-check-box w-4 h-4 rounded border border-slate-300 flex items-center justify-center text-[10px] text-white shrink-0"></span>
           <div class="min-w-0">
-            <div class="text-xs font-semibold text-zinc-800 leading-none">${sa}</div>
-            <div class="text-[10px] text-zinc-400 truncate mt-0.5">${stoHint}</div>
+            <div class="text-xs font-semibold text-slate-800 leading-none">${sa}</div>
+            <div class="text-[10px] text-slate-400 truncate mt-0.5">${stoHint}</div>
           </div>
         </div>
       </button>`;
@@ -134,11 +134,7 @@ function toggleSaDropdown() {
 }
 
 function toggleSaItem(sa) {
-  if (selectedSAs.includes(sa)) {
-    selectedSAs = selectedSAs.filter(x => x !== sa);
-  } else {
-    selectedSAs.push(sa);
-  }
+  selectedSAs = selectedSAs.includes(sa) ? selectedSAs.filter(x => x !== sa) : [...selectedSAs, sa];
   onSaChanged();
 }
 
@@ -153,6 +149,9 @@ function onSaChanged() {
   syncWorkzoneOptionsBySA();
   updateKPIsAndCounts();
   renderTable();
+  if (!document.getElementById('viewOverview').classList.contains('hidden')) {
+    renderCharts();
+  }
 }
 
 function updateSaDropdownUI() {
@@ -160,24 +159,23 @@ function updateSaDropdownUI() {
   if (!label) return;
   if (selectedSAs.length === 0) {
     label.textContent = 'Service Area: Semua';
-    label.className = 'truncate text-zinc-500';
+    label.className = 'truncate text-slate-500';
   } else if (selectedSAs.length <= 2) {
     label.textContent = selectedSAs.join(', ');
-    label.className = 'truncate text-zinc-900 font-semibold';
+    label.className = 'truncate text-slate-900 font-semibold';
   } else {
     label.textContent = `${selectedSAs.length} Service Area dipilih`;
     label.className = 'truncate text-red-600 font-semibold';
   }
 
   document.querySelectorAll('[data-sa-opt]').forEach(btn => {
-    const sa = btn.dataset.saOpt;
-    const active = selectedSAs.includes(sa);
+    const active = selectedSAs.includes(btn.dataset.saOpt);
     const box = btn.querySelector('.sa-check-box');
     if (active) {
       box.className = 'sa-check-box w-4 h-4 rounded border border-red-600 bg-red-600 flex items-center justify-center text-[10px] text-white shrink-0';
       box.innerHTML = '<i class="fa-solid fa-check"></i>';
     } else {
-      box.className = 'sa-check-box w-4 h-4 rounded border border-zinc-300 bg-white flex items-center justify-center text-[10px] text-white shrink-0';
+      box.className = 'sa-check-box w-4 h-4 rounded border border-slate-300 bg-white flex items-center justify-center text-[10px] text-white shrink-0';
       box.innerHTML = '';
     }
   });
@@ -209,11 +207,8 @@ function initTomSelects() {
     onChange: () => { currentPage = 1; renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
-    options: KENDALA_OPTIONS,
-    optgroups: KENDALA_OPTGROUPS,
-    optgroupField: 'group',
-    allowEmptyOption: true,
-    placeholder: 'Sub-Kendala: Semua',
+    options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
+    allowEmptyOption: true, placeholder: 'Sub-Kendala: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
   tsProduct = new TomSelect('#filterProduct', {
@@ -228,11 +223,8 @@ function initTomSelects() {
     options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...'
   });
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
-    options: KENDALA_OPTIONS,
-    optgroups: KENDALA_OPTGROUPS,
-    optgroupField: 'group',
-    allowEmptyOption: true,
-    placeholder: 'Pilih Status Kendala...',
+    options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
+    allowEmptyOption: true, placeholder: 'Pilih Status Kendala...',
     onChange: (val) => updateKendalaCatBadge(val)
   });
 }
@@ -327,6 +319,9 @@ async function loadInitialData() {
     updateKPIsAndCounts();
     renderTable();
     renderTeknisiTable();
+    if (!document.getElementById('viewOverview').classList.contains('hidden')) {
+      renderCharts();
+    }
   } catch (err) {
     Swal.fire('Gagal Memuat Data', err.message, 'error');
   }
@@ -351,14 +346,11 @@ function syncWorkzoneOptionsBySA() {
 
   tsWz.clearOptions();
   wzList.forEach(w => tsWz.addOption({ value: w, text: w }));
-  if (currentWz && !wzList.includes(currentWz)) {
-    tsWz.clear(true);
-  }
+  if (currentWz && !wzList.includes(currentWz)) tsWz.clear(true);
 }
 
 function refreshDropdownOptions() {
   syncWorkzoneOptionsBySA();
-
   const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
   tsProduct.clearOptions();
   prods.forEach(p => tsProduct.addOption({ value: p, text: p }));
@@ -372,7 +364,7 @@ function refreshDropdownOptions() {
 function formatSLA(order) {
   const target = order.sla_target_hours || 72;
   const elapsed = parseFloat(order.sla_elapsed_hours || 0);
-  if (isNaN(elapsed) || !order.sla_base_time) return `<span class="text-zinc-400">-</span>`;
+  if (isNaN(elapsed) || !order.sla_base_time) return `<span class="text-slate-400">-</span>`;
 
   const remaining = target - elapsed;
   const isDone = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
@@ -380,22 +372,22 @@ function formatSLA(order) {
   const labelTarget = target === 24 ? 'HSI 24J' : 'SLA 72J';
 
   if (isDone) {
-    return `<div class="text-zinc-500 font-medium tabular-nums">${Math.floor(elapsed)}j</div>
-            <div class="text-[10px] text-zinc-400">${labelTarget}</div>`;
+    return `<div class="text-slate-500 font-medium tabular-nums">${Math.floor(elapsed)}j</div>
+            <div class="text-[10px] text-slate-400">${labelTarget}</div>`;
   }
   if (remaining < 0) {
-    return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200 tabular-nums">
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200 tabular-nums">
       OVER +${absH}j
     </span><div class="text-[10px] text-red-500 mt-0.5">${labelTarget}</div>`;
   }
   if (remaining <= (target === 24 ? 6 : 18)) {
     return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">
       Sisa ${absH}j
-    </span><div class="text-[10px] text-zinc-400 mt-0.5">${labelTarget}</div>`;
+    </span><div class="text-[10px] text-slate-400 mt-0.5">${labelTarget}</div>`;
   }
   return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
     Sisa ${absH}j
-  </span><div class="text-[10px] text-zinc-400 mt-0.5">${labelTarget}</div>`;
+  </span><div class="text-[10px] text-slate-400 mt-0.5">${labelTarget}</div>`;
 }
 
 function statusBadge(st) {
@@ -403,10 +395,10 @@ function statusBadge(st) {
     'PS': { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
     'OPEN': { bg: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
     'KENDALA': { bg: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-500' },
-    'BELUM PI': { bg: 'bg-zinc-100 text-zinc-700 border-zinc-200', dot: 'bg-zinc-400' },
-    'CANCELED': { bg: 'bg-zinc-100 text-zinc-500 border-zinc-200', dot: 'bg-zinc-400' }
+    'BELUM PI': { bg: 'bg-violet-50 text-violet-700 border-violet-200', dot: 'bg-violet-500' },
+    'CANCELED': { bg: 'bg-slate-100 text-slate-500 border-slate-200', dot: 'bg-slate-400' }
   };
-  const style = map[st] || { bg: 'bg-zinc-100 text-zinc-700 border-zinc-200', dot: 'bg-zinc-400' };
+  const style = map[st] || { bg: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-400' };
   return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border ${style.bg}">
     <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${st}
   </span>`;
@@ -451,6 +443,64 @@ function updateKPIsAndCounts() {
   if (elAll) elAll.textContent = scopedOrders.length;
 }
 
+// ==================== APEXCHARTS (ANALYTICS OVERVIEW) ====================
+function renderCharts() {
+  const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
+  const psData = saNames.map(sa => allOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
+  const openData = saNames.map(sa => allOrders.filter(o => getOrderSA(o) === sa && o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED').length);
+
+  if (chartSaBar) chartSaBar.destroy();
+  chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
+    chart: { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+    series: [
+      { name: 'PS (Complete)', data: psData },
+      { name: 'Open / Kendala', data: openData }
+    ],
+    colors: ['#10b981', '#dc2626'],
+    plotOptions: { bar: { borderRadius: 5, columnWidth: '42%' } },
+    dataLabels: { enabled: false },
+    xaxis: { categories: saNames, labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+    yaxis: { labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+    grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
+    legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' }
+  });
+  chartSaBar.render();
+
+  const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
+  const statusSeries = statusLabels.map(st => allOrders.filter(o => o.status_mapped === st).length);
+
+  if (chartStatusDonut) chartStatusDonut.destroy();
+  chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
+    chart: { type: 'donut', height: 290, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+    series: statusSeries,
+    labels: statusLabels,
+    colors: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#94a3b8'],
+    plotOptions: { pie: { donut: { size: '68%' } } },
+    dataLabels: { enabled: false },
+    legend: { position: 'bottom', fontSize: '11px' }
+  });
+  chartStatusDonut.render();
+
+  const kendalaCounts = {};
+  allOrders.forEach(o => {
+    if (o.kendala_sub) kendalaCounts[o.kendala_sub] = (kendalaCounts[o.kendala_sub] || 0) + 1;
+  });
+  const sortedKendala = Object.entries(kendalaCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+  if (chartKendalaBar) chartKendalaBar.destroy();
+  chartKendalaBar = new ApexCharts(document.querySelector('#chartKendalaBar'), {
+    chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+    series: [{ name: 'Jumlah Order', data: sortedKendala.map(x => x[1]) }],
+    colors: ['#f59e0b'],
+    plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
+    dataLabels: { enabled: true, style: { fontSize: '11px' } },
+    xaxis: { categories: sortedKendala.map(x => x[0]), labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+    grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
+    noData: { text: 'Belum ada data sub-kendala tercatat' }
+  });
+  chartKendalaBar.render();
+}
+
 // ==================== RENDER TABEL ORDERS ====================
 function setCategory(cat) {
   currentCategory = cat;
@@ -458,10 +508,10 @@ function setCategory(cat) {
   document.querySelectorAll('.cat-tab').forEach(btn => {
     const active = btn.dataset.cat === cat;
     btn.classList.toggle('bg-white', active);
-    btn.classList.toggle('text-zinc-900', active);
+    btn.classList.toggle('text-slate-900', active);
     btn.classList.toggle('font-semibold', active);
     btn.classList.toggle('shadow-xs', active);
-    btn.classList.toggle('text-zinc-600', !active);
+    btn.classList.toggle('text-slate-600', !active);
     btn.classList.toggle('font-medium', !active);
   });
   renderTable();
@@ -503,18 +553,18 @@ function renderTable() {
 
   const tbody = document.getElementById('orderTableBody');
   if (slice.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-zinc-400">Tidak ada order sesuai filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-slate-400">Tidak ada order sesuai filter.</td></tr>`;
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = o.workorders || [];
       const woSummary = wos.length > 1
-        ? `<button onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-[10px] font-semibold text-zinc-700 transition">
+        ? `<button onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700 transition">
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
-           <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 border-zinc-200">
-             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium text-zinc-700">${w.wo_number}</span> <span class="text-zinc-500">• ${w.description}</span></div>`).join('')}
+           <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 border-slate-200">
+             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium text-slate-700">${w.wo_number}</span> <span class="text-slate-500">• ${w.description}</span></div>`).join('')}
            </div>`
-        : (wos[0] ? `<div class="text-[11px] text-zinc-500 mt-0.5"><span class="font-mono">${wos[0].wo_number}</span> • ${wos[0].description}</div>` : '');
+        : (wos[0] ? `<div class="text-[11px] text-slate-500 mt-0.5"><span class="font-mono">${wos[0].wo_number}</span> • ${wos[0].description}</div>` : '');
 
       const secondaryTag = o.secondary_ref
         ? `<div class="text-[10px] font-mono text-amber-800 bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${o.secondary_ref}</div>`
@@ -523,47 +573,47 @@ function renderTable() {
       const kendalaChip = o.kendala_sub
         ? `<div class="mb-1">
              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">${o.kendala_sub}</span>
-             <span class="text-[9px] text-zinc-400 ml-1">${o.kendala_kategori || ''}</span>
+             <span class="text-[9px] text-slate-400 ml-1">${o.kendala_kategori || ''}</span>
            </div>` : '';
 
       const memoPreview = o.engineer_memo_short || o.xpro_comment
-        ? `<div class="text-[10px] text-zinc-400 mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
+        ? `<div class="text-[10px] text-slate-400 mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
              <i class="fa-regular fa-note-sticky mr-0.5"></i> ${o.engineer_memo_short || o.xpro_comment}
            </div>` : '';
 
-      return `<tr class="hover:bg-[#f9f9fc] align-top transition-colors">
-        <td class="py-3 px-3 text-center text-zinc-400 font-mono tabular-nums">${start + idx + 1}</td>
+      return `<tr class="hover:bg-slate-50/80 align-top transition-colors">
+        <td class="py-3 px-3 text-center text-slate-400 font-mono tabular-nums">${start + idx + 1}</td>
         <td class="py-3 px-3">
-          <div class="font-mono font-semibold text-zinc-900">${o.sc_normalized}</div>
+          <div class="font-mono font-semibold text-slate-900">${o.sc_normalized}</div>
           ${secondaryTag}
           ${woSummary}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-zinc-900">${o.workzone || '-'}</div>
-          <div class="text-[10px] font-medium text-zinc-500 mt-0.5">${getOrderSA(o)}</div>
+          <div class="font-semibold text-slate-900">${o.workzone || '-'}</div>
+          <div class="text-[10px] font-medium text-slate-500 mt-0.5">${getOrderSA(o)}</div>
         </td>
-        <td class="py-3 px-3 font-mono text-[11px] text-zinc-700">${o.odp_display || '<span class="text-zinc-300">-</span>'}</td>
-        <td class="py-3 px-3 font-mono text-[11px] text-zinc-600 tabular-nums">${o.service_no || '-'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] text-slate-700">${o.odp_display || '<span class="text-slate-300">-</span>'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] text-slate-600 tabular-nums">${o.service_no || '-'}</td>
         <td class="py-3 px-3">${statusBadge(o.status_mapped)}</td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-zinc-800">${o.product_name || '-'}</div>
-          <div class="text-[11px] text-zinc-500 truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
+          <div class="font-semibold text-slate-800">${o.product_name || '-'}</div>
+          <div class="text-[11px] text-slate-500 truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
         </td>
         <td class="py-3 px-3 text-[11px] tabular-nums">
-          <div class="text-zinc-500"><span class="text-zinc-400">Cr:</span> ${fmtDate(o.date_created)}</div>
-          <div class="text-zinc-800 font-medium"><span class="text-zinc-400 font-normal">Bk:</span> ${fmtDate(o.booking_date)}</div>
+          <div class="text-slate-500"><span class="text-slate-400">Cr:</span> ${fmtDate(o.date_created)}</div>
+          <div class="text-slate-800 font-medium"><span class="text-slate-400 font-normal">Bk:</span> ${fmtDate(o.booking_date)}</div>
         </td>
         <td class="py-3 px-3">${formatSLA(o)}</td>
-        <td class="py-3 px-3 font-medium text-zinc-800">${o.teknisi_nama || '<span class="text-zinc-300 font-normal">Unassigned</span>'}</td>
+        <td class="py-3 px-3 font-medium text-slate-800">${o.teknisi_nama || '<span class="text-slate-300 font-normal">Unassigned</span>'}</td>
         <td class="py-3 px-3">
           ${kendalaChip}
-          ${o.keterangan_manual ? `<div class="text-zinc-700 font-medium">${o.keterangan_manual}</div>` : ''}
+          ${o.keterangan_manual ? `<div class="text-slate-700 font-medium">${o.keterangan_manual}</div>` : ''}
           ${o.detail_kendala_manual ? `<div class="text-[11px] text-red-600 mt-0.5">${o.detail_kendala_manual}</div>` : ''}
-          ${!kendalaChip && !o.keterangan_manual && !o.detail_kendala_manual ? '<span class="text-zinc-300">-</span>' : ''}
+          ${!kendalaChip && !o.keterangan_manual && !o.detail_kendala_manual ? '<span class="text-slate-300">-</span>' : ''}
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-zinc-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-zinc-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
+          <button onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
             <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
           </button>
         </td>
@@ -588,9 +638,9 @@ function openEditDrawer(sc) {
 
   const notesBox = document.getElementById('drawerSystemNotes');
   const notes = [];
-  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold text-zinc-900">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
-  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold text-zinc-900">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
-  if (o.xpro_comment) notes.push(`<div><span class="font-semibold text-zinc-900">XPRO Comment:</span> ${o.xpro_comment}</div>`);
+  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold text-slate-900">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
+  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold text-slate-900">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
+  if (o.xpro_comment) notes.push(`<div><span class="font-semibold text-slate-900">XPRO Comment:</span> ${o.xpro_comment}</div>`);
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
 
@@ -670,15 +720,15 @@ function handleFileSelected(evt) {
     if (source === 'BIMA') {
       const parsed = parseBimaRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-zinc-900">Terdeteksi: DATA BIMA</div><div class="text-zinc-600 mt-0.5">${parsed.orders.length} SC unik & ${parsed.workorders.length} Workorder siap di-upsert.</div>`;
+      box.innerHTML = `<div class="font-semibold text-slate-900">Terdeteksi: DATA BIMA</div><div class="text-slate-600 mt-0.5">${parsed.orders.length} SC unik & ${parsed.workorders.length} Workorder siap di-upsert.</div>`;
     } else if (source === 'KPRO') {
       const parsed = parseKproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-zinc-900">Terdeteksi: DATA KPRO</div><div class="text-zinc-600 mt-0.5">${parsed.length} SC siap memperkaya ODP, Package, Errorcode & Memo.</div>`;
+      box.innerHTML = `<div class="font-semibold text-slate-900">Terdeteksi: DATA KPRO</div><div class="text-slate-600 mt-0.5">${parsed.length} SC siap memperkaya ODP, Package, Errorcode & Memo.</div>`;
     } else if (source === 'XPRO') {
       const parsed = parseXproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-zinc-900">Terdeteksi: DATA XPRO</div><div class="text-zinc-600 mt-0.5">${parsed.length} SC siap memperkaya LOC_ID, Package & Comment.</div>`;
+      box.innerHTML = `<div class="font-semibold text-slate-900">Terdeteksi: DATA XPRO</div><div class="text-slate-600 mt-0.5">${parsed.length} SC siap memperkaya LOC_ID, Package & Comment.</div>`;
     } else {
       parsedUpload = null;
       box.innerHTML = `<span class="text-red-600 font-semibold">Format header tidak dikenali sebagai BIMA, KPRO, atau XPRO.</span>`;
@@ -713,42 +763,49 @@ async function executeUpload() {
   }
 }
 
-// ==================== VIEW & CRUD MASTER TEKNISI ====================
+// ==================== NAVIGATION & MASTER TEKNISI ====================
 function switchView(view) {
-  const isOrders = view === 'orders';
-  document.getElementById('viewOrders').classList.toggle('hidden', !isOrders);
-  document.getElementById('viewTeknisi').classList.toggle('hidden', isOrders);
-  document.getElementById('pageTitle').textContent = isOrders ? 'Monitoring Order' : 'List Teknisi';
-  document.getElementById('pageSubtitle').textContent = isOrders
-    ? 'BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam'
-    : 'Manajemen data teknisi lapangan SA Tegal';
+  const views = { orders: 'viewOrders', overview: 'viewOverview', teknisi: 'viewTeknisi' };
+  const navs = { orders: 'navOrders', overview: 'navOverview', teknisi: 'navTeknisi' };
+  const titles = {
+    orders: ['Monitoring Order', 'BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam'],
+    overview: ['Analytics Overview', 'Visualisasi performa order per Service Area, Status & Sub-Kendala'],
+    teknisi: ['List Teknisi', 'Manajemen data teknisi lapangan SA Tegal']
+  };
 
-  document.getElementById('navOrders').className = isOrders
-    ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow-xs transition'
-    : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition';
-  document.getElementById('navTeknisi').className = !isOrders
-    ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow-xs transition'
-    : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition';
+  Object.entries(views).forEach(([k, id]) => {
+    document.getElementById(id).classList.toggle('hidden', k !== view);
+  });
+  Object.entries(navs).forEach(([k, id]) => {
+    document.getElementById(id).className = k === view
+      ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition'
+      : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition';
+  });
+
+  document.getElementById('pageTitle').textContent = titles[view][0];
+  document.getElementById('pageSubtitle').textContent = titles[view][1];
   toggleMobileSidebar(false);
+
+  if (view === 'overview') renderCharts();
 }
 
 function renderTeknisiTable() {
   const isAdmin = currentUserRole === 'admin';
   const tbody = document.getElementById('teknisiTableBody');
   tbody.innerHTML = allTeknisi.map((t, i) => `
-    <tr class="hover:bg-[#f9f9fc] transition-colors">
-      <td class="py-2.5 px-4 text-center text-zinc-400 font-mono tabular-nums">${i + 1}</td>
-      <td class="py-2.5 px-4 font-mono text-zinc-600">${t.nik || '<span class="text-zinc-300">NULL</span>'}</td>
-      <td class="py-2.5 px-4 font-semibold text-zinc-900">${t.nama}</td>
+    <tr class="hover:bg-slate-50 transition-colors">
+      <td class="py-2.5 px-4 text-center text-slate-400 font-mono tabular-nums">${i + 1}</td>
+      <td class="py-2.5 px-4 font-mono text-slate-600">${t.nik || '<span class="text-slate-300">NULL</span>'}</td>
+      <td class="py-2.5 px-4 font-semibold text-slate-900">${t.nama}</td>
       <td class="py-2.5 px-4">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium border ${t.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-zinc-100 text-zinc-500 border-zinc-200'}">
-          <span class="w-1.5 h-1.5 rounded-full ${t.is_active ? 'bg-emerald-500' : 'bg-zinc-400'}"></span>
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium border ${t.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+          <span class="w-1.5 h-1.5 rounded-full ${t.is_active ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
           ${t.is_active ? 'AKTIF' : 'NONAKTIF'}
         </span>
       </td>
       ${isAdmin ? `<td class="py-2.5 px-4 text-right space-x-1">
-        <button onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-600 inline-flex items-center justify-center"><i class="fa-solid fa-pen text-[10px]"></i></button>
-        <button onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border border-zinc-200 bg-white hover:bg-red-50 hover:border-red-200 text-zinc-600 hover:text-red-600 inline-flex items-center justify-center"><i class="fa-solid fa-trash text-[10px]"></i></button>
+        <button onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 inline-flex items-center justify-center"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
     </tr>
   `).join('');
@@ -761,12 +818,12 @@ async function openTeknisiModal(editId = null) {
     html: `
       <div class="text-left space-y-3 mt-2">
         <div>
-          <label class="block text-xs font-medium text-zinc-600 mb-1">NIK (kosongkan jika NULL)</label>
-          <input id="swalNik" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
+          <label class="block text-xs font-medium text-slate-600 mb-1">NIK (kosongkan jika NULL)</label>
+          <input id="swalNik" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
         </div>
         <div>
-          <label class="block text-xs font-medium text-zinc-600 mb-1">Nama Lengkap Teknisi</label>
-          <input id="swalNama" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
+          <label class="block text-xs font-medium text-slate-600 mb-1">Nama Lengkap Teknisi</label>
+          <input id="swalNama" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
         </div>
       </div>
     `,
