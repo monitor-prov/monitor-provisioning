@@ -62,6 +62,8 @@ let currentPage = 1;
 const PAGE_SIZE = 50;
 let activeEditSC = null;
 let parsedUpload = null;
+let isUploading = false;
+let realtimeDebounceTimer = null;
 
 let tsYear, tsMonth, tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
 let fpDateRange = null;
@@ -375,15 +377,30 @@ async function onAuthSuccess(session) {
 }
 
 // ==================== API HELPERS (JWT PROTECTED) ====================
-async function gasGet(action) {
+async function gasGet(action, timeoutMs = 30000) {
   const token = currentSession?.access_token || '';
-  const res = await fetch(`${GAS_API_URL}?action=${encodeURIComponent(action)}&token=${encodeURIComponent(token)}`);
-  const data = await res.json();
-  if (data.status !== 'ok') {
-    if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
-    throw new Error(data.message);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(
+      `${GAS_API_URL}?action=${encodeURIComponent(action)}&token=${encodeURIComponent(token)}`,
+      { signal: controller.signal }
+    );
+    const data = await res.json();
+    if (data.status !== 'ok') {
+      if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
+      throw new Error(data.message);
+    }
+    return data;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Timeout memuat data (>30 detik). Klik tombol Refresh.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }
 
 async function gasPost(payloadObj, timeoutMs = 45000) {
@@ -440,11 +457,19 @@ async function loadInitialData() {
   }
 }
 
+function scheduleRealtimeRefresh() {
+  if (isUploading) return; // Abaikan banjir event Realtime saat bulk upload berlangsung
+  clearTimeout(realtimeDebounceTimer);
+  realtimeDebounceTimer = setTimeout(() => {
+    loadInitialData();
+  }, 1500);
+}
+
 function initSupabaseRealtime() {
   if (realtimeChannel) return;
   realtimeChannel = sbClient.channel('sa-tegal-auth-live')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => loadInitialData())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'master_teknisi' }, () => loadInitialData())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRealtimeRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'master_teknisi' }, scheduleRealtimeRefresh)
     .subscribe();
 }
 
@@ -913,6 +938,7 @@ async function executeUpload() {
   };
 
   try {
+    isUploading = true;
     if (parsedUpload.source === 'BIMA') {
       const orderChunks = chunkList(parsedUpload.data.orders, CHUNK_SIZE);
       const woChunks = chunkList(parsedUpload.data.workorders, 250);
@@ -975,6 +1001,8 @@ async function executeUpload() {
     }
   } catch (err) {
     Swal.fire('Gagal Upload', err.message, 'error');
+  } finally {
+    isUploading = false;
   }
 }
 
