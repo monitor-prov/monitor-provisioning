@@ -62,15 +62,7 @@ function toLocalYMD(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
-function getTodayYMD() {
-  return toLocalYMD(new Date());
-}
-
-function getYesterdayYMD() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return toLocalYMD(d);
-}
+function getTodayYMD() { return toLocalYMD(new Date()); }
 
 function isoToLocalYMD(isoStr) {
   if (!isoStr) return '';
@@ -88,6 +80,7 @@ let allOrders = [];
 let allTeknisi = [];
 let selectedDateRange = [];
 let periodeInitialized = false;
+let ovPeriodeInitialized = false;
 
 let currentCategory = 'PSB';
 let currentPage = 1;
@@ -97,17 +90,25 @@ let parsedUpload = null;
 let isUploading = false;
 let realtimeDebounceTimer = null;
 
-// All Multi-Select TomSelect Filters + Drawer Selects
+// Main Filters (All Multi-Select) + Overview Independent Filters + Drawer Selects
 let tsYear, tsMonth, tsSA, tsWz, tsStatus, tsKendalaFilter, tsProduct;
+let tsOvYear, tsOvMonth;
 let tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
 let fpDateRange = null;
 let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
+  initTheme();
+
+  const todayShort = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
   const pill = document.querySelector('#todayDatePill span');
   if (pill) {
     pill.textContent = new Date().toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
   }
+  const psLbl = document.getElementById('sumPsDateLbl');
+  const kdLbl = document.getElementById('sumKendalaDateLbl');
+  if (psLbl) psLbl.textContent = todayShort;
+  if (kdLbl) kdLbl.textContent = todayShort;
 
   initTomSelects();
   initDateRangePicker();
@@ -126,6 +127,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!session) showLoginScreen();
   });
 });
+
+// ==================== LIGHT / DARK THEME TOGGLE ====================
+function initTheme() {
+  const saved = localStorage.getItem('orderadmin_theme') || 'light';
+  applyTheme(saved);
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.classList.contains('dark');
+  const next = isDark ? 'light' : 'dark';
+  localStorage.setItem('orderadmin_theme', next);
+  applyTheme(next);
+  if (!document.getElementById('viewOverview').classList.contains('hidden')) {
+    renderOverviewAnalytics();
+  }
+}
+
+function applyTheme(mode) {
+  const html = document.documentElement;
+  html.classList.toggle('dark', mode === 'dark');
+  html.classList.toggle('light', mode === 'light');
+  document.querySelectorAll('.theme-icon').forEach(ic => {
+    ic.className = mode === 'dark' ? 'theme-icon fa-solid fa-sun text-xs text-[#ffae1f]' : 'theme-icon fa-solid fa-moon text-xs';
+  });
+}
+
+function isDarkMode() {
+  return document.documentElement.classList.contains('dark');
+}
 
 // ==================== SIDEBAR EXPAND / COLLAPSE ====================
 function toggleSidebarCollapse() {
@@ -157,9 +187,7 @@ function initDateRangePicker() {
     onChange: (selectedDates) => {
       selectedDateRange = selectedDates;
       document.getElementById('btnClearDateRange').classList.toggle('hidden', selectedDates.length === 0);
-      if (selectedDates.length === 2 || selectedDates.length === 0) {
-        onFilterChanged();
-      }
+      if (selectedDates.length === 2 || selectedDates.length === 0) onFilterChanged();
     }
   });
 }
@@ -203,51 +231,50 @@ function initKeyboardShortcuts() {
 function initTomSelects() {
   const multiCfg = { plugins: ['remove_button'] };
 
-  tsYear = new TomSelect('#filterYear', {
-    ...multiCfg, options: [], placeholder: 'Tahun: Semua (Multi)',
-    onChange: () => onFilterChanged()
-  });
+  // Main Monitoring Filters (All Multi-Select)
+  tsYear = new TomSelect('#filterYear', { ...multiCfg, options: [], placeholder: 'Tahun: Semua (Multi)', onChange: () => onFilterChanged() });
   tsMonth = new TomSelect('#filterMonth', {
-    ...multiCfg,
-    options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
-    placeholder: 'Bulan: Semua (Multi)',
-    onChange: () => onFilterChanged()
+    ...multiCfg, options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
+    placeholder: 'Bulan: Semua (Multi)', onChange: () => onFilterChanged()
   });
   tsSA = new TomSelect('#filterSA', {
-    ...multiCfg,
-    options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Service Area: Semua',
-    onChange: () => onFilterChanged()
+    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
+    placeholder: 'Service Area: Semua', onChange: () => onFilterChanged()
   });
   tsWz = new TomSelect('#filterWz', {
     ...multiCfg, options: [], placeholder: 'Workzone: Semua',
     onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
-    ...multiCfg,
-    options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
-    placeholder: 'Status: Semua',
-    onChange: () => { currentPage = 1; renderTable(); }
+    ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
+    placeholder: 'Status: Semua', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
-    ...multiCfg,
-    options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
-    placeholder: 'Sub-Kendala: Semua',
-    onChange: () => { currentPage = 1; renderTable(); }
+    ...multiCfg, options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
+    placeholder: 'Sub-Kendala: Semua', onChange: () => { currentPage = 1; renderTable(); }
   });
   tsProduct = new TomSelect('#filterProduct', {
     ...multiCfg, options: [], placeholder: 'Produk: Semua',
     onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
 
-  // Single-select in Edit Drawer
+  // Independent Overview Period Filters
+  tsOvYear = new TomSelect('#ovFilterYear', {
+    options: [], placeholder: 'Tahun',
+    onChange: () => renderOverviewAnalytics()
+  });
+  tsOvMonth = new TomSelect('#ovFilterMonth', {
+    options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
+    placeholder: 'Bulan',
+    onChange: () => renderOverviewAnalytics()
+  });
+
+  // Edit Drawer Selects
   tsEditCrm = new TomSelect('#editCrmType', {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Pilih CRM Order Type...'
   });
-  tsEditTeknisi = new TomSelect('#editTeknisi', {
-    options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...'
-  });
+  tsEditTeknisi = new TomSelect('#editTeknisi', { options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...' });
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
     options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
     allowEmptyOption: true, placeholder: 'Pilih Status Kendala...',
@@ -370,7 +397,7 @@ async function loadInitialData() {
     renderTable();
     renderTeknisiTable();
     if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-      renderH1Analytics();
+      renderOverviewAnalytics();
     }
   } catch (err) {
     Swal.fire('Gagal Memuat Data', err.message, 'error');
@@ -404,36 +431,42 @@ function syncWorkzoneOptionsBySA() {
 
   tsWz.clearOptions();
   wzList.forEach(w => tsWz.addOption({ value: w, text: w }));
-  const validPrev = currentWzs.filter(w => wzList.includes(w));
-  tsWz.setValue(validPrev, true);
+  tsWz.setValue(currentWzs.filter(w => wzList.includes(w)), true);
 }
 
 function refreshDropdownOptions() {
-  const years = [...new Set(allOrders.map(o => {
-    const d = new Date(o.date_created || o.booking_date);
-    return isNaN(d) ? null : d.getFullYear();
-  }).filter(Boolean))].sort((a, b) => b - a);
+  const now = new Date();
+  const years = [...new Set([
+    now.getFullYear(),
+    ...allOrders.map(o => {
+      const d = new Date(o.date_created || o.booking_date);
+      return isNaN(d) ? null : d.getFullYear();
+    }).filter(Boolean)
+  ])].sort((a, b) => b - a);
 
+  // Main Year Multi-Select
   const prevYears = tsYear.getValue();
   tsYear.clearOptions();
   years.forEach(y => tsYear.addOption({ value: String(y), text: String(y) }));
 
   if (!periodeInitialized && allOrders.length > 0) {
     periodeInitialized = true;
-    const now = new Date();
-    const curY = String(now.getFullYear());
-    const curM = String(now.getMonth() + 1);
-    if (years.includes(now.getFullYear())) {
-      tsYear.setValue([curY], true);
-      tsMonth.setValue([curM], true);
-    } else if (years.length > 0) {
-      const validDates = allOrders.map(o => new Date(o.date_created || o.booking_date)).filter(d => !isNaN(d));
-      const latest = new Date(Math.max(...validDates));
-      tsYear.setValue([String(latest.getFullYear())], true);
-      tsMonth.setValue([String(latest.getMonth() + 1)], true);
-    }
+    tsYear.setValue([String(now.getFullYear())], true);
+    tsMonth.setValue([String(now.getMonth() + 1)], true);
   } else if (prevYears.length > 0) {
     tsYear.setValue(prevYears, true);
+  }
+
+  // Overview Independent Year/Month Select
+  const prevOvYear = tsOvYear.getValue();
+  tsOvYear.clearOptions();
+  years.forEach(y => tsOvYear.addOption({ value: String(y), text: String(y) }));
+  if (!ovPeriodeInitialized) {
+    ovPeriodeInitialized = true;
+    tsOvYear.setValue(String(now.getFullYear()), true);
+    tsOvMonth.setValue(String(now.getMonth() + 1), true);
+  } else if (prevOvYear) {
+    tsOvYear.setValue(prevOvYear, true);
   }
 
   syncWorkzoneOptionsBySA();
@@ -450,7 +483,7 @@ function refreshDropdownOptions() {
   });
 }
 
-// ==================== SUMMARY BARU (MENGIKUTI TAB JENIS PEKERJAAN) ====================
+// ==================== SUMMARY BARU (STRICT HARI INI + PS 4 ITEM) ====================
 function matchesPeriode(order) {
   const baseStr = order.date_created || order.booking_date;
   if (!baseStr) return true;
@@ -475,7 +508,7 @@ function updateSummaryAndTabCounts() {
   const selectedWzs = tsWz ? tsWz.getValue() : [];
   const selectedProds = tsProduct ? tsProduct.getValue() : [];
 
-  // 1. Hitung angka Tab Kategori berdasarkan filter SA, Workzone, Produk, & Periode
+  // 1. Tab Counter
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
   let tabTotal = 0;
 
@@ -495,45 +528,57 @@ function updateSummaryAndTabCounts() {
   const elAll = document.getElementById('cntALL');
   if (elAll) elAll.textContent = tabTotal;
 
-  // 2. Hitung Summary Baru mengikuti Tab Jenis Pekerjaan + Filter SA/WZ/Produk
+  // 2. Summary Baru:
+  //    - OPEN: Bulan berjalan & mengikuti Tab Jenis Pekerjaan aktif
+  //    - PS: STRICT HARI INI SAJA (misal tgl 17 saja), breakdown 4 item: INDIHOME, HSI, PDA, MODIFIKASI
+  //    - KENDALA: STRICT HARI INI SAJA & mengikuti Tab Jenis Pekerjaan aktif + sub-kendala
   const now = new Date();
   const curYear = now.getFullYear();
   const curMonth = now.getMonth();
   const todayYMD = getTodayYMD();
 
   let openBulanBerjalan = 0;
-  let psHariBerjalan = 0;
-  let kendalaHariBerjalan = 0;
+  let psIndihome = 0, psHsi = 0, psPda = 0, psMo = 0;
+  let kendalaHariIni = 0;
   const subKendalaTodayMap = {};
 
   allOrders.forEach(o => {
-    if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return;
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
 
+    const updYMD = isoToLocalYMD(o.updated_at);
+    const crYMD = isoToLocalYMD(o.date_created);
+    const isTodayStrict = (updYMD === todayYMD) || (crYMD === todayYMD);
+
+    // PS Hari Berjalan (Strict Hari Ini) per 4 item
+    if (o.status_mapped === 'PS' && isTodayStrict) {
+      const prod = String(o.product_name || '').toUpperCase();
+      const sc = String(o.sc_normalized || '').toUpperCase();
+      if (o.order_category === 'PDA') {
+        psPda++;
+      } else if (o.order_category === 'MO') {
+        psMo++;
+      } else if (prod === 'HSI' || sc.startsWith('SC')) {
+        psHsi++;
+      } else if (prod === 'INDIHOME' || /^(AO|DO)/.test(sc)) {
+        psIndihome++;
+      }
+    }
+
+    // OPEN & KENDALA mengikuti Tab Jenis Pekerjaan aktif
+    if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return;
+
     const createdDate = new Date(o.date_created || o.booking_date);
     const isCurrentMonth = !isNaN(createdDate) && createdDate.getFullYear() === curYear && createdDate.getMonth() === curMonth;
 
-    // OPEN bulan berjalan
     if (o.status_mapped === 'OPEN' && isCurrentMonth) {
       openBulanBerjalan++;
     }
 
-    // Tanggal update/aktivitas hari berjalan
-    const updYMD = isoToLocalYMD(o.updated_at);
-    const crYMD = isoToLocalYMD(o.date_created);
-    const isTodayActivity = (updYMD === todayYMD) || (crYMD === todayYMD);
-
-    // PS hari berjalan
-    if (o.status_mapped === 'PS' && isTodayActivity) {
-      psHariBerjalan++;
-    }
-
-    // KENDALA update hari berjalan + Sub-Kendala hari berjalan
-    if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isTodayActivity) {
-      kendalaHariBerjalan++;
-      const subLabel = o.kendala_sub || o.kpro_suberror_code || 'LAINNYA / BELUM DIISI';
+    if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isTodayStrict) {
+      kendalaHariIni++;
+      const subLabel = o.kendala_sub || o.kpro_suberror_code || 'BELUM DIISI';
       subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
     }
   });
@@ -541,75 +586,94 @@ function updateSummaryAndTabCounts() {
   const activeCatName = CAT_LABELS[currentCategory] || currentCategory;
   document.getElementById('sumOpenMonth').textContent = openBulanBerjalan;
   document.getElementById('sumOpenMeta').textContent = `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`;
-  document.getElementById('sumPsToday').textContent = psHariBerjalan;
-  document.getElementById('sumPsMeta').textContent = `${activeCatName} • Hari Ini`;
-  document.getElementById('sumKendalaToday').textContent = kendalaHariBerjalan;
+
+  document.getElementById('psIndihomeToday').textContent = psIndihome;
+  document.getElementById('psHsiToday').textContent = psHsi;
+  document.getElementById('psPdaToday').textContent = psPda;
+  document.getElementById('psMoToday').textContent = psMo;
+  document.getElementById('sumPsTodayTotal').textContent = psIndihome + psHsi + psPda + psMo;
+
+  document.getElementById('sumKendalaToday').textContent = kendalaHariIni;
+  document.getElementById('sumKendalaMeta').textContent = `Tab: ${activeCatName}`;
 
   const subContainer = document.getElementById('sumSubKendalaList');
   const sortedSubs = Object.entries(subKendalaTodayMap).sort((a, b) => b[1] - a[1]);
   if (sortedSubs.length === 0) {
-    subContainer.innerHTML = `<span class="text-[11px] text-[#b39562] italic">Belum ada update kendala hari ini pada tab ${activeCatName}</span>`;
+    subContainer.innerHTML = `<span class="text-[11px] ta-text-muted italic">Belum ada update kendala hari ini pada tab ${activeCatName}</span>`;
   } else {
     subContainer.innerHTML = sortedSubs.map(([sub, cnt]) => `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#171c28]/70 text-[#ffae1f] border border-[#ffae1f]/30">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ta-card text-[#d98a00]">
         <span>${sub}</span>
-        <span class="px-1.5 py-0.2 rounded bg-[#ffae1f]/20 text-white font-mono text-[10px]">${cnt}</span>
+        <span class="px-1.5 rounded bg-[#ffae1f]/20 font-mono text-[10px] ta-text-strong">${cnt}</span>
       </span>
     `).join('');
   }
 }
 
-// ==================== ANALYTICS OVERVIEW (H-1 KPRO INDIHOME) ====================
+// ==================== ANALYTICS OVERVIEW (INDEPENDENT PERIOD + MTD 1..H-1 KPRO INDIHOME) ====================
 function isKproIndihome(order) {
   const prod = String(order.product_name || '').toUpperCase();
   const sc = String(order.sc_normalized || '').toUpperCase();
-  const hasKproSignal = Boolean(order.kpro_error_code || order.kpro_suberror_code || order.odp_system || order.package_name);
-  const isIndihome = prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
-  return isIndihome && (hasKproSignal || prod === 'INDIHOME');
+  return prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
 }
 
-function renderH1Analytics() {
-  const h1YMD = getYesterdayYMD();
-  const h1Display = new Date(h1YMD + 'T00:00:00').toLocaleDateString('id-ID', {
-    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-  });
-  const elDate = document.getElementById('analyticsH1Date');
-  if (elDate) elDate.textContent = h1Display;
-
+function renderOverviewAnalytics() {
   if (typeof ApexCharts === 'undefined') return;
 
-  // Filter H-1 & KPRO INDIHOME
-  const h1Orders = allOrders.filter(o => {
+  const now = new Date();
+  const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
+  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1)); // 1..12
+
+  const isCurrentMonthYear = (selYear === now.getFullYear() && selMonth === (now.getMonth() + 1));
+  const lastDayOfSelMonth = new Date(selYear, selMonth, 0).getDate();
+  // Jika bulan berjalan: ambil tanggal 1 s/d H-1 (kemarin). Jika tgl 1, fallback ke tgl 1.
+  const endDay = isCurrentMonthYear ? Math.max(1, now.getDate() - 1) : lastDayOfSelMonth;
+
+  const startDate = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
+  const endDate = new Date(selYear, selMonth - 1, endDay, 23, 59, 59, 999);
+
+  const lbl = document.getElementById('analyticsPeriodLabel');
+  if (lbl) {
+    lbl.textContent = `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}` + (isCurrentMonthYear ? ' (MTD H-1)' : ' (Full Bulan)');
+  }
+
+  const ovOrders = allOrders.filter(o => {
     if (!isKproIndihome(o)) return false;
-    const cr = isoToLocalYMD(o.date_created);
-    const upd = isoToLocalYMD(o.updated_at);
-    return cr === h1YMD || upd === h1YMD;
+    const baseStr = o.date_created || o.updated_at;
+    if (!baseStr) return false;
+    const d = new Date(baseStr);
+    return !isNaN(d) && d >= startDate && d <= endDate;
   });
 
-  const psTotal = h1Orders.filter(o => o.status_mapped === 'PS').length;
-  const kendalaTotal = h1Orders.filter(o => o.status_mapped === 'KENDALA' || o.kpro_error_code).length;
+  const psTotal = ovOrders.filter(o => o.status_mapped === 'PS').length;
+  const kendalaTotal = ovOrders.filter(o => o.status_mapped === 'KENDALA' || o.kpro_error_code).length;
 
-  document.getElementById('h1TotalBadge').textContent = h1Orders.length;
-  document.getElementById('h1PsBadge').textContent = psTotal;
-  document.getElementById('h1KendalaBadge').textContent = kendalaTotal;
+  document.getElementById('ovTotalBadge').textContent = ovOrders.length;
+  document.getElementById('ovPsBadge').textContent = psTotal;
+  document.getElementById('ovKendalaBadge').textContent = kendalaTotal;
 
-  const darkChartBase = {
+  const dark = isDarkMode();
+  const gridColor = dark ? '#2d384e' : '#e5eaef';
+  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+  const donutStroke = dark ? '#1f2737' : '#ffffff';
+
+  const baseChart = {
     fontFamily: 'Plus Jakarta Sans, sans-serif',
-    foreColor: '#94a3b8',
+    foreColor: foreColor,
     toolbar: { show: false }
   };
 
   try {
     // 1. Per Service Area Bar Chart
     const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
-    const psData = saNames.map(sa => h1Orders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
-    const openData = saNames.map(sa => h1Orders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'OPEN').length);
-    const kendalaData = saNames.map(sa => h1Orders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'KENDALA').length);
+    const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
+    const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'OPEN').length);
+    const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'KENDALA').length);
 
     if (chartSaBar) { chartSaBar.destroy(); chartSaBar = null; }
     chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
-      chart: { ...darkChartBase, type: 'bar', height: 310 },
-      theme: { mode: 'dark' },
+      chart: { ...baseChart, type: 'bar', height: 310 },
+      theme: { mode: dark ? 'dark' : 'light' },
       series: [
         { name: 'PS', data: psData },
         { name: 'Open', data: openData },
@@ -618,36 +682,36 @@ function renderH1Analytics() {
       colors: ['#13deb9', '#5d87ff', '#ffae1f'],
       plotOptions: { bar: { borderRadius: 5, columnWidth: '48%' } },
       dataLabels: { enabled: false },
-      xaxis: { categories: saNames, axisBorder: { color: '#2d384e' }, axisTicks: { color: '#2d384e' } },
-      grid: { borderColor: '#2d384e', strokeDashArray: 4 },
+      xaxis: { categories: saNames, axisBorder: { color: gridColor }, axisTicks: { color: gridColor } },
+      grid: { borderColor: gridColor, strokeDashArray: 4 },
       legend: { position: 'top', horizontalAlign: 'right' },
-      noData: { text: 'Tidak ada data KPRO INDIHOME pada H-1', style: { color: '#7c8fac' } }
+      noData: { text: 'Tidak ada data KPRO INDIHOME pada periode ini', style: { color: foreColor } }
     });
     chartSaBar.render();
 
     // 2. Status Breakup Donut
     const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
-    const statusSeries = statusLabels.map(st => h1Orders.filter(o => o.status_mapped === st).length);
+    const statusSeries = statusLabels.map(st => ovOrders.filter(o => o.status_mapped === st).length);
 
     if (chartStatusDonut) { chartStatusDonut.destroy(); chartStatusDonut = null; }
     chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
-      chart: { ...darkChartBase, type: 'donut', height: 300 },
-      theme: { mode: 'dark' },
+      chart: { ...baseChart, type: 'donut', height: 300 },
+      theme: { mode: dark ? 'dark' : 'light' },
       series: statusSeries,
       labels: statusLabels,
-      colors: ['#13deb9', '#5d87ff', '#ffae1f', '#a855f7', '#64748b'],
-      stroke: { colors: ['#1f2737'] },
+      colors: ['#13deb9', '#5d87ff', '#ffae1f', '#a855f7', '#94a3b8'],
+      stroke: { colors: [donutStroke] },
       plotOptions: { pie: { donut: { size: '70%' } } },
       dataLabels: { enabled: false },
       legend: { position: 'bottom', fontSize: '11px' },
-      noData: { text: 'Tidak ada data H-1', style: { color: '#7c8fac' } }
+      noData: { text: 'Tidak ada data pada periode ini', style: { color: foreColor } }
     });
     chartStatusDonut.render();
 
-    // 3. Pareto ERRORCODE_AKHIR (H-1 KPRO INDIHOME)
+    // 3. Pareto ERRORCODE_AKHIR & SUBERRORCODE_AKHIR (Tanpa Engineer Memo)
     const errCounts = {};
     const subErrCounts = {};
-    h1Orders.forEach(o => {
+    ovOrders.forEach(o => {
       if (o.kpro_error_code) errCounts[o.kpro_error_code] = (errCounts[o.kpro_error_code] || 0) + 1;
       if (o.kpro_suberror_code) subErrCounts[o.kpro_suberror_code] = (subErrCounts[o.kpro_suberror_code] || 0) + 1;
     });
@@ -655,31 +719,30 @@ function renderH1Analytics() {
     const sortedErr = Object.entries(errCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
     if (chartErrorCodePareto) { chartErrorCodePareto.destroy(); chartErrorCodePareto = null; }
     chartErrorCodePareto = new ApexCharts(document.querySelector('#chartErrorCodePareto'), {
-      chart: { ...darkChartBase, type: 'bar', height: 280 },
-      theme: { mode: 'dark' },
+      chart: { ...baseChart, type: 'bar', height: 280 },
+      theme: { mode: dark ? 'dark' : 'light' },
       series: [{ name: 'Jumlah', data: sortedErr.map(x => x[1]) }],
       colors: ['#fa896b'],
       plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
       dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#fff'] } },
-      xaxis: { categories: sortedErr.map(x => x[0]), axisBorder: { color: '#2d384e' } },
-      grid: { borderColor: '#2d384e', strokeDashArray: 4 },
-      noData: { text: 'Belum ada ERRORCODE_AKHIR pada H-1', style: { color: '#7c8fac' } }
+      xaxis: { categories: sortedErr.map(x => x[0]), axisBorder: { color: gridColor } },
+      grid: { borderColor: gridColor, strokeDashArray: 4 },
+      noData: { text: 'Belum ada ERRORCODE_AKHIR pada periode ini', style: { color: foreColor } }
     });
     chartErrorCodePareto.render();
 
-    // 4. Pareto SUBERRORCODE_AKHIR (H-1 KPRO INDIHOME)
     const sortedSubErr = Object.entries(subErrCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
     if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
     chartSubErrorPareto = new ApexCharts(document.querySelector('#chartSubErrorPareto'), {
-      chart: { ...darkChartBase, type: 'bar', height: 280 },
-      theme: { mode: 'dark' },
+      chart: { ...baseChart, type: 'bar', height: 280 },
+      theme: { mode: dark ? 'dark' : 'light' },
       series: [{ name: 'Jumlah', data: sortedSubErr.map(x => x[1]) }],
       colors: ['#ffae1f'],
       plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
       dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#171c28'] } },
-      xaxis: { categories: sortedSubErr.map(x => x[0]), axisBorder: { color: '#2d384e' } },
-      grid: { borderColor: '#2d384e', strokeDashArray: 4 },
-      noData: { text: 'Belum ada SUBERRORCODE_AKHIR pada H-1', style: { color: '#7c8fac' } }
+      xaxis: { categories: sortedSubErr.map(x => x[0]), axisBorder: { color: gridColor } },
+      grid: { borderColor: gridColor, strokeDashArray: 4 },
+      noData: { text: 'Belum ada SUBERRORCODE_AKHIR pada periode ini', style: { color: foreColor } }
     });
     chartSubErrorPareto.render();
   } catch (err) {
@@ -691,7 +754,7 @@ function renderH1Analytics() {
 function formatSLA(order) {
   const target = order.sla_target_hours || 72;
   const elapsed = parseFloat(order.sla_elapsed_hours || 0);
-  if (isNaN(elapsed) || !order.sla_base_time) return `<span class="text-[#7c8fac]">-</span>`;
+  if (isNaN(elapsed) || !order.sla_base_time) return `<span class="ta-text-muted">-</span>`;
 
   const remaining = target - elapsed;
   const isDone = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
@@ -699,8 +762,8 @@ function formatSLA(order) {
   const labelTarget = target === 24 ? 'HSI 24J' : 'SLA 72J';
 
   if (isDone) {
-    return `<div class="text-slate-400 font-medium tabular-nums">${Math.floor(elapsed)}j</div>
-            <div class="text-[10px] text-[#7c8fac]">${labelTarget}</div>`;
+    return `<div class="ta-text-muted font-medium tabular-nums">${Math.floor(elapsed)}j</div>
+            <div class="text-[10px] ta-text-muted opacity-75">${labelTarget}</div>`;
   }
   if (remaining < 0) {
     return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 tabular-nums">
@@ -708,24 +771,24 @@ function formatSLA(order) {
     </span><div class="text-[10px] text-[#fa896b] mt-0.5">${labelTarget}</div>`;
   }
   if (remaining <= (target === 24 ? 6 : 18)) {
-    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ffae1f]/15 text-[#ffae1f] border border-[#ffae1f]/30 tabular-nums">
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 tabular-nums">
       Sisa ${absH}j
-    </span><div class="text-[10px] text-[#7c8fac] mt-0.5">${labelTarget}</div>`;
+    </span><div class="text-[10px] ta-text-muted mt-0.5">${labelTarget}</div>`;
   }
-  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#13deb9]/15 text-[#13deb9] border border-[#13deb9]/30 tabular-nums">
+  return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#13deb9]/15 text-[#0fa98c] border border-[#13deb9]/30 tabular-nums">
     Sisa ${absH}j
-  </span><div class="text-[10px] text-[#7c8fac] mt-0.5">${labelTarget}</div>`;
+  </span><div class="text-[10px] ta-text-muted mt-0.5">${labelTarget}</div>`;
 }
 
 function statusBadge(st) {
   const map = {
-    'PS': { bg: 'bg-[#13deb9]/15 text-[#13deb9] border-[#13deb9]/30', dot: 'bg-[#13deb9]' },
-    'OPEN': { bg: 'bg-[#5d87ff]/15 text-[#93b4ff] border-[#5d87ff]/30', dot: 'bg-[#5d87ff]' },
-    'KENDALA': { bg: 'bg-[#ffae1f]/15 text-[#ffae1f] border-[#ffae1f]/30', dot: 'bg-[#ffae1f]' },
-    'BELUM PI': { bg: 'bg-purple-500/15 text-purple-300 border-purple-500/30', dot: 'bg-purple-400' },
-    'CANCELED': { bg: 'bg-slate-600/20 text-slate-400 border-slate-600/40', dot: 'bg-slate-400' }
+    'PS': { bg: 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30', dot: 'bg-[#13deb9]' },
+    'OPEN': { bg: 'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30', dot: 'bg-[#5d87ff]' },
+    'KENDALA': { bg: 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30', dot: 'bg-[#ffae1f]' },
+    'BELUM PI': { bg: 'bg-purple-500/15 text-purple-500 border-purple-500/30', dot: 'bg-purple-500' },
+    'CANCELED': { bg: 'bg-slate-500/15 text-slate-500 border-slate-500/30', dot: 'bg-slate-400' }
   };
-  const style = map[st] || { bg: 'bg-slate-600/20 text-slate-300 border-slate-600/40', dot: 'bg-slate-400' };
+  const style = map[st] || { bg: 'bg-slate-500/15 text-slate-500 border-slate-500/30', dot: 'bg-slate-400' };
   return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${style.bg}">
     <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${st}
   </span>`;
@@ -743,7 +806,7 @@ function setCategory(cat) {
     const active = btn.dataset.cat === cat;
     btn.className = active
       ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-      : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-[#94a3b8] hover:text-white transition';
+      : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
   });
   updateSummaryAndTabCounts();
   renderTable();
@@ -787,67 +850,67 @@ function renderTable() {
 
   const tbody = document.getElementById('orderTableBody');
   if (slice.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-[#7c8fac]">Tidak ada order sesuai filter periode & kriteria aktif.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center ta-text-muted">Tidak ada order sesuai filter periode & kriteria aktif.</td></tr>`;
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = o.workorders || [];
       const woSummary = wos.length > 1
-        ? `<button type="button" onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#263044] hover:bg-[#313e57] text-[10px] font-semibold text-[#93b4ff] transition">
+        ? `<button type="button" onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded tile-blue text-[10px] font-semibold text-[#5d87ff] transition">
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
-           <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 border-[#33415a]">
-             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium text-slate-200">${w.wo_number}</span> <span class="text-[#7c8fac]">• ${w.description}</span></div>`).join('')}
+           <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 ta-border">
+             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium ta-text-strong">${w.wo_number}</span> <span class="ta-text-muted">• ${w.description}</span></div>`).join('')}
            </div>`
-        : (wos[0] ? `<div class="text-[11px] text-[#7c8fac] mt-0.5"><span class="font-mono text-slate-300">${wos[0].wo_number}</span> • ${wos[0].description}</div>` : '');
+        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5"><span class="font-mono ta-text-strong">${wos[0].wo_number}</span> • ${wos[0].description}</div>` : '');
 
       const secondaryTag = o.secondary_ref
-        ? `<div class="text-[10px] font-mono text-[#ffae1f] bg-[#ffae1f]/15 border border-[#ffae1f]/30 px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${o.secondary_ref}</div>`
+        ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${o.secondary_ref}</div>`
         : '';
 
       const kendalaChip = o.kendala_sub
         ? `<div class="mb-1">
-             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#ffae1f]/15 text-[#ffae1f] border border-[#ffae1f]/30">${o.kendala_sub}</span>
-             <span class="text-[9px] text-[#7c8fac] ml-1">${o.kendala_kategori || ''}</span>
+             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${o.kendala_sub}</span>
+             <span class="text-[9px] ta-text-muted ml-1">${o.kendala_kategori || ''}</span>
            </div>` : '';
 
       const memoPreview = o.engineer_memo_short || o.xpro_comment
-        ? `<div class="text-[10px] text-[#7c8fac] mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
-             <i class="fa-regular fa-note-sticky mr-0.5 text-[#49beff]"></i> ${o.engineer_memo_short || o.xpro_comment}
+        ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
+             <i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${o.engineer_memo_short || o.xpro_comment}
            </div>` : '';
 
-      return `<tr class="hover:bg-[#263044]/60 align-top transition-colors">
-        <td class="py-3 px-3 text-center text-[#7c8fac] font-mono tabular-nums">${start + idx + 1}</td>
+      return `<tr class="ta-row align-top transition-colors">
+        <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${start + idx + 1}</td>
         <td class="py-3 px-3">
-          <div class="font-mono font-semibold text-white">${o.sc_normalized}</div>
+          <div class="font-mono font-semibold ta-text-strong">${o.sc_normalized}</div>
           ${secondaryTag}
           ${woSummary}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-white">${o.workzone || '-'}</div>
-          <div class="text-[10px] font-medium text-[#7c8fac] mt-0.5">${getOrderSA(o)}</div>
+          <div class="font-semibold ta-text-strong">${o.workzone || '-'}</div>
+          <div class="text-[10px] font-medium ta-text-muted mt-0.5">${getOrderSA(o)}</div>
         </td>
-        <td class="py-3 px-3 font-mono text-[11px] text-slate-200">${o.odp_display || '<span class="text-[#4a5d80]">-</span>'}</td>
-        <td class="py-3 px-3 font-mono text-[11px] text-slate-300 tabular-nums">${o.service_no || '-'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display || '<span class="ta-text-muted opacity-50">-</span>'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${o.service_no || '-'}</td>
         <td class="py-3 px-3">${statusBadge(o.status_mapped)}</td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-white">${o.product_name || '-'}</div>
-          <div class="text-[11px] text-[#7c8fac] truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
+          <div class="font-semibold ta-text-strong">${o.product_name || '-'}</div>
+          <div class="text-[11px] ta-text-muted truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
         </td>
         <td class="py-3 px-3 text-[11px] tabular-nums">
-          <div class="text-[#7c8fac]">Cr: <span class="text-slate-300">${fmtDate(o.date_created)}</span></div>
-          <div class="text-[#7c8fac]">Bk: <span class="text-[#49beff] font-medium">${fmtDate(o.booking_date)}</span></div>
+          <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
+          <div class="ta-text-muted">Bk: <span class="text-[#5d87ff] font-medium">${fmtDate(o.booking_date)}</span></div>
         </td>
         <td class="py-3 px-3">${formatSLA(o)}</td>
-        <td class="py-3 px-3 font-medium text-slate-200">${o.teknisi_nama || '<span class="text-[#4a5d80] font-normal">Unassigned</span>'}</td>
+        <td class="py-3 px-3 font-medium ta-text-strong">${o.teknisi_nama || '<span class="ta-text-muted opacity-60 font-normal">Unassigned</span>'}</td>
         <td class="py-3 px-3">
           ${kendalaChip}
-          ${o.keterangan_manual ? `<div class="text-slate-200 font-medium">${o.keterangan_manual}</div>` : ''}
+          ${o.keterangan_manual ? `<div class="ta-text-strong font-medium">${o.keterangan_manual}</div>` : ''}
           ${o.detail_kendala_manual ? `<div class="text-[11px] text-[#fa896b] mt-0.5">${o.detail_kendala_manual}</div>` : ''}
-          ${!kendalaChip && !o.keterangan_manual && !o.detail_kendala_manual ? '<span class="text-[#4a5d80]">-</span>' : ''}
+          ${!kendalaChip && !o.keterangan_manual && !o.detail_kendala_manual ? '<span class="ta-text-muted opacity-50">-</span>' : ''}
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button type="button" onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-[#33415a] bg-[#263044] hover:bg-[#5d87ff] hover:border-[#5d87ff] text-slate-300 hover:text-white inline-flex items-center justify-center transition" title="Detail / Edit Manual">
+          <button type="button" onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail / Edit Manual">
             <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
           </button>
         </td>
@@ -872,9 +935,9 @@ function openEditDrawer(sc) {
 
   const notesBox = document.getElementById('drawerSystemNotes');
   const notes = [];
-  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold text-white">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
-  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold text-white">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
-  if (o.xpro_comment) notes.push(`<div><span class="font-semibold text-white">XPRO Comment:</span> ${o.xpro_comment}</div>`);
+  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold ta-text-strong">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
+  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
+  if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${o.xpro_comment}</div>`);
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
 
@@ -954,15 +1017,15 @@ function handleFileSelected(evt) {
     if (source === 'BIMA') {
       const parsed = parseBimaRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-white">Terdeteksi: DATA BIMA</div><div class="text-[#7c8fac] mt-0.5">${parsed.orders.length} SC unik & ${parsed.workorders.length} Workorder siap di-upsert.</div>`;
+      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC unik & ${parsed.workorders.length} Workorder siap di-upsert.</div>`;
     } else if (source === 'KPRO') {
       const parsed = parseKproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-white">Terdeteksi: DATA KPRO</div><div class="text-[#7c8fac] mt-0.5">${parsed.length} SC siap memperkaya ODP, Package, Errorcode & Memo.</div>`;
+      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA KPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC siap memperkaya ODP, Package, Errorcode & Memo.</div>`;
     } else if (source === 'XPRO') {
       const parsed = parseXproRows(rows);
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold text-white">Terdeteksi: DATA XPRO</div><div class="text-[#7c8fac] mt-0.5">${parsed.length} SC siap memperkaya LOC_ID, Package & Comment.</div>`;
+      box.innerHTML = `<div class="font-semibold">Terdeteksi: DATA XPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC siap memperkaya LOC_ID, Package & Comment.</div>`;
     } else {
       parsedUpload = null;
       box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format header tidak dikenali sebagai BIMA, KPRO, atau XPRO.</span>`;
@@ -988,7 +1051,7 @@ async function executeUpload() {
 
   Swal.fire({
     title: `Mengunggah ${parsedUpload.source}...`,
-    html: '<div id="uploadProgressText" class="text-xs text-slate-300 mt-1">Menyiapkan data...</div>',
+    html: '<div id="uploadProgressText" class="text-xs mt-1">Menyiapkan data...</div>',
     allowOutsideClick: false,
     didOpen: () => Swal.showLoading()
   });
@@ -1061,7 +1124,7 @@ function switchView(view) {
   const navs = { orders: 'navOrders', overview: 'navOverview', teknisi: 'navTeknisi' };
   const titles = {
     orders: ['Monitoring Order', 'BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam'],
-    overview: ['Analytics H-1 (KPRO INDIHOME)', 'Performa H-1 per Service Area & Pareto ERRORCODE / SUBERRORCODE'],
+    overview: ['Analytics Overview (KPRO INDIHOME)', 'Performa MTD H-1 per Service Area & Pareto ERRORCODE / SUBERRORCODE'],
     teknisi: ['List Teknisi', 'Manajemen data teknisi lapangan SA Tegal']
   };
 
@@ -1073,7 +1136,7 @@ function switchView(view) {
     if (!btn) return;
     btn.className = k === view
       ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-md shadow-[#5d87ff]/25 transition cursor-pointer'
-      : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium text-[#94a3b8] hover:bg-[#263044] hover:text-white transition cursor-pointer';
+      : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
 
   document.getElementById('pageTitle').textContent = titles[view][0];
@@ -1081,7 +1144,7 @@ function switchView(view) {
   toggleMobileSidebar(false);
 
   if (view === 'overview') {
-    setTimeout(() => renderH1Analytics(), 60);
+    setTimeout(() => renderOverviewAnalytics(), 60);
   }
 }
 
@@ -1089,19 +1152,19 @@ function renderTeknisiTable() {
   const isAdmin = currentUserRole === 'admin';
   const tbody = document.getElementById('teknisiTableBody');
   tbody.innerHTML = allTeknisi.map((t, i) => `
-    <tr class="hover:bg-[#263044]/60 transition-colors">
-      <td class="py-2.5 px-4 text-center text-[#7c8fac] font-mono tabular-nums">${i + 1}</td>
-      <td class="py-2.5 px-4 font-mono text-slate-300">${t.nik || '<span class="text-[#4a5d80]">NULL</span>'}</td>
-      <td class="py-2.5 px-4 font-semibold text-white">${t.nama}</td>
+    <tr class="ta-row transition-colors">
+      <td class="py-2.5 px-4 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
+      <td class="py-2.5 px-4 font-mono ta-text-muted">${t.nik || '<span class="opacity-40">NULL</span>'}</td>
+      <td class="py-2.5 px-4 font-semibold ta-text-strong">${t.nama}</td>
       <td class="py-2.5 px-4">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${t.is_active ? 'bg-[#13deb9]/15 text-[#13deb9] border-[#13deb9]/30' : 'bg-slate-600/20 text-slate-400 border-slate-600/40'}">
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${t.is_active ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30' : 'bg-slate-500/15 text-slate-500 border-slate-500/30'}">
           <span class="w-1.5 h-1.5 rounded-full ${t.is_active ? 'bg-[#13deb9]' : 'bg-slate-400'}"></span>
           ${t.is_active ? 'AKTIF' : 'NONAKTIF'}
         </span>
       </td>
       ${isAdmin ? `<td class="py-2.5 px-4 text-right space-x-1">
-        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border border-[#33415a] bg-[#263044] hover:bg-[#5d87ff] text-slate-300 hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
-        <button type="button" onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border border-[#33415a] bg-[#263044] hover:bg-[#fa896b] text-slate-300 hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
+        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#fa896b] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
     </tr>
   `).join('');
@@ -1114,12 +1177,12 @@ async function openTeknisiModal(editId = null) {
     html: `
       <div class="text-left space-y-3 mt-2">
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">NIK (kosongkan jika NULL)</label>
-          <input id="swalNik" class="w-full px-3 py-2 text-sm bg-[#171c28] text-white border border-[#33415a] rounded-lg focus:outline-none focus:border-[#5d87ff]" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
+          <label class="block text-xs font-medium mb-1">NIK (kosongkan jika NULL)</label>
+          <input id="swalNik" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-300 mb-1">Nama Lengkap Teknisi</label>
-          <input id="swalNama" class="w-full px-3 py-2 text-sm bg-[#171c28] text-white border border-[#33415a] rounded-lg focus:outline-none focus:border-[#5d87ff]" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
+          <label class="block text-xs font-medium mb-1">Nama Lengkap Teknisi</label>
+          <input id="swalNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
         </div>
       </div>
     `,
