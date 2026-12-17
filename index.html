@@ -10,24 +10,25 @@
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
-    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #f4f5fa; color: #2e263d; }
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; background: #f8fafc; color: #0f172a; }
     .font-mono { font-family: 'JetBrains Mono', monospace; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
 
-    /* Materio-Inspired Crisp Card Elevation (No AI Gradients) */
-    .saas-card {
+    /* TailwindAdmin / Shadcn Crisp Card */
+    .ta-card {
       background: #ffffff;
-      border: 1px solid #e6e5eb;
+      border: 1px solid #e2e8f0;
       border-radius: 0.75rem;
-      box-shadow: 0 2px 8px rgba(46, 38, 61, 0.04);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
     }
 
-    /* Collapsible Sidebar Desktop States */
-    #sidebar { width: 248px; transition: width 200ms ease, transform 200ms ease; }
-    #sidebar.sidebar-collapsed { width: 74px; }
+    /* Collapsible Sidebar */
+    #sidebar { width: 256px; transition: width 200ms cubic-bezier(0.4,0,0.2,1), transform 200ms ease; }
+    #sidebar.sidebar-collapsed { width: 76px; }
     #sidebar.sidebar-collapsed .nav-label,
     #sidebar.sidebar-collapsed .nav-section-title,
     #sidebar.sidebar-collapsed .sidebar-brand-text,
@@ -38,316 +39,307 @@
     #sidebar.sidebar-collapsed .sidebar-footer-user { justify-content: center; }
     #sidebar.sidebar-collapsed #collapseIcon { transform: rotate(180deg); }
 
-    /* Custom TomSelect — Flat SaaS Style (Zero Native) */
+    /* TomSelect — Shadcn/TailwindAdmin Flat Style */
     .ts-wrapper { width: 100%; }
     .ts-control {
       border-radius: 0.5rem !important;
-      border: 1px solid #d7d6de !important;
+      border: 1px solid #e2e8f0 !important;
       background-color: #ffffff !important;
       padding: 0.45rem 0.75rem !important;
       font-size: 0.78rem !important;
       min-height: 38px !important;
-      box-shadow: none !important;
+      box-shadow: 0 1px 2px rgba(15,23,42,0.02) !important;
       transition: border-color 150ms ease, box-shadow 150ms ease;
     }
     .ts-wrapper.focus .ts-control {
       border-color: #dc2626 !important;
-      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1) !important;
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.08) !important;
     }
     .ts-dropdown {
       border-radius: 0.5rem !important;
-      border: 1px solid #e6e5eb !important;
-      box-shadow: 0 10px 25px -5px rgba(46, 38, 61, 0.12) !important;
+      border: 1px solid #e2e8f0 !important;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.1) !important;
       font-size: 0.78rem !important;
       margin-top: 4px !important;
       overflow: hidden;
       z-index: 90 !important;
     }
     .ts-dropdown .optgroup-header {
-      background: #f4f5fa !important;
-      color: #6b6678 !important;
+      background: #f8fafc !important;
+      color: #64748b !important;
       font-size: 0.65rem !important;
       font-weight: 700 !important;
       letter-spacing: 0.06em !important;
       text-transform: uppercase !important;
       padding: 6px 10px !important;
-      border-bottom: 1px solid #e6e5eb;
+      border-bottom: 1px solid #e2e8f0;
     }
-    .ts-dropdown .option { padding: 7px 12px !important; color: #2e263d !important; }
+    .ts-dropdown .option { padding: 7px 12px !important; color: #1e293b !important; }
     .ts-dropdown .option.active { background: #fef2f2 !important; color: #dc2626 !important; font-weight: 600; }
 
-    /* SweetAlert2 Flat SaaS Override */
-    .swal2-popup { border-radius: 0.75rem !important; border: 1px solid #e6e5eb !important; font-family: 'Inter', sans-serif !important; }
+    /* SweetAlert2 Shadcn Override */
+    .swal2-popup { border-radius: 0.75rem !important; border: 1px solid #e2e8f0 !important; font-family: 'Plus Jakarta Sans', sans-serif !important; }
     .swal2-confirm { background-color: #dc2626 !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.1rem !important; }
-    .swal2-cancel { background-color: #f4f5fa !important; color: #4b465c !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.1rem !important; }
+    .swal2-cancel { background-color: #f1f5f9 !important; color: #334155 !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.1rem !important; }
 
-    /* Subtle Scrollbar */
+    /* Scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #d4d3dc; border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover { background: #a8a6b4; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   </style>
 </head>
 <body class="antialiased selection:bg-red-600 selection:text-white">
 
-  <!-- ==================== LOGIN SCREEN (FLAT SAAS) ==================== -->
-  <div id="loginScreen" class="min-h-screen flex items-center justify-center bg-[#f4f5fa] p-4">
-    <div class="w-full max-w-[380px] saas-card p-7">
-      <div class="flex items-center gap-3 mb-6">
-        <div class="w-10 h-10 rounded-lg bg-red-600 text-white flex items-center justify-center text-base shadow-xs">
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+    <div class="w-full max-w-[390px] ta-card p-8">
+      <div class="flex items-center gap-3 mb-7">
+        <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center text-base">
           <i class="fa-solid fa-tower-broadcast"></i>
         </div>
         <div>
-          <h1 class="font-bold text-sm text-zinc-900 tracking-tight">Order Monitor SA Tegal</h1>
-          <p class="text-xs text-zinc-500">Masuk dengan akun terotorisasi</p>
+          <h1 class="font-bold text-base text-slate-900 tracking-tight">Order Monitor SA Tegal</h1>
+          <p class="text-xs text-slate-500">Masuk dengan akun terotorisasi</p>
         </div>
       </div>
 
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label class="block text-xs font-medium text-zinc-700 mb-1.5">Email</label>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
           <input id="loginEmail" type="email" required placeholder="nama@domain.com"
-            class="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/15 transition" />
+            class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/10 transition" />
         </div>
         <div>
-          <label class="block text-xs font-medium text-zinc-700 mb-1.5">Password</label>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
           <input id="loginPassword" type="password" required placeholder="••••••••"
-            class="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/15 transition" />
+            class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-red-600 focus:ring-2 focus:ring-red-600/10 transition" />
         </div>
         <button id="btnLoginSubmit" type="submit"
           class="w-full py-2.5 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition">
           Masuk ke Workspace
         </button>
       </form>
-      <div class="mt-5 pt-4 border-t border-zinc-100 text-[11px] text-zinc-400 flex items-center justify-between">
+      <div class="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
         <span>Secured by Supabase Auth</span>
-        <span class="font-mono font-semibold">SA TEGAL</span>
+        <span class="font-mono font-semibold text-slate-500">SA TEGAL</span>
       </div>
     </div>
   </div>
 
-  <!-- ==================== SAAS APP SHELL ==================== -->
-  <div id="appShell" class="hidden min-h-screen flex bg-[#f4f5fa]">
+  <!-- ==================== TAILWINDADMIN APP SHELL ==================== -->
+  <div id="appShell" class="hidden min-h-screen flex bg-slate-50">
 
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-zinc-950/40 z-40 hidden lg:hidden"></div>
+    <!-- Mobile Backdrop -->
+    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-40 hidden lg:hidden"></div>
 
-    <!-- LEFT COLLAPSIBLE SIDEBAR (MATERIO-STYLE) -->
-    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen bg-white border-r border-[#e6e5eb] flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
-      <!-- Brand + Collapse Toggle -->
-      <div class="h-16 px-4 border-b border-[#e6e5eb] flex items-center justify-between sidebar-brand-wrap relative">
+    <!-- LEFT COLLAPSIBLE SIDEBAR (TAILWINDADMIN STYLE) -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen bg-white border-r border-slate-200 flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
+      <!-- Brand Header -->
+      <div class="h-16 px-4 border-b border-slate-200 flex items-center justify-between sidebar-brand-wrap relative">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center text-xs shrink-0">
             <i class="fa-solid fa-tower-broadcast"></i>
           </div>
           <div class="leading-tight sidebar-brand-text truncate">
-            <div class="font-bold text-sm text-zinc-900 tracking-tight">SA TEGAL</div>
-            <div class="text-[10px] text-zinc-500 font-medium">Order Fulfillment</div>
+            <div class="font-bold text-sm text-slate-900 tracking-tight">OrderAdmin</div>
+            <div class="text-[10px] text-slate-500 font-medium">SA Tegal Operations</div>
           </div>
         </div>
-        <!-- Desktop Expand/Collapse Button -->
+        <!-- Desktop Collapse Toggle -->
         <button onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
-          class="hidden lg:flex w-6 h-6 rounded-full bg-white border border-[#e6e5eb] shadow-xs text-zinc-500 hover:text-red-600 hover:border-red-200 items-center justify-center absolute -right-3 top-5 z-50 transition">
+          class="hidden lg:flex w-6 h-6 rounded-full bg-white border border-slate-200 shadow-xs text-slate-500 hover:text-red-600 hover:border-red-200 items-center justify-center absolute -right-3 top-5 z-50 transition">
           <i id="collapseIcon" class="fa-solid fa-chevron-left text-[10px] transition-transform duration-200"></i>
         </button>
-        <!-- Mobile Close -->
-        <button onclick="toggleMobileSidebar(false)" class="lg:hidden text-zinc-400 hover:text-zinc-700 p-1">
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden text-slate-400 hover:text-slate-700 p-1">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <!-- Nav Menu -->
-      <nav class="p-3 flex-1 space-y-1.5 overflow-y-auto">
-        <div class="nav-section-title px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Dashboards</div>
+      <!-- Navigation Sections -->
+      <nav class="p-3.5 flex-1 space-y-1 overflow-y-auto">
+        <div class="nav-section-title px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Home</div>
         <button id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
-          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow-xs transition">
-          <i class="fa-solid fa-table-columns w-4 text-center text-sm shrink-0"></i>
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition">
+          <i class="fa-solid fa-table-list w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
+        <button id="navOverview" onclick="switchView('overview')" title="Analytics Overview"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+          <i class="fa-solid fa-chart-pie w-4 text-center text-sm shrink-0"></i>
+          <span class="nav-label truncate">Analytics Overview</span>
+        </button>
+
+        <div class="nav-section-title px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Management</div>
         <button id="navTeknisi" onclick="switchView('teknisi')" title="List Teknisi"
-          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition">
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
           <i class="fa-solid fa-users-gear w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">List Teknisi</span>
         </button>
 
         <div class="admin-only pt-4">
-          <div class="nav-section-title px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">Data Sync</div>
+          <div class="nav-section-title px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Data Sync</div>
           <button onclick="openUploadModal()" title="Upload BIMA / KPRO / XPRO"
-            class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white transition">
+            class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">
             <i class="fa-solid fa-cloud-arrow-up w-4 text-center text-sm shrink-0"></i>
             <span class="nav-label truncate">Upload Excel</span>
           </button>
         </div>
       </nav>
 
-      <!-- Live Indicator + User Footer -->
-      <div class="p-3 border-t border-[#e6e5eb] space-y-2.5">
-        <div class="flex items-center justify-center lg:justify-between px-2.5 py-1.5 rounded-lg bg-[#f4f5fa] text-[11px]" title="Supabase Realtime Connected">
-          <span class="sidebar-sync-text text-zinc-500 font-medium">Live Sync</span>
-          <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+      <!-- Bottom User Card (TailwindAdmin Signature) -->
+      <div class="p-3 border-t border-slate-200 space-y-2">
+        <div class="flex items-center justify-center lg:justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px]" title="Supabase Realtime Connected">
+          <span class="sidebar-sync-text text-slate-500 font-medium">Realtime Sync</span>
+          <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span class="sidebar-sync-text">ON</span>
+            <span class="sidebar-sync-text">Live</span>
           </span>
         </div>
-        <div class="flex items-center justify-between gap-2 px-1 sidebar-footer-user">
+        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 sidebar-footer-user">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div id="userAvatar" class="w-8 h-8 rounded-full bg-red-50 text-red-700 border border-red-200 flex items-center justify-center text-xs font-bold shrink-0">U</div>
+            <div id="userAvatar" class="w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center text-xs font-bold shrink-0">U</div>
             <div class="min-w-0 sidebar-user-meta">
-              <div id="userBadgeName" class="text-xs font-semibold text-zinc-800 truncate">User</div>
-              <div id="userBadgeRole" class="text-[10px] text-zinc-500 uppercase font-medium">VIEWER</div>
+              <div id="userBadgeName" class="text-xs font-bold text-slate-800 truncate">User</div>
+              <div id="userBadgeRole" class="text-[10px] text-slate-500 uppercase font-semibold">VIEWER</div>
             </div>
           </div>
-          <button onclick="handleLogout()" title="Keluar" class="sidebar-user-meta p-1.5 rounded-md text-zinc-400 hover:text-red-600 hover:bg-red-50 transition">
-            <i class="fa-solid fa-right-from-bracket text-xs"></i>
+          <button onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-7 h-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition">
+            <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
       </div>
     </aside>
 
-    <!-- MAIN CONTENT AREA -->
+    <!-- MAIN CONTENT WRAPPER -->
     <div class="flex-1 flex flex-col min-w-0">
-      <!-- Top Floating-Style Navbar -->
-      <header class="sticky top-0 z-30 px-4 lg:px-6 pt-3 pb-1 bg-[#f4f5fa]/90 backdrop-blur-xs">
-        <div class="saas-card h-14 px-4 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0">
-            <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-1.5 rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-50">
-              <i class="fa-solid fa-bars text-sm"></i>
-            </button>
-            <div class="min-w-0">
-              <h2 id="pageTitle" class="text-sm font-bold text-zinc-900 leading-none truncate">Monitoring Order</h2>
-              <p id="pageSubtitle" class="text-[11px] text-zinc-500 mt-1 hidden sm:block truncate">BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam</p>
-            </div>
+      <!-- Top Header Bar -->
+      <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center">
+            <i class="fa-solid fa-bars text-sm"></i>
+          </button>
+          <div class="min-w-0">
+            <h2 id="pageTitle" class="text-sm font-bold text-slate-900 leading-none truncate">Monitoring Order</h2>
+            <p id="pageSubtitle" class="text-[11px] text-slate-500 mt-1 hidden sm:block truncate">BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam</p>
           </div>
+        </div>
 
-          <div class="flex items-center gap-2">
-            <button onclick="loadInitialData()" title="Muat Ulang Data" class="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 flex items-center gap-1.5 transition">
-              <i class="fa-solid fa-rotate text-[11px] text-zinc-500"></i>
-              <span class="hidden sm:inline">Refresh</span>
-            </button>
-            <button onclick="openUploadModal()" class="admin-only px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <i class="fa-solid fa-file-arrow-up text-[11px]"></i>
-              <span class="hidden sm:inline">Upload</span>
-            </button>
-            <button onclick="handleLogout()" title="Keluar" class="lg:hidden p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-red-600">
-              <i class="fa-solid fa-right-from-bracket text-xs"></i>
-            </button>
-          </div>
+        <div class="flex items-center gap-2">
+          <button onclick="loadInitialData()" title="Muat Ulang Data" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-rotate text-[11px] text-slate-500"></i>
+            <span class="hidden sm:inline">Refresh</span>
+          </button>
+          <button onclick="openUploadModal()" class="admin-only px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-file-arrow-up text-[11px]"></i>
+            <span class="hidden sm:inline">Upload Excel</span>
+          </button>
+          <button onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 flex items-center justify-center">
+            <i class="fa-solid fa-power-off text-xs"></i>
+          </button>
         </div>
       </header>
 
-      <main class="p-4 lg:p-6 pt-4 flex-1 max-w-[1680px] w-full mx-auto">
+      <main class="p-4 lg:p-6 flex-1 max-w-[1680px] w-full mx-auto">
 
         <!-- ==================== VIEW 1: MONITORING ORDERS ==================== -->
-        <section id="viewOrders" class="space-y-4">
+        <section id="viewOrders" class="space-y-5">
 
-          <!-- KPI STRIP (Materio-Inspired Colored Icon Badges, Flat Crisp) -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
-            <div class="saas-card p-4 flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-lg bg-zinc-100 text-zinc-700 flex items-center justify-center shrink-0">
+          <!-- TOP KPI ROW (TailwindAdmin Pastel Metric Tiles) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+            <div class="bg-slate-100/80 border border-slate-200/80 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-slate-700 border border-slate-200/70 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-layer-group text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-zinc-500">Total Order</div>
-                <div id="kpiTotal" class="text-xl font-bold text-zinc-900 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-slate-600">Total Order</div>
+              <div id="kpiTotal" class="text-2xl font-bold text-slate-900 tabular-nums mt-0.5">0</div>
             </div>
 
-            <div class="saas-card p-4 flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <div class="bg-emerald-50/70 border border-emerald-200/70 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-emerald-600 border border-emerald-200/70 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-circle-check text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-zinc-500">PS (Complete)</div>
-                <div id="kpiPs" class="text-xl font-bold text-zinc-900 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-emerald-700">PS (Complete)</div>
+              <div id="kpiPs" class="text-2xl font-bold text-emerald-800 tabular-nums mt-0.5">0</div>
             </div>
 
-            <div class="saas-card p-4 flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <div class="bg-blue-50/70 border border-blue-200/70 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-blue-600 border border-blue-200/70 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-spinner text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-zinc-500">Open</div>
-                <div id="kpiOpen" class="text-xl font-bold text-zinc-900 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-blue-700">Open</div>
+              <div id="kpiOpen" class="text-2xl font-bold text-blue-800 tabular-nums mt-0.5">0</div>
             </div>
 
-            <div class="saas-card p-4 flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <div class="bg-amber-50/70 border border-amber-200/70 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-amber-600 border border-amber-200/70 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-triangle-exclamation text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-zinc-500">Kendala</div>
-                <div id="kpiKendala" class="text-xl font-bold text-zinc-900 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-amber-700">Kendala</div>
+              <div id="kpiKendala" class="text-2xl font-bold text-amber-800 tabular-nums mt-0.5">0</div>
             </div>
 
-            <div class="saas-card p-4 flex items-center gap-3.5">
-              <div class="w-10 h-10 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+            <div class="bg-violet-50/70 border border-violet-200/70 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-violet-600 border border-violet-200/70 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-hourglass-half text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-zinc-500">Belum PI</div>
-                <div id="kpiBelumPi" class="text-xl font-bold text-zinc-900 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-violet-700">Belum PI</div>
+              <div id="kpiBelumPi" class="text-2xl font-bold text-violet-800 tabular-nums mt-0.5">0</div>
             </div>
 
-            <div class="saas-card p-4 flex items-center gap-3.5 border-red-200 bg-red-50/30">
-              <div class="w-10 h-10 rounded-lg bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+            <div class="bg-red-50/80 border border-red-200 rounded-xl p-4 text-center">
+              <div class="w-10 h-10 mx-auto rounded-lg bg-white text-red-600 border border-red-200 flex items-center justify-center mb-2.5">
                 <i class="fa-solid fa-fire text-sm"></i>
               </div>
-              <div>
-                <div class="text-[11px] font-medium text-red-600">Over SLA</div>
-                <div id="kpiOverSla" class="text-xl font-bold text-red-600 tabular-nums leading-tight mt-0.5">0</div>
-              </div>
+              <div class="text-xs font-semibold text-red-700">Over SLA</div>
+              <div id="kpiOverSla" class="text-2xl font-bold text-red-700 tabular-nums mt-0.5">0</div>
             </div>
           </div>
 
-          <!-- TOOLBAR: CATEGORY TABS + 5 FILTERS -->
-          <div class="saas-card p-4 space-y-3.5">
-            <!-- Segmented Tabs + Global Search -->
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3.5">
-              <div class="inline-flex flex-wrap gap-1 bg-[#f4f5fa] p-1 rounded-lg">
-                <button data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-900 shadow-xs transition">
-                  Pasang Baru <span id="cntPSB" class="ml-1 text-[10px] font-mono text-zinc-500">0</span>
+          <!-- FILTER & CATEGORY TOOLBAR -->
+          <div class="ta-card p-4 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div class="inline-flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg">
+                <button data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs transition">
+                  Pasang Baru <span id="cntPSB" class="ml-1 text-[10px] font-mono text-slate-500">0</span>
                 </button>
-                <button data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
-                  Modifikasi <span id="cntMO" class="ml-1 text-[10px] font-mono text-zinc-400">0</span>
+                <button data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                  Modifikasi <span id="cntMO" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
-                  Pindah Alamat <span id="cntPDA" class="ml-1 text-[10px] font-mono text-zinc-400">0</span>
+                <button data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                  Pindah Alamat <span id="cntPDA" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
-                  Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono text-zinc-400">0</span>
+                <button data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                  Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
+                <button data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Blank Type <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-amber-600">0</span>
                 </button>
-                <button data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-900 transition">
-                  Semua <span id="cntALL" class="ml-1 text-[10px] font-mono text-zinc-400">0</span>
+                <button data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                  Semua <span id="cntALL" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
               </div>
 
               <div class="relative w-full sm:w-64">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-zinc-400 text-xs"></i>
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
                 <input id="searchInput" type="text" placeholder="Cari SC, WO, Service No, ODP..." oninput="currentPage=1; renderTable()"
-                  class="w-full pl-8 pr-8 py-1.5 text-xs bg-[#f4f5fa] border border-zinc-200 rounded-lg focus:bg-white focus:outline-none focus:border-red-600 transition" />
-                <kbd class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 text-[10px] font-mono text-zinc-400 bg-white border border-zinc-200 rounded">/</kbd>
+                  class="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-red-600 transition" />
+                <kbd class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded">/</kbd>
               </div>
             </div>
 
             <!-- 5-COLUMN FILTER GRID (Zero Native Components) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-              <!-- CUSTOM MULTI-SELECT DROPDOWN: SERVICE AREA (100% Visible & Bulletproof) -->
+              <!-- CUSTOM MULTI-SELECT: SERVICE AREA -->
               <div class="relative" id="saDropdownWrap">
                 <button type="button" onclick="toggleSaDropdown()" id="saDropdownBtn"
-                  class="w-full min-h-[38px] px-3 py-1.5 bg-white border border-[#d7d6de] hover:border-zinc-400 rounded-lg text-xs text-left flex items-center justify-between gap-2 transition">
-                  <span id="saDropdownLabel" class="truncate text-zinc-500">Service Area: Semua</span>
-                  <i id="saChevron" class="fa-solid fa-chevron-down text-[10px] text-zinc-400 shrink-0 transition-transform"></i>
+                  class="w-full min-h-[38px] px-3 py-1.5 bg-white border border-slate-200 hover:border-slate-300 rounded-lg text-xs text-left flex items-center justify-between gap-2 transition">
+                  <span id="saDropdownLabel" class="truncate text-slate-500">Service Area: Semua</span>
+                  <i id="saChevron" class="fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0 transition-transform"></i>
                 </button>
-                <div id="saDropdownMenu" class="hidden absolute left-0 right-0 mt-1 bg-white border border-[#e6e5eb] rounded-lg shadow-xl z-50 p-1.5 space-y-0.5">
-                  <div class="px-2 py-1 flex items-center justify-between border-b border-zinc-100 mb-1">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Pilih Service Area</span>
+                <div id="saDropdownMenu" class="hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-50 p-1.5 space-y-0.5">
+                  <div class="px-2 py-1 flex items-center justify-between border-b border-slate-100 mb-1">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pilih Service Area</span>
                     <button type="button" onclick="clearSaSelection()" class="text-[10px] font-semibold text-red-600 hover:underline">Reset</button>
                   </div>
                   <div id="saCheckboxList" class="space-y-0.5"></div>
@@ -361,12 +353,12 @@
             </div>
           </div>
 
-          <!-- DATA TABLE -->
-          <div class="saas-card overflow-hidden">
+          <!-- SHADCN-STYLE DATA TABLE -->
+          <div class="ta-card overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="bg-[#f9f9fc] border-b border-[#e6e5eb] text-zinc-500 font-semibold text-[11px] uppercase tracking-wider">
+                  <tr class="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3 px-3 w-10 text-center">No</th>
                     <th class="py-3 px-3 min-w-[230px]">SC & Workorder</th>
                     <th class="py-3 px-3 min-w-[115px]">SA / Workzone</th>
@@ -381,31 +373,64 @@
                     <th class="py-3 px-3 text-center w-14">Aksi</th>
                   </tr>
                 </thead>
-                <tbody id="orderTableBody" class="divide-y divide-zinc-100">
-                  <tr><td colspan="12" class="py-12 text-center text-zinc-400">Memuat data...</td></tr>
+                <tbody id="orderTableBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="12" class="py-12 text-center text-slate-400">Memuat data...</td></tr>
                 </tbody>
               </table>
             </div>
 
             <!-- Pagination Footer -->
-            <div class="px-4 py-3 bg-[#f9f9fc] border-t border-[#e6e5eb] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+            <div class="px-4 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span id="tableInfo" class="tabular-nums">Menampilkan 0 data</span>
               <div class="inline-flex items-center gap-1.5">
-                <button onclick="changePage(-1)" class="px-2.5 py-1 bg-white border border-zinc-200 rounded-md hover:bg-zinc-100 text-zinc-700 font-medium transition">Prev</button>
-                <span id="pageIndicator" class="px-2.5 py-1 font-mono font-semibold text-zinc-800 tabular-nums">1 / 1</span>
-                <button onclick="changePage(1)" class="px-2.5 py-1 bg-white border border-zinc-200 rounded-md hover:bg-zinc-100 text-zinc-700 font-medium transition">Next</button>
+                <button onclick="changePage(-1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Prev</button>
+                <span id="pageIndicator" class="px-2.5 py-1 font-mono font-semibold text-slate-800 tabular-nums">1 / 1</span>
+                <button onclick="changePage(1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Next</button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- ==================== VIEW 2: MASTER TEKNISI ==================== -->
+        <!-- ==================== VIEW 2: ANALYTICS OVERVIEW (APEXCHARTS) ==================== -->
+        <section id="viewOverview" class="hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Bar Chart: Order per Service Area -->
+            <div class="ta-card p-5 lg:col-span-2">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Distribusi Order per Service Area</h3>
+                  <p class="text-xs text-slate-500">Perbandingan PS vs Open / Kendala</p>
+                </div>
+              </div>
+              <div id="chartSaBar" class="w-full min-h-[300px]"></div>
+            </div>
+
+            <!-- Donut Chart: Status Breakup -->
+            <div class="ta-card p-5">
+              <div class="mb-2">
+                <h3 class="text-sm font-bold text-slate-900">Status Breakup</h3>
+                <p class="text-xs text-slate-500">Komposisi status seluruh order aktif</p>
+              </div>
+              <div id="chartStatusDonut" class="w-full min-h-[300px] flex items-center justify-center"></div>
+            </div>
+          </div>
+
+          <div class="ta-card p-5">
+            <div class="mb-2">
+              <h3 class="text-sm font-bold text-slate-900">Top Sub-Kendala Lapangan</h3>
+              <p class="text-xs text-slate-500">Berdasarkan klasifikasi 4 kategori kendala</p>
+            </div>
+            <div id="chartKendalaBar" class="w-full min-h-[260px]"></div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: MASTER TEKNISI ==================== -->
         <section id="viewTeknisi" class="hidden max-w-4xl">
-          <div class="saas-card overflow-hidden">
-            <div class="p-4 sm:p-5 border-b border-[#e6e5eb] flex flex-wrap items-center justify-between gap-3">
+          <div class="ta-card overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold text-zinc-900">Master List Teknisi SA Tegal</h3>
-                <p class="text-xs text-zinc-500 mt-0.5">Kelola penambahan, pembaruan NIK, atau penghapusan teknisi (turnover).</p>
+                <h3 class="text-sm font-bold text-slate-900">Master List Teknisi SA Tegal</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Kelola penambahan, pembaruan NIK, atau penghapusan teknisi (turnover).</p>
               </div>
               <button onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-plus text-[10px]"></i> Tambah Teknisi
@@ -414,7 +439,7 @@
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="bg-[#f9f9fc] border-b border-[#e6e5eb] text-zinc-500 font-semibold uppercase text-[11px]">
+                  <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase text-[11px]">
                     <th class="py-2.5 px-4 w-12 text-center">No</th>
                     <th class="py-2.5 px-4">NIK</th>
                     <th class="py-2.5 px-4">Nama Teknisi</th>
@@ -422,7 +447,7 @@
                     <th class="py-2.5 px-4 text-right admin-only">Aksi</th>
                   </tr>
                 </thead>
-                <tbody id="teknisiTableBody" class="divide-y divide-zinc-100"></tbody>
+                <tbody id="teknisiTableBody" class="divide-y divide-slate-100"></tbody>
               </table>
             </div>
           </div>
@@ -434,60 +459,60 @@
 
   <!-- ==================== SLIDE-OVER DRAWER: EDIT MANUAL & KENDALA ==================== -->
   <div id="editDrawer" class="fixed inset-0 z-50 hidden">
-    <div class="absolute inset-0 bg-zinc-950/35 transition-opacity" onclick="closeEditDrawer()"></div>
-    <div class="absolute right-0 top-0 h-full w-full max-w-md bg-white border-l border-[#e6e5eb] shadow-2xl flex flex-col">
-      <div class="px-5 py-4 border-b border-[#e6e5eb] flex items-center justify-between">
+    <div class="absolute inset-0 bg-slate-900/35 transition-opacity" onclick="closeEditDrawer()"></div>
+    <div class="absolute right-0 top-0 h-full w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
         <div class="min-w-0">
-          <h3 class="font-bold text-sm text-zinc-900 font-mono truncate" id="drawerScTitle">Detail Order</h3>
-          <p class="text-xs text-zinc-500 truncate mt-0.5" id="drawerSubTitle">Customer</p>
+          <h3 class="font-bold text-sm text-slate-900 font-mono truncate" id="drawerScTitle">Detail Order</h3>
+          <p class="text-xs text-slate-500 truncate mt-0.5" id="drawerSubTitle">Customer</p>
         </div>
-        <button onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg hover:bg-zinc-100 text-zinc-500 flex items-center justify-center transition">
+        <button onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
       <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-        <div id="drawerSystemNotes" class="hidden bg-[#f4f5fa] border border-[#e6e5eb] rounded-lg p-3 space-y-2 text-[11px] text-zinc-700"></div>
+        <div id="drawerSystemNotes" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2 text-[11px] text-slate-700"></div>
 
         <div>
-          <label class="block font-semibold text-zinc-700 mb-1.5">CRM Order Type <span class="text-zinc-400 font-normal">(isi jika blank di BIMA)</span></label>
+          <label class="block font-semibold text-slate-700 mb-1.5">CRM Order Type <span class="text-slate-400 font-normal">(isi jika blank di BIMA)</span></label>
           <select id="editCrmType"></select>
         </div>
 
         <div>
-          <label class="block font-semibold text-zinc-700 mb-1.5">ODP <span class="text-zinc-400 font-normal">(Override Manual)</span></label>
+          <label class="block font-semibold text-slate-700 mb-1.5">ODP <span class="text-slate-400 font-normal">(Override Manual)</span></label>
           <input id="editOdp" type="text" placeholder="Contoh: ODP-TEG-FAZ/024"
-            class="w-full px-3 py-2 bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600 transition" />
+            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-red-600 transition" />
         </div>
 
         <div>
-          <label class="block font-semibold text-zinc-700 mb-1.5">Nama Teknisi / Tim</label>
+          <label class="block font-semibold text-slate-700 mb-1.5">Nama Teknisi / Tim</label>
           <select id="editTeknisi"></select>
         </div>
 
-        <div class="pt-2 border-t border-zinc-100">
+        <div class="pt-2 border-t border-slate-100">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="font-semibold text-zinc-700">Kategori & Status Kendala</label>
+            <label class="font-semibold text-slate-700">Kategori & Status Kendala</label>
             <span id="drawerKendalaCatBadge" class="hidden px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800"></span>
           </div>
           <select id="editKendalaSub" placeholder="Pilih sub-kendala (Pelanggan / Teknis / Homepass / Lainnya)..."></select>
         </div>
 
         <div>
-          <label class="block font-semibold text-zinc-700 mb-1.5">Keterangan Singkat</label>
+          <label class="block font-semibold text-slate-700 mb-1.5">Keterangan Singkat</label>
           <input id="editKeterangan" type="text" placeholder="Misal: Manja besok pagi / OGP tarik DC"
-            class="w-full px-3 py-2 bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600 transition" />
+            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-red-600 transition" />
         </div>
 
         <div>
-          <label class="block font-semibold text-zinc-700 mb-1.5">Detail Kendala Lapangan</label>
+          <label class="block font-semibold text-slate-700 mb-1.5">Detail Kendala Lapangan</label>
           <textarea id="editKendala" rows="3" placeholder="Koordinat, kebutuhan tiang, alasan pelanggan, dll..."
-            class="w-full px-3 py-2 bg-white border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600 transition"></textarea>
+            class="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-red-600 transition"></textarea>
         </div>
       </div>
 
-      <div class="px-5 py-3.5 border-t border-[#e6e5eb] bg-[#f9f9fc] flex justify-end gap-2">
-        <button onclick="closeEditDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-200/70 transition">Tutup</button>
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button onclick="closeEditDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">Tutup</button>
         <button onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition">Simpan Perubahan</button>
       </div>
     </div>
@@ -495,29 +520,29 @@
 
   <!-- ==================== MODAL UPLOAD MULTI-SOURCE ==================== -->
   <div id="uploadModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-zinc-950/40" onclick="closeUploadModal()"></div>
-    <div class="relative bg-white rounded-xl border border-[#e6e5eb] shadow-xl w-full max-w-md p-6 z-10">
+    <div class="absolute inset-0 bg-slate-900/40" onclick="closeUploadModal()"></div>
+    <div class="relative bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 z-10">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-bold text-sm text-zinc-900">Upload Data BIMA / KPRO / XPRO</h3>
-        <button onclick="closeUploadModal()" class="text-zinc-400 hover:text-zinc-700"><i class="fa-solid fa-xmark"></i></button>
+        <h3 class="font-bold text-sm text-slate-900">Upload Data BIMA / KPRO / XPRO</h3>
+        <button onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-xs text-zinc-500 mb-4 leading-relaxed">
+      <p class="text-xs text-slate-500 mb-4 leading-relaxed">
         Header file dideteksi otomatis. Sinkronisasi hanya memperbarui data sistem dan <strong>tidak menghapus</strong> isian manual (ODP, Teknisi, Kendala, Keterangan).
       </p>
 
-      <label class="flex flex-col items-center justify-center border border-dashed border-zinc-300 hover:border-red-600 rounded-xl p-7 cursor-pointer bg-[#f9f9fc] hover:bg-red-50/30 transition">
-        <div class="w-10 h-10 rounded-lg bg-white border border-zinc-200 flex items-center justify-center mb-2.5">
+      <label class="flex flex-col items-center justify-center border border-dashed border-slate-300 hover:border-red-600 rounded-xl p-7 cursor-pointer bg-slate-50 hover:bg-red-50/30 transition">
+        <div class="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center mb-2.5">
           <i class="fa-solid fa-file-excel text-lg text-emerald-600"></i>
         </div>
-        <span class="text-xs font-semibold text-zinc-800">Pilih file .xlsx / .xls / .csv</span>
-        <span id="uploadFileName" class="text-[11px] text-zinc-400 mt-1 text-center">DATA BIMA, DATA KPRO, atau DATA XPRO</span>
+        <span class="text-xs font-semibold text-slate-800">Pilih file .xlsx / .xls / .csv</span>
+        <span id="uploadFileName" class="text-[11px] text-slate-400 mt-1 text-center">DATA BIMA, DATA KPRO, atau DATA XPRO</span>
         <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelected(event)" />
       </label>
 
-      <div id="uploadPreviewBox" class="hidden mt-4 p-3 rounded-lg bg-[#f4f5fa] border border-[#e6e5eb] text-xs text-zinc-800"></div>
+      <div id="uploadPreviewBox" class="hidden mt-4 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"></div>
 
       <div class="mt-5 flex justify-end gap-2">
-        <button onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 transition">Batal</button>
+        <button onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Batal</button>
         <button id="btnExecuteUpload" disabled onclick="executeUpload()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white transition">
           Sinkronkan Data
         </button>
