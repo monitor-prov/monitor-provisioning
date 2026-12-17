@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrderAdmin — SA BTS</title>
+  <title>OrderAdmin — SA Tegal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- TomSelect (Zero Native Select) -->
@@ -210,6 +210,15 @@
       border-color: transparent !important;
       box-shadow: -5px 0 0 rgba(93, 135, 255, 0.2), 5px 0 0 rgba(93, 135, 255, 0.2) !important;
     }
+    .flatpickr-time { border-top-color: var(--border-color) !important; }
+    .flatpickr-time input, .flatpickr-time .flatpickr-am-pm { color: var(--text-strong) !important; }
+    .flatpickr-time input:hover, .flatpickr-time input:focus, .flatpickr-time .flatpickr-am-pm:hover {
+      background: var(--bg-subtle) !important;
+    }
+    .flatpickr-time .flatpickr-time-separator { color: var(--text-muted) !important; }
+    .numInputWrapper span { border-color: var(--border-color) !important; }
+    .numInputWrapper span.arrowUp:after { border-bottom-color: var(--text-muted) !important; }
+    .numInputWrapper span.arrowDown:after { border-top-color: var(--text-muted) !important; }
 
     /* SweetAlert2 Theme-Aware */
     .swal2-popup {
@@ -241,8 +250,8 @@
             <i class="fa-solid fa-tower-broadcast"></i>
           </div>
           <div>
-            <h1 class="font-bold text-base ta-text-strong tracking-tight">OrderAdmin SA BTS</h1>
-            <p class="text-xs ta-text-muted">SA BTS</p>
+            <h1 class="font-bold text-base ta-text-strong tracking-tight">OrderAdmin SA Tegal</h1>
+            <p class="text-xs ta-text-muted">SA Tegal</p>
           </div>
         </div>
         <button type="button" onclick="toggleTheme()" title="Ganti Tema Light/Dark"
@@ -287,7 +296,7 @@
           </div>
           <div class="leading-tight sidebar-brand-text truncate">
             <div class="font-extrabold text-sm ta-text-strong tracking-tight">Order<span class="text-[#5d87ff]">Admin</span></div>
-            <div class="text-[10px] ta-text-muted font-medium">SA BTS</div>
+            <div class="text-[10px] ta-text-muted font-medium">SA Tegal</div>
           </div>
         </div>
         <button type="button" onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
@@ -691,6 +700,25 @@
       <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
         <div id="drawerSystemNotes" class="hidden ta-subtle border rounded-lg p-3 space-y-2 text-[11px]"></div>
 
+        <div class="grid grid-cols-1 gap-3 pb-3 border-b ta-border">
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Status Manual</label>
+            <select id="editStatusManual"></select>
+          </div>
+          <div id="editPsDateManualWrap" class="hidden">
+            <label class="block font-semibold ta-text-strong mb-1.5">Tanggal PS</label>
+            <div class="relative">
+              <i class="fa-regular fa-clock absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+              <input id="editPsDateManual" type="text" readonly placeholder="Pilih tanggal PS"
+                class="w-full h-[38px] pl-8 pr-8 text-xs ta-input rounded-lg cursor-pointer transition" />
+              <button type="button" id="btnClearPsDateManual" onclick="clearPsDateManual()"
+                class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div>
           <label class="block font-semibold ta-text-strong mb-1.5">Order Type</label>
           <select id="editCrmType"></select>
@@ -762,7 +790,7 @@
     </div>
   </div>
 
-  <script src="parser.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="parser.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
