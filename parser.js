@@ -6,6 +6,7 @@
  * - SA PEMALANG   : KDW, KJE, PML, RDD, CMA
  * - Booking Date HSI diambil dari kolom TANGGAL_MANJA (bukan TGL_MANJA yang bisa berisi 1970-01-01)
  * - Mendukung fallback status KPRO (STATUS) & XPRO (STATUS_BIMA / KELOMPOK_STATUS)
+ * - Menyimpan raw wo_status (mis. STARTWORK, COMPWORK, WORKFAIL, VALSTART, CANCLWORK, WAPPR) pada order_workorders
  * - Mendukung insert sementara order baru dari KPRO & XPRO dengan object keys seragam
  */
 
@@ -260,7 +261,7 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
         wo_number: woNum,
         sc_normalized: scNorm,
         description: cleanStr(r['Description']) || '-',
-        wo_status: mappedStatus
+        wo_status: rawStatus || mappedStatus || null
       });
     }
   });
@@ -345,7 +346,7 @@ function parseKproRows(rows, opts = { onlyValidSA: true }) {
         wo_number: woNum,
         sc_normalized: scNorm,
         description: cleanStr(r['DESC_TASK']) || 'KPRO Order',
-        wo_status: mappedStatus
+        wo_status: upperStatus || mappedStatus || null
       });
     }
   });
@@ -447,7 +448,7 @@ function parseXproRows(rows, opts = { onlyValidSA: true }) {
         wo_number: woNum,
         sc_normalized: scNorm,
         description: typeTrans || 'XPRO Order',
-        wo_status: mappedStatus
+        wo_status: upperStatusBima || upperKelompok || mappedStatus || null
       });
     }
   });
