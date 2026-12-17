@@ -188,12 +188,8 @@ function toTimeMs(isoStr) {
   return isNaN(t) ? 0 : t;
 }
 
-// Resolusi Status Efektif: Manual > KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS) terbaru > BIMA
-function getEffectiveStatusInfo(order) {
-  if (order.status_manual) {
-    return { status: String(order.status_manual).toUpperCase(), source: 'Manual' };
-  }
-
+// Resolusi Status dari File Resmi: BIMA / KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS)
+function getSystemStatusInfo(order) {
   const bimaStatus = order.status_mapped || 'OPEN';
   const bimaMs = toTimeMs(order.status_date);
 
@@ -227,6 +223,28 @@ function getEffectiveStatusInfo(order) {
   return { status: bimaStatus, source: 'BIMA' };
 }
 
+function isManualStatusSuperseded(order, sysInfo = getSystemStatusInfo(order)) {
+  const manualStatus = order.status_manual ? String(order.status_manual).trim().toUpperCase() : '';
+  if (!manualStatus) return false;
+  if (sysInfo.status === 'PS') return true;
+  if (sysInfo.status === manualStatus) return true;
+  if (sysInfo.status === 'CANCELED' && manualStatus !== 'PS') return true;
+  return false;
+}
+
+// Prioritas Status Efektif: File resmi (BIMA/KPRO/XPRO) lebih utama daripada Manual.
+// Manual hanya dipakai sebagai fallback sementara sebelum file resmi PS / selaras.
+function getEffectiveStatusInfo(order) {
+  const sysInfo = getSystemStatusInfo(order);
+  const manualStatus = order.status_manual ? String(order.status_manual).trim().toUpperCase() : '';
+
+  if (!manualStatus || isManualStatusSuperseded(order, sysInfo)) {
+    return sysInfo;
+  }
+
+  return { status: manualStatus, source: 'Manual' };
+}
+
 function getEffectiveStatus(order) {
   return getEffectiveStatusInfo(order).status;
 }
@@ -245,12 +263,14 @@ function getEffectiveBookingDate(order) {
 }
 
 function getEffectivePsDate(order) {
-  if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
+  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA), Manual hanya fallback
   if (order.ps_date_kpro) return order.ps_date_kpro;
   if (order.ps_date_xpro) return order.ps_date_xpro;
+  if (order.status_mapped === 'PS' && order.status_date) return order.status_date;
+  if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
   if (order.ps_date) return order.ps_date;
   if (getEffectiveStatus(order) === 'PS') {
-    return order.status_date || order.last_updated_xpro || order.status_date_kpro || order.ps_date_manual || null;
+    return order.last_updated_xpro || order.status_date_kpro || order.status_date || order.ps_date_manual || null;
   }
   return null;
 }
@@ -2717,12 +2737,18 @@ function openEditDrawer(sc) {
   if (o.xpro_suberror) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Sub-Error:</span> ${esc(o.xpro_suberror)}</div>`);
   if (o.xpro_memo) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Memo:</span> ${esc(o.xpro_memo)}</div>`);
   if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${esc(o.xpro_comment)}</div>`);
+  const sysInfo = getSystemStatusInfo(o);
+  const manualSuperseded = isManualStatusSuperseded(o, sysInfo);
+  notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
+  if (manualSuperseded) {
+    notes.push(`<div class="text-[#0fa98c]"><i class="fa-solid fa-circle-check mr-1"></i>Sudah terkonfirmasi oleh file ${esc(sysInfo.source)} (input manual lama digantikan).</div>`);
+  }
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
 
   drawerSyncGuard = true;
   try {
-    const curManualSt = o.status_manual || '';
+    const curManualSt = manualSuperseded ? '' : (o.status_manual || '');
     tsEditStatusManual.setValue(curManualSt, true);
     if (fpPsDateManual) {
       if (curManualSt === 'PS' && o.ps_date_manual) {
