@@ -55,6 +55,28 @@
     .ts-dropdown .option { padding: 7px 12px !important; color: #27272a !important; }
     .ts-dropdown .option.active { background: #f4f4f5 !important; color: #09090b !important; font-weight: 500; }
 
+    /* Flat SaaS Multi-Select Pill (Service Area) */
+    .ts-wrapper.multi .ts-control > div.item {
+      background: #f4f4f5 !important;
+      color: #18181b !important;
+      border: 1px solid #d4d4d8 !important;
+      border-radius: 0.375rem !important;
+      font-size: 0.7rem !important;
+      font-weight: 600 !important;
+      padding: 2px 6px !important;
+      margin: 1px 4px 1px 0 !important;
+    }
+    .ts-wrapper.multi .ts-control > div.item .remove {
+      border-left: 1px solid #d4d4d8 !important;
+      color: #71717a !important;
+      margin-left: 5px !important;
+      padding-left: 5px !important;
+    }
+    .ts-wrapper.multi .ts-control > div.item .remove:hover {
+      background: #fee2e2 !important;
+      color: #dc2626 !important;
+    }
+
     /* SweetAlert2 Flat SaaS Override */
     .swal2-popup { border-radius: 0.75rem !important; border: 1px solid #e4e4e7 !important; font-family: 'Inter', sans-serif !important; }
     .swal2-confirm { background-color: #18181b !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.1rem !important; }
@@ -277,8 +299,9 @@
               </div>
             </div>
 
-            <!-- Filter Grid (TomSelect Only) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <!-- Filter Grid (TomSelect Only — Multi-SA Enabled) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div><select id="filterSA" multiple placeholder="Service Area: Semua"></select></div>
               <div><select id="filterWz" placeholder="Workzone: Semua"></select></div>
               <div><select id="filterStatus" placeholder="Status: Semua"></select></div>
               <div><select id="filterKendala" placeholder="Sub-Kendala: Semua"></select></div>
@@ -294,7 +317,7 @@
                   <tr class="bg-zinc-50/80 border-b border-zinc-200 text-zinc-500 font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3 px-3 w-10 text-center">No</th>
                     <th class="py-3 px-3 min-w-[230px]">SC & Workorder</th>
-                    <th class="py-3 px-3">Workzone</th>
+                    <th class="py-3 px-3 min-w-[115px]">SA / Workzone</th>
                     <th class="py-3 px-3 min-w-[145px]">ODP</th>
                     <th class="py-3 px-3">Service No.</th>
                     <th class="py-3 px-3">Status</th>
@@ -372,7 +395,6 @@
       </div>
 
       <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-        <!-- Info KPRO/XPRO -->
         <div id="drawerSystemNotes" class="hidden bg-zinc-50 border border-zinc-200 rounded-lg p-3 space-y-2 text-[11px] text-zinc-700"></div>
 
         <div>
