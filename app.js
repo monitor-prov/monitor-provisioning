@@ -1,13 +1,28 @@
 /**
- * KONFIGURASI — Wajib diisi sebelum deploy ke GitHub Pages
+ * KONFIGURASI — Ganti dengan kredensial Anda sebelum upload ke GitHub Pages
  */
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO'; // Gunakan Publishable key (sb_publishable_...) atau anon key
+const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO'; 
 
 const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
 
-// Daftar Kategori & Sub-Kendala Baku (4 Grup)
+const SA_MAPPING = {
+  'SA TEGAL': ['ADW', 'BLU', 'SLW', 'TEG', 'MGN'],
+  'SA BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
+  'SA PEMALANG': ['KDW', 'KJE', 'PML', 'RDD', 'CMA'],
+  'SA PEKALONGAN': ['PKL', 'BTG', 'SBA', 'BDY']
+};
+
+function getOrderSA(order) {
+  if (order.service_area) return order.service_area;
+  const wz = String(order.workzone || '').trim().toUpperCase();
+  for (const [sa, stos] of Object.entries(SA_MAPPING)) {
+    if (stos.includes(wz)) return sa;
+  }
+  return 'LAINNYA';
+}
+
 const KENDALA_GROUPS = [
   {
     group: 'KENDALA PELANGGAN',
@@ -50,7 +65,7 @@ const PAGE_SIZE = 50;
 let activeEditSC = null;
 let parsedUpload = null;
 
-let tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let tsSA, tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
 
 document.addEventListener('DOMContentLoaded', async () => {
   initTomSelects();
@@ -83,15 +98,35 @@ function initKeyboardShortcuts() {
 }
 
 function initTomSelects() {
+  tsSA = new TomSelect('#filterSA', {
+    plugins: ['remove_button'],
+    options: [
+      { value: 'SA TEGAL', text: 'SA TEGAL' },
+      { value: 'SA BREBES', text: 'SA BREBES' },
+      { value: 'SA PEMALANG', text: 'SA PEMALANG' },
+      { value: 'SA PEKALONGAN', text: 'SA PEKALONGAN' },
+      { value: 'LAINNYA', text: 'LAINNYA' }
+    ],
+    placeholder: 'Service Area: Semua',
+    onChange: () => {
+      currentPage = 1;
+      syncWorkzoneOptionsBySA();
+      updateKPIsAndCounts();
+      renderTable();
+    }
+  });
+
   tsWz = new TomSelect('#filterWz', {
     options: [], allowEmptyOption: true, placeholder: 'Workzone: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
+
   tsStatus = new TomSelect('#filterStatus', {
     options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Status: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
+
   tsKendalaFilter = new TomSelect('#filterKendala', {
     options: KENDALA_OPTIONS,
     optgroups: KENDALA_OPTGROUPS,
@@ -100,6 +135,7 @@ function initTomSelects() {
     placeholder: 'Sub-Kendala: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
+
   tsProduct = new TomSelect('#filterProduct', {
     options: [], allowEmptyOption: true, placeholder: 'Produk: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
@@ -109,9 +145,11 @@ function initTomSelects() {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Pilih CRM Order Type...'
   });
+
   tsEditTeknisi = new TomSelect('#editTeknisi', {
     options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...'
   });
+
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
     options: KENDALA_OPTIONS,
     optgroups: KENDALA_OPTGROUPS,
@@ -233,10 +271,25 @@ function initSupabaseRealtime() {
 }
 
 // ==================== DROPDOWN, KPI & FORMATTERS ====================
-function refreshDropdownOptions() {
-  const wzs = [...new Set(allOrders.map(o => o.workzone).filter(Boolean))].sort();
+function syncWorkzoneOptionsBySA() {
+  const selectedSAs = tsSA ? tsSA.getValue() : [];
+  const currentWz = tsWz.getValue();
+
+  let wzList = [...new Set(allOrders.map(o => o.workzone).filter(Boolean))];
+  if (selectedSAs.length > 0) {
+    wzList = wzList.filter(wz => selectedSAs.includes(getOrderSA({ workzone: wz })));
+  }
+  wzList.sort();
+
   tsWz.clearOptions();
-  wzs.forEach(w => tsWz.addOption({ value: w, text: w }));
+  wzList.forEach(w => tsWz.addOption({ value: w, text: w }));
+  if (currentWz && !wzList.includes(currentWz)) {
+    tsWz.clear(true);
+  }
+}
+
+function refreshDropdownOptions() {
+  syncWorkzoneOptionsBySA();
 
   const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
   tsProduct.clearOptions();
@@ -297,10 +350,15 @@ function fmtDate(iso) {
 }
 
 function updateKPIsAndCounts() {
+  const selectedSAs = tsSA ? tsSA.getValue() : [];
+  const scopedOrders = selectedSAs.length > 0
+    ? allOrders.filter(o => selectedSAs.includes(getOrderSA(o)))
+    : allOrders;
+
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
   let ps = 0, open = 0, kendala = 0, belumPi = 0, overSla = 0;
 
-  allOrders.forEach(o => {
+  scopedOrders.forEach(o => {
     counts[o.order_category] = (counts[o.order_category] || 0) + 1;
     if (o.status_mapped === 'PS') ps++;
     else if (o.status_mapped === 'OPEN') open++;
@@ -311,7 +369,7 @@ function updateKPIsAndCounts() {
     if (o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED' && (o.sla_elapsed_hours || 0) > target) overSla++;
   });
 
-  document.getElementById('kpiTotal').textContent = allOrders.length;
+  document.getElementById('kpiTotal').textContent = scopedOrders.length;
   document.getElementById('kpiPs').textContent = ps;
   document.getElementById('kpiOpen').textContent = open;
   document.getElementById('kpiKendala').textContent = kendala;
@@ -323,7 +381,7 @@ function updateKPIsAndCounts() {
     if (el) el.textContent = counts[k];
   });
   const elAll = document.getElementById('cntALL');
-  if (elAll) elAll.textContent = allOrders.length;
+  if (elAll) elAll.textContent = scopedOrders.length;
 }
 
 // ==================== RENDER TABEL ORDERS ====================
@@ -344,12 +402,15 @@ function setCategory(cat) {
 
 function getFilteredOrders() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const selectedSAs = tsSA ? tsSA.getValue() : [];
   const wz = tsWz.getValue();
   const st = tsStatus.getValue();
   const kd = tsKendalaFilter.getValue();
   const pr = tsProduct.getValue();
 
   return allOrders.filter(o => {
+    const sa = getOrderSA(o);
+    if (selectedSAs.length > 0 && !selectedSAs.includes(sa)) return false;
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
     if (wz && o.workzone !== wz) return false;
     if (st && o.status_mapped !== st) return false;
@@ -358,7 +419,7 @@ function getFilteredOrders() {
     if (q) {
       const hay = [
         o.sc_normalized, o.secondary_ref, o.service_no, o.customer_name,
-        o.odp_display, o.teknisi_nama, o.kendala_sub, o.kendala_kategori,
+        o.odp_display, o.teknisi_nama, o.kendala_sub, o.kendala_kategori, sa,
         ...(o.workorders || []).map(w => w.wo_number + ' ' + w.description)
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
@@ -411,7 +472,10 @@ function renderTable() {
           ${secondaryTag}
           ${woSummary}
         </td>
-        <td class="py-3 px-3 font-semibold text-zinc-700">${o.workzone || '-'}</td>
+        <td class="py-3 px-3">
+          <div class="font-semibold text-zinc-900">${o.workzone || '-'}</div>
+          <div class="text-[10px] font-medium text-zinc-500 mt-0.5">${getOrderSA(o)}</div>
+        </td>
         <td class="py-3 px-3 font-mono text-[11px] text-zinc-700">${o.odp_display || '<span class="text-zinc-300">-</span>'}</td>
         <td class="py-3 px-3 font-mono text-[11px] text-zinc-600 tabular-nums">${o.service_no || '-'}</td>
         <td class="py-3 px-3">${statusBadge(o.status_mapped)}</td>
@@ -460,7 +524,7 @@ function openEditDrawer(sc) {
   if (!o) return;
   activeEditSC = sc;
   document.getElementById('drawerScTitle').textContent = `${o.sc_normalized} • ${o.workzone || '-'}`;
-  document.getElementById('drawerSubTitle').textContent = o.customer_name || 'Customer';
+  document.getElementById('drawerSubTitle').textContent = `${o.customer_name || 'Customer'} (${getOrderSA(o)})`;
 
   const notesBox = document.getElementById('drawerSystemNotes');
   const notes = [];
