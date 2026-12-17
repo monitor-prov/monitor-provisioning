@@ -7,6 +7,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO';
 
 const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
 
+const SA_LIST = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN', 'LAINNYA'];
 const SA_MAPPING = {
   'SA TEGAL': ['ADW', 'BLU', 'SLW', 'TEG', 'MGN'],
   'SA BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
@@ -24,22 +25,10 @@ function getOrderSA(order) {
 }
 
 const KENDALA_GROUPS = [
-  {
-    group: 'KENDALA PELANGGAN',
-    items: ['BATAL', 'PENDING', 'GANTI PAKET', 'DOUBLE INPUT', 'RNA', 'KENDALA IZIN']
-  },
-  {
-    group: 'KENDALA TEKNIS',
-    items: ['ODP LOS/UNSPEC', 'ODP FULL']
-  },
-  {
-    group: 'KENDALA HOMEPASS',
-    items: ['SALAH TAGGING/HOMEPASS', 'ODP JAUH', 'TIDAK ADA ODP', 'JALUR/TARIKAN']
-  },
-  {
-    group: 'KENDALA LAINYA',
-    items: ['UNHANDLE', 'KENDALA CUACA']
-  }
+  { group: 'KENDALA PELANGGAN', items: ['BATAL', 'PENDING', 'GANTI PAKET', 'DOUBLE INPUT', 'RNA', 'KENDALA IZIN'] },
+  { group: 'KENDALA TEKNIS', items: ['ODP LOS/UNSPEC', 'ODP FULL'] },
+  { group: 'KENDALA HOMEPASS', items: ['SALAH TAGGING/HOMEPASS', 'ODP JAUH', 'TIDAK ADA ODP', 'JALUR/TARIKAN'] },
+  { group: 'KENDALA LAINYA', items: ['UNHANDLE', 'KENDALA CUACA'] }
 ];
 
 const KENDALA_OPTGROUPS = KENDALA_GROUPS.map(g => ({ value: g.group, label: g.group }));
@@ -59,17 +48,29 @@ let realtimeChannel = null;
 
 let allOrders = [];
 let allTeknisi = [];
+let selectedSAs = [];
 let currentCategory = 'PSB';
 let currentPage = 1;
 const PAGE_SIZE = 50;
 let activeEditSC = null;
 let parsedUpload = null;
 
-let tsSA, tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
 
 document.addEventListener('DOMContentLoaded', async () => {
+  initSaMultiSelect();
   initTomSelects();
   initKeyboardShortcuts();
+  restoreSidebarState();
+
+  // Tutup dropdown SA saat klik di luar area
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('saDropdownWrap');
+    if (wrap && !wrap.contains(e.target)) {
+      document.getElementById('saDropdownMenu')?.classList.add('hidden');
+      document.getElementById('saChevron')?.classList.remove('rotate-180');
+    }
+  });
 
   const { data: { session } } = await sbClient.auth.getSession();
   if (session) {
@@ -84,6 +85,105 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
+// ==================== SIDEBAR EXPAND / COLLAPSE ====================
+function toggleSidebarCollapse() {
+  const sb = document.getElementById('sidebar');
+  const isCollapsed = sb.classList.toggle('sidebar-collapsed');
+  localStorage.setItem('sidebar_collapsed', isCollapsed ? '1' : '0');
+}
+
+function restoreSidebarState() {
+  if (localStorage.getItem('sidebar_collapsed') === '1') {
+    document.getElementById('sidebar')?.classList.add('sidebar-collapsed');
+  }
+}
+
+function toggleMobileSidebar(show) {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('mobileSidebarBackdrop');
+  sb.classList.toggle('-translate-x-full', !show);
+  bd.classList.toggle('hidden', !show);
+}
+
+// ==================== CUSTOM MULTI-SELECT SERVICE AREA ====================
+function initSaMultiSelect() {
+  const container = document.getElementById('saCheckboxList');
+  if (!container) return;
+  container.innerHTML = SA_LIST.map(sa => {
+    const stoHint = SA_MAPPING[sa] ? SA_MAPPING[sa].join(', ') : 'Lainnya';
+    return `
+      <button type="button" onclick="toggleSaItem('${sa}')" data-sa-opt="${sa}"
+        class="w-full px-2.5 py-2 rounded-md hover:bg-zinc-50 flex items-center justify-between gap-2 text-left transition">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="sa-check-box w-4 h-4 rounded border border-zinc-300 flex items-center justify-center text-[10px] text-white shrink-0"></span>
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-zinc-800 leading-none">${sa}</div>
+            <div class="text-[10px] text-zinc-400 truncate mt-0.5">${stoHint}</div>
+          </div>
+        </div>
+      </button>`;
+  }).join('');
+  updateSaDropdownUI();
+}
+
+function toggleSaDropdown() {
+  const menu = document.getElementById('saDropdownMenu');
+  const chev = document.getElementById('saChevron');
+  const isHidden = menu.classList.toggle('hidden');
+  chev.classList.toggle('rotate-180', !isHidden);
+}
+
+function toggleSaItem(sa) {
+  if (selectedSAs.includes(sa)) {
+    selectedSAs = selectedSAs.filter(x => x !== sa);
+  } else {
+    selectedSAs.push(sa);
+  }
+  onSaChanged();
+}
+
+function clearSaSelection() {
+  selectedSAs = [];
+  onSaChanged();
+}
+
+function onSaChanged() {
+  updateSaDropdownUI();
+  currentPage = 1;
+  syncWorkzoneOptionsBySA();
+  updateKPIsAndCounts();
+  renderTable();
+}
+
+function updateSaDropdownUI() {
+  const label = document.getElementById('saDropdownLabel');
+  if (!label) return;
+  if (selectedSAs.length === 0) {
+    label.textContent = 'Service Area: Semua';
+    label.className = 'truncate text-zinc-500';
+  } else if (selectedSAs.length <= 2) {
+    label.textContent = selectedSAs.join(', ');
+    label.className = 'truncate text-zinc-900 font-semibold';
+  } else {
+    label.textContent = `${selectedSAs.length} Service Area dipilih`;
+    label.className = 'truncate text-red-600 font-semibold';
+  }
+
+  document.querySelectorAll('[data-sa-opt]').forEach(btn => {
+    const sa = btn.dataset.saOpt;
+    const active = selectedSAs.includes(sa);
+    const box = btn.querySelector('.sa-check-box');
+    if (active) {
+      box.className = 'sa-check-box w-4 h-4 rounded border border-red-600 bg-red-600 flex items-center justify-center text-[10px] text-white shrink-0';
+      box.innerHTML = '<i class="fa-solid fa-check"></i>';
+    } else {
+      box.className = 'sa-check-box w-4 h-4 rounded border border-zinc-300 bg-white flex items-center justify-center text-[10px] text-white shrink-0';
+      box.innerHTML = '';
+    }
+  });
+}
+
+// ==================== KEYBOARD & TOMSELECT ====================
 function initKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -93,40 +193,21 @@ function initKeyboardShortcuts() {
       closeEditDrawer();
       closeUploadModal();
       toggleMobileSidebar(false);
+      document.getElementById('saDropdownMenu')?.classList.add('hidden');
     }
   });
 }
 
 function initTomSelects() {
-  tsSA = new TomSelect('#filterSA', {
-    plugins: ['remove_button'],
-    options: [
-      { value: 'SA TEGAL', text: 'SA TEGAL' },
-      { value: 'SA BREBES', text: 'SA BREBES' },
-      { value: 'SA PEMALANG', text: 'SA PEMALANG' },
-      { value: 'SA PEKALONGAN', text: 'SA PEKALONGAN' },
-      { value: 'LAINNYA', text: 'LAINNYA' }
-    ],
-    placeholder: 'Service Area: Semua',
-    onChange: () => {
-      currentPage = 1;
-      syncWorkzoneOptionsBySA();
-      updateKPIsAndCounts();
-      renderTable();
-    }
-  });
-
   tsWz = new TomSelect('#filterWz', {
     options: [], allowEmptyOption: true, placeholder: 'Workzone: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
-
   tsStatus = new TomSelect('#filterStatus', {
     options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Status: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
-
   tsKendalaFilter = new TomSelect('#filterKendala', {
     options: KENDALA_OPTIONS,
     optgroups: KENDALA_OPTGROUPS,
@@ -135,21 +216,17 @@ function initTomSelects() {
     placeholder: 'Sub-Kendala: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
-
   tsProduct = new TomSelect('#filterProduct', {
     options: [], allowEmptyOption: true, placeholder: 'Produk: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
   });
-
   tsEditCrm = new TomSelect('#editCrmType', {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Pilih CRM Order Type...'
   });
-
   tsEditTeknisi = new TomSelect('#editTeknisi', {
     options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi / Tim...'
   });
-
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
     options: KENDALA_OPTIONS,
     optgroups: KENDALA_OPTGROUPS,
@@ -169,13 +246,6 @@ function updateKendalaCatBadge(subVal) {
   } else {
     badge.classList.add('hidden');
   }
-}
-
-function toggleMobileSidebar(show) {
-  const sb = document.getElementById('sidebar');
-  const bd = document.getElementById('mobileSidebarBackdrop');
-  sb.classList.toggle('-translate-x-full', !show);
-  bd.classList.toggle('hidden', !show);
 }
 
 // ==================== SUPABASE AUTH ====================
@@ -272,9 +342,7 @@ function initSupabaseRealtime() {
 
 // ==================== DROPDOWN, KPI & FORMATTERS ====================
 function syncWorkzoneOptionsBySA() {
-  const selectedSAs = tsSA ? tsSA.getValue() : [];
   const currentWz = tsWz.getValue();
-
   let wzList = [...new Set(allOrders.map(o => o.workzone).filter(Boolean))];
   if (selectedSAs.length > 0) {
     wzList = wzList.filter(wz => selectedSAs.includes(getOrderSA({ workzone: wz })));
@@ -350,7 +418,6 @@ function fmtDate(iso) {
 }
 
 function updateKPIsAndCounts() {
-  const selectedSAs = tsSA ? tsSA.getValue() : [];
   const scopedOrders = selectedSAs.length > 0
     ? allOrders.filter(o => selectedSAs.includes(getOrderSA(o)))
     : allOrders;
@@ -402,7 +469,6 @@ function setCategory(cat) {
 
 function getFilteredOrders() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
-  const selectedSAs = tsSA ? tsSA.getValue() : [];
   const wz = tsWz.getValue();
   const st = tsStatus.getValue();
   const kd = tsKendalaFilter.getValue();
@@ -465,7 +531,7 @@ function renderTable() {
              <i class="fa-regular fa-note-sticky mr-0.5"></i> ${o.engineer_memo_short || o.xpro_comment}
            </div>` : '';
 
-      return `<tr class="hover:bg-zinc-50/90 align-top transition-colors">
+      return `<tr class="hover:bg-[#f9f9fc] align-top transition-colors">
         <td class="py-3 px-3 text-center text-zinc-400 font-mono tabular-nums">${start + idx + 1}</td>
         <td class="py-3 px-3">
           <div class="font-mono font-semibold text-zinc-900">${o.sc_normalized}</div>
@@ -497,7 +563,7 @@ function renderTable() {
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
+          <button onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-zinc-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-zinc-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
             <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
           </button>
         </td>
@@ -509,14 +575,8 @@ function renderTable() {
   document.getElementById('pageIndicator').textContent = `${currentPage} / ${totalPages}`;
 }
 
-function toggleWoList(sc) {
-  document.getElementById('wo-' + sc)?.classList.toggle('hidden');
-}
-
-function changePage(delta) {
-  currentPage = Math.max(1, currentPage + delta);
-  renderTable();
-}
+function toggleWoList(sc) { document.getElementById('wo-' + sc)?.classList.toggle('hidden'); }
+function changePage(delta) { currentPage = Math.max(1, currentPage + delta); renderTable(); }
 
 // ==================== EDIT MANUAL DRAWER ====================
 function openEditDrawer(sc) {
@@ -660,15 +720,15 @@ function switchView(view) {
   document.getElementById('viewTeknisi').classList.toggle('hidden', isOrders);
   document.getElementById('pageTitle').textContent = isOrders ? 'Monitoring Order' : 'List Teknisi';
   document.getElementById('pageSubtitle').textContent = isOrders
-    ? 'Integrasi BIMA, KPRO & XPRO • SLA HSI 24 Jam & Reguler 72 Jam'
+    ? 'BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam'
     : 'Manajemen data teknisi lapangan SA Tegal';
 
   document.getElementById('navOrders').className = isOrders
-    ? 'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium bg-zinc-100 text-zinc-900 transition'
-    : 'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 transition';
+    ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow-xs transition'
+    : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition';
   document.getElementById('navTeknisi').className = !isOrders
-    ? 'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium bg-zinc-100 text-zinc-900 transition'
-    : 'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 transition';
+    ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-600 text-white shadow-xs transition'
+    : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 transition';
   toggleMobileSidebar(false);
 }
 
@@ -676,7 +736,7 @@ function renderTeknisiTable() {
   const isAdmin = currentUserRole === 'admin';
   const tbody = document.getElementById('teknisiTableBody');
   tbody.innerHTML = allTeknisi.map((t, i) => `
-    <tr class="hover:bg-zinc-50 transition-colors">
+    <tr class="hover:bg-[#f9f9fc] transition-colors">
       <td class="py-2.5 px-4 text-center text-zinc-400 font-mono tabular-nums">${i + 1}</td>
       <td class="py-2.5 px-4 font-mono text-zinc-600">${t.nik || '<span class="text-zinc-300">NULL</span>'}</td>
       <td class="py-2.5 px-4 font-semibold text-zinc-900">${t.nama}</td>
@@ -702,11 +762,11 @@ async function openTeknisiModal(editId = null) {
       <div class="text-left space-y-3 mt-2">
         <div>
           <label class="block text-xs font-medium text-zinc-600 mb-1">NIK (kosongkan jika NULL)</label>
-          <input id="swalNik" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-zinc-900" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
+          <input id="swalNik" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
         </div>
         <div>
           <label class="block text-xs font-medium text-zinc-600 mb-1">Nama Lengkap Teknisi</label>
-          <input id="swalNama" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-zinc-900" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
+          <input id="swalNama" class="w-full px-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:border-red-600" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
         </div>
       </div>
     `,
