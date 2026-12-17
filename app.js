@@ -37,6 +37,47 @@ function getOrderSA(order) {
   return 'LUAR BTS';
 }
 
+function deriveCategoryFromCrm(crmRaw) {
+  const c = String(crmRaw || '').trim().toUpperCase();
+  if (!c) return 'LAINNYA';
+  if (c === 'CREATE' || c === 'NEW INSTALL' || c === 'NEW SALES' || c === 'PSB' || c === 'AO') return 'PSB';
+  if (c === 'MODIFY' || c === 'MO' || c.includes('MODIF')) return 'MO';
+  if (c === 'MIGRATE' || c === 'PDA' || c.includes('PINDAH')) return 'PDA';
+  if (c === 'DISCONNECT' || c === 'DO' || c.includes('CABUT')) return 'DO';
+  return 'LAINNYA';
+}
+
+function getOrderCategory(order) {
+  if (order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '') {
+    return deriveCategoryFromCrm(order.crm_order_type_manual);
+  }
+  if (order.order_category) return String(order.order_category).toUpperCase();
+  return deriveCategoryFromCrm(order.effective_crm_type || order.crm_order_type);
+}
+
+// Klasifikasi PS Hari Berjalan per jenis order (DO dipisah; IndiHome & HSI hanya CREATE / New Install)
+function getPsBucket(order) {
+  const cat = getOrderCategory(order);
+  const crm = String(order.effective_crm_type || order.crm_order_type || '').trim().toUpperCase();
+  const prod = String(order.product_name || '').trim().toUpperCase();
+  const sc = String(order.sc_normalized || '').trim().toUpperCase();
+
+  if (cat === 'DO') return 'DO';
+  if (cat === 'MO') return 'MO';
+  if (cat === 'PDA') return 'PDA';
+
+  const isCreateOrNew = cat === 'PSB' || crm === 'CREATE' || crm === 'NEW INSTALL';
+  if (isCreateOrNew) {
+    if (prod === 'HSI' || sc.startsWith('SC')) return 'HSI';
+    return 'INDIHOME';
+  }
+  return 'LAINNYA';
+}
+
+function getOrderKendalaLabel(order) {
+  return order.kpro_suberror_code || order.xpro_suberror || order.kendala_sub || 'BELUM DIISI';
+}
+
 const KENDALA_GROUPS = [
   { group: 'KENDALA PELANGGAN', items: ['BATAL', 'PENDING', 'GANTI PAKET', 'DOUBLE INPUT', 'RNA', 'KENDALA IZIN'] },
   { group: 'KENDALA TEKNIS', items: ['ODP LOS/UNSPEC', 'ODP FULL'] },
@@ -250,6 +291,7 @@ let suppressFilterEvents = false;
 let realtimeDebounceTimer = null;
 
 let filterAtensiOnly = false;
+let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
 let taSortCol = 'total';
 let taSortDir = 'desc';
 
@@ -472,6 +514,7 @@ function snapshotFilters() {
     products: tsProduct ? [...(Array.isArray(tsProduct.getValue()) ? tsProduct.getValue() : [])] : [],
     search: document.getElementById('searchInput')?.value || '',
     atensi: filterAtensiOnly,
+    cardFilter: activeCardFilter ? Object.assign({}, activeCardFilter) : null,
     category: currentCategory,
     page: currentPage
   };
@@ -495,14 +538,15 @@ function restoreFilters(snap) {
     if (tsProduct) tsProduct.setValue(snap.products, true);
 
     selectedDateRange = snap.dateRange;
-    if (fpDateRange && snap.dateRange.length > 0) fpDateRange.setDate(snap.dateRange, false);
+    if (fpDateRange) { if (snap.dateRange.length > 0) fpDateRange.setDate(snap.dateRange, false); else fpDateRange.clear(); }
     document.getElementById('btnClearDateRange')?.classList.toggle('hidden', snap.dateRange.length === 0);
 
     const searchEl = document.getElementById('searchInput');
     if (searchEl) searchEl.value = snap.search;
 
     filterAtensiOnly = snap.atensi;
-    currentCategory = snap.category;
+    activeCardFilter = snap.cardFilter ? Object.assign({}, snap.cardFilter) : null;
+    setTabUiOnly(snap.category);
     currentPage = snap.page;
   } finally {
     suppressFilterEvents = prevSuppress;
@@ -578,7 +622,154 @@ function clearDateRange() {
   onFilterChanged();
 }
 
+function clearActiveCardFilter() {
+  activeCardFilter = null;
+  updateSummaryAndTabCounts();
+  renderTable();
+}
+
+function getCardFilterLabel(cf) {
+  if (!cf) return '';
+  if (cf.type === 'total_today') return 'Total Hari Ini';
+  if (cf.type === 'open_today') return 'Open Hari Ini';
+  if (cf.type === 'other_today') return 'PI / Batal Hari Ini';
+  if (cf.type === 'sisa_open') return 'Sisa Open Bulan';
+  if (cf.type === 'ps_today') return 'Semua PS';
+  if (cf.type === 'ps_bucket') return `PS • ${cf.value === 'MO' ? 'Modif' : cf.value}`;
+  if (cf.type === 'kendala_today') return 'Kendala';
+  if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
+  return '';
+}
+
+function setTabUiOnly(cat) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-tab').forEach(btn => {
+    const active = btn.dataset.cat === cat;
+    btn.className = active
+      ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+      : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+  });
+}
+
+function applyCardFilter(type, value = null) {
+  const same = activeCardFilter && activeCardFilter.type === type && (activeCardFilter.value || null) === (value || null);
+  if (same) {
+    activeCardFilter = null;
+    suppressFilterEvents = true;
+    try {
+      if (tsStatus) tsStatus.clear(true);
+    } finally {
+      suppressFilterEvents = false;
+    }
+    updateSummaryAndTabCounts();
+    renderTable();
+    return;
+  }
+
+  const bounds = getSummaryDateBounds();
+  const sumRangeDates = [
+    new Date(bounds.start.getFullYear(), bounds.start.getMonth(), bounds.start.getDate()),
+    new Date(bounds.end.getFullYear(), bounds.end.getMonth(), bounds.end.getDate())
+  ];
+  const isSingleDay = bounds.startYMD === bounds.endYMD;
+
+  filterAtensiOnly = false;
+  const btnAt = document.getElementById('btnToggleAtensi');
+  if (btnAt) {
+    btnAt.className = 'px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition';
+  }
+
+  suppressFilterEvents = true;
+  try {
+    // Clear unrelated detail filters so table matches card count identically, keep Area/WZ/Produk
+    [tsTim, tsSlaPriority, tsKendalaFilter].forEach(ts => ts && ts.clear(true));
+    document.getElementById('searchInput').value = '';
+    if (tsDateField) tsDateField.setValue('auto', true);
+
+    if (type === 'sisa_open') {
+      const m = getSummaryMonthBounds();
+      if (fpDateRange) fpDateRange.clear();
+      selectedDateRange = [];
+      document.getElementById('btnClearDateRange')?.classList.add('hidden');
+      if (tsYear) tsYear.setValue([String(m.year)], true);
+      if (tsMonth) tsMonth.setValue([String(m.month + 1)], true);
+      if (tsStatus) tsStatus.setValue(['OPEN'], true);
+    } else {
+      // Align date picker to the summary card's active day/range
+      selectedDateRange = isSingleDay ? [sumRangeDates[0]] : sumRangeDates;
+      if (fpDateRange) fpDateRange.setDate(selectedDateRange, false);
+      document.getElementById('btnClearDateRange')?.classList.remove('hidden');
+
+      if (type === 'ps_today') {
+        setTabUiOnly('ALL');
+        if (tsStatus) tsStatus.setValue(['PS'], true);
+      } else if (type === 'ps_bucket') {
+        const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'LAINNYA' };
+        setTabUiOnly(tabMap[value] || 'ALL');
+        if (tsStatus) tsStatus.setValue(['PS'], true);
+      } else if (type === 'total_today') {
+        if (tsStatus) tsStatus.clear(true);
+      } else if (type === 'open_today') {
+        if (tsStatus) tsStatus.setValue(['OPEN'], true);
+      } else if (type === 'other_today') {
+        if (tsStatus) tsStatus.setValue(['BELUM PI', 'CANCELED'], true);
+      } else if (type === 'kendala_today' || type === 'kendala_sub_today') {
+        if (tsStatus) tsStatus.clear(true);
+      }
+    }
+
+    activeCardFilter = { type, value: value || null };
+    currentPage = 1;
+  } finally {
+    suppressFilterEvents = false;
+  }
+
+  updateSummaryAndTabCounts();
+  renderTable();
+}
+
+function syncCardFilterUI() {
+  const pill = document.getElementById('activeCardPill');
+  const pillText = document.getElementById('activeCardPillText');
+  if (pill && pillText) {
+    if (activeCardFilter) {
+      pillText.textContent = getCardFilterLabel(activeCardFilter);
+      pill.classList.remove('hidden');
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
+  const cf = activeCardFilter;
+  const setRing = (id, on, cls) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    ['sum-active', 'sum-active-green', 'sum-active-amber', 'sum-active-cyan'].forEach(c => el.classList.remove(c));
+    if (on) el.classList.add(cls);
+  };
+
+  setRing('cardTotalToday', cf?.type === 'total_today', 'sum-active-cyan');
+  setRing('chipOpenToday', cf?.type === 'open_today', 'sum-active');
+  setRing('chipOtherToday', cf?.type === 'other_today', 'sum-active');
+  setRing('cardSisaOpen', cf?.type === 'sisa_open', 'sum-active');
+  setRing('cardPsToday', cf?.type === 'ps_today', 'sum-active-green');
+  setRing('cardKendalaToday', cf?.type === 'kendala_today', 'sum-active-amber');
+
+  ['INDIHOME', 'HSI', 'PDA', 'MO', 'DO'].forEach(b => {
+    const box = document.getElementById('psBox' + b);
+    if (!box) return;
+    box.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === b);
+    const matchTab =
+      (currentCategory === 'PSB' && (b === 'INDIHOME' || b === 'HSI')) ||
+      (currentCategory === b);
+    box.classList.toggle('ps-box-match', matchTab && !(cf?.type === 'ps_bucket' && cf?.value === b));
+  });
+  const chipLain = document.getElementById('chipPsLainnya');
+  if (chipLain) chipLain.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === 'LAINNYA');
+}
+
 function toggleAtensiFilter() {
+  activeCardFilter = null;
   filterAtensiOnly = !filterAtensiOnly;
   const btn = document.getElementById('btnToggleAtensi');
   if (btn) {
@@ -592,13 +783,14 @@ function toggleAtensiFilter() {
 
 function resetAllFilters() {
   filterAtensiOnly = false;
+  activeCardFilter = null;
   const btn = document.getElementById('btnToggleAtensi');
   if (btn) {
     btn.className = 'px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition';
   }
   suppressFilterEvents = true;
   try {
-    if (tsDateField) tsDateField.setValue('any', true);
+    if (tsDateField) tsDateField.setValue('auto', true);
     [tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
     if (fpDateRange) fpDateRange.clear();
     selectedDateRange = [];
@@ -612,6 +804,7 @@ function resetAllFilters() {
 
 function onFilterChanged() {
   if (suppressFilterEvents) return;
+  activeCardFilter = null;
   currentPage = 1;
   syncWorkzoneOptionsBySA();
   updateSummaryAndTabCounts();
@@ -637,13 +830,14 @@ function initTomSelects() {
 
   tsDateField = new TomSelect('#filterDateField', {
     options: [
-      { value: 'any', text: 'Semua Tanggal' },
+      { value: 'auto', text: 'Tgl: Otomatis' },
+      { value: 'ps_date', text: 'Tanggal PS' },
       { value: 'status_date', text: 'Status Date' },
       { value: 'date_created', text: 'Date Created' },
-      { value: 'ps_date', text: 'Tanggal PS' },
-      { value: 'booking_date', text: 'Booking / Manja' }
+      { value: 'booking_date', text: 'Booking / Manja' },
+      { value: 'any', text: 'Semua Tanggal' }
     ],
-    items: ['any'], allowEmptyOption: false,
+    items: ['auto'], allowEmptyOption: false,
     onChange: () => onFilterChanged()
   });
 
@@ -654,7 +848,7 @@ function initTomSelects() {
   });
   tsSA = new TomSelect('#filterSA', {
     ...multiCfg, options: [...SA_LIST.map(sa => ({ value: sa, text: sa })), { value: 'LUAR BTS', text: 'LUAR BTS' }],
-    placeholder: 'Area', onChange: () => onFilterChanged()
+    placeholder: 'Area', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; syncWorkzoneOptionsBySA(); updateSummaryAndTabCounts(); renderTable(); }
   });
   tsWz = new TomSelect('#filterWz', {
     ...multiCfg, options: [], placeholder: 'Workzone',
@@ -662,19 +856,19 @@ function initTomSelects() {
   });
   tsTim = new TomSelect('#filterTim', {
     ...multiCfg, options: [], placeholder: 'Tim',
-    onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
+    onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
     ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
-    placeholder: 'Status', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
+    placeholder: 'Status', onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsSlaPriority = new TomSelect('#filterSlaPriority', {
     ...multiCfg, options: SLA_BUCKETS.map(v => ({ value: v, text: v })),
-    placeholder: 'SLA', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
+    placeholder: 'SLA', onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
     ...multiCfg, options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
-    placeholder: 'Sub-Kendala', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
+    placeholder: 'Sub-Kendala', onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsProduct = new TomSelect('#filterProduct', {
     ...multiCfg, options: [], placeholder: 'Produk',
@@ -1049,13 +1243,93 @@ function refreshDropdownOptions() {
 }
 
 // ==================== PERIOD & SUMMARY ====================
+function getSummaryDateBounds() {
+  if (selectedDateRange.length >= 1) {
+    const s = new Date(selectedDateRange[0]); s.setHours(0, 0, 0, 0);
+    const e = new Date(selectedDateRange[selectedDateRange.length === 2 ? 1 : 0]); e.setHours(23, 59, 59, 999);
+    const f = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    const startYMD = toLocalYMD(s);
+    const endYMD = toLocalYMD(e);
+    const label = startYMD === endYMD ? f(s) : `${f(s)}–${f(e)}`;
+    return { start: s, end: e, startYMD, endYMD, label, isCustom: true };
+  }
+  const now = new Date();
+  const s = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const e = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const ymd = toLocalYMD(s);
+  return {
+    start: s, end: e, startYMD: ymd, endYMD: ymd,
+    label: s.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }),
+    isCustom: false
+  };
+}
+
+function getSummaryMonthBounds() {
+  const now = new Date();
+  const yrs = tsYear ? tsYear.getValue() : [];
+  const mos = tsMonth ? tsMonth.getValue() : [];
+  const year = yrs.length === 1 ? Number(yrs[0]) : now.getFullYear();
+  const month = mos.length === 1 ? (Number(mos[0]) - 1) : now.getMonth();
+  return { year, month };
+}
+
+function dateInBounds(isoStr, start, end) {
+  if (!isoStr) return false;
+  const d = new Date(isoStr);
+  return !isNaN(d) && d >= start && d <= end;
+}
+
+// Klasifikasi bucket harian mutually-exclusive agar Total = Open(HI) + PS(HI) + Kendala(HI) + PI/Batal(HI)
+function classifyDayBucket(order, start, end) {
+  const effStatus = getEffectiveStatus(order);
+  const psDate = getEffectivePsDate(order);
+  const stDate = getEffectiveStatusDate(order);
+  const bkDate = getEffectiveBookingDate(order);
+
+  if (effStatus === 'PS' && dateInBounds(psDate, start, end)) {
+    return 'PS';
+  }
+  if (effStatus === 'KENDALA' && dateInBounds(stDate, start, end)) {
+    return 'KENDALA';
+  }
+  if (needsWorkfailAttention(order) && (dateInBounds(order.updated_at, start, end) || dateInBounds(stDate, start, end))) {
+    return 'KENDALA';
+  }
+  if (effStatus === 'OPEN' && (dateInBounds(order.date_created, start, end) || dateInBounds(bkDate, start, end))) {
+    return 'OPEN';
+  }
+  if ((effStatus === 'BELUM PI' || effStatus === 'CANCELED') && dateInBounds(stDate || order.date_created, start, end)) {
+    return 'OTHER';
+  }
+  return null;
+}
+
 function getOrderCandidateDates(order) {
-  const mode = tsDateField ? (tsDateField.getValue() || 'any') : 'any';
+  const mode = tsDateField ? (tsDateField.getValue() || 'auto') : 'auto';
   const effStDate = getEffectiveStatusDate(order);
   const effBkDate = getEffectiveBookingDate(order);
   const effPsDate = getEffectivePsDate(order);
   const rawList = [];
-  if (mode === 'status_date') {
+
+  if (mode === 'auto') {
+    const effStatus = getEffectiveStatus(order);
+    if (effStatus === 'PS') {
+      if (effPsDate) rawList.push(effPsDate);
+    } else if (effStatus === 'KENDALA') {
+      if (effStDate) rawList.push(effStDate);
+    } else if (effStatus === 'OPEN') {
+      if (order.date_created) rawList.push(order.date_created);
+      if (effBkDate) rawList.push(effBkDate);
+      if (needsWorkfailAttention(order)) {
+        if (order.updated_at) rawList.push(order.updated_at);
+        if (effStDate) rawList.push(effStDate);
+      }
+    } else {
+      // BELUM PI / CANCELED
+      if (effStDate) rawList.push(effStDate);
+      else if (order.date_created) rawList.push(order.date_created);
+    }
+  } else if (mode === 'status_date') {
     if (effStDate) rawList.push(effStDate);
   } else if (mode === 'date_created') {
     if (order.date_created) rawList.push(order.date_created);
@@ -1094,11 +1368,32 @@ function matchesPeriode(order) {
   });
 }
 
+function updateSmartAxisBadge() {
+  const el = document.getElementById('smartAxisBadge');
+  if (!el) return;
+  const mode = tsDateField ? (tsDateField.getValue() || 'auto') : 'auto';
+  const hasDateFilter = selectedDateRange.length >= 1 || (tsYear && tsYear.getValue().length > 0) || (tsMonth && tsMonth.getValue().length > 0);
+  if (!hasDateFilter || mode !== 'auto') {
+    el.classList.add('hidden');
+    return;
+  }
+  const sts = tsStatus ? tsStatus.getValue() : [];
+  let axisTxt = 'Otomatis';
+  if (sts.length === 1 && sts[0] === 'PS') axisTxt = 'Acuan: Tgl PS';
+  else if (sts.length === 1 && sts[0] === 'KENDALA') axisTxt = 'Acuan: Status Date';
+  else if (sts.length === 1 && sts[0] === 'OPEN') axisTxt = 'Acuan: Created / Manja';
+  else if (sts.length === 1 && (sts[0] === 'CANCELED' || sts[0] === 'BELUM PI')) axisTxt = 'Acuan: Status Date';
+  else axisTxt = 'Acuan: Otomatis';
+  el.textContent = axisTxt;
+  el.classList.remove('hidden');
+}
+
 function updateSummaryAndTabCounts() {
   const selectedSAs = tsSA ? tsSA.getValue() : [];
   const selectedWzs = tsWz ? tsWz.getValue() : [];
   const selectedProds = tsProduct ? tsProduct.getValue() : [];
 
+  // 1. Tab Counters (mengikuti periode + Area/WZ/Produk)
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
   let tabTotal = 0;
 
@@ -1107,7 +1402,8 @@ function updateSummaryAndTabCounts() {
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
-    counts[o.order_category] = (counts[o.order_category] || 0) + 1;
+    const cat = getOrderCategory(o);
+    counts[cat] = (counts[cat] || 0) + 1;
     tabTotal++;
   });
 
@@ -1118,13 +1414,14 @@ function updateSummaryAndTabCounts() {
   const elAll = document.getElementById('cntALL');
   if (elAll) elAll.textContent = tabTotal;
 
-  const now = new Date();
-  const curYear = now.getFullYear();
-  const curMonth = now.getMonth();
-  const todayYMD = getTodayYMD();
+  // 2. Summary Date Anchor (Tanggal yang dipilih jika ada, atau hari ini)
+  const bounds = getSummaryDateBounds();
+  const { year: curYear, month: curMonth } = getSummaryMonthBounds();
 
-  let openBulanBerjalan = 0;
-  let psIndihome = 0, psHsi = 0, psPda = 0, psMo = 0;
+  let totalToday = 0, openToday = 0, otherToday = 0;
+  let totalMonthOrders = 0;
+  let sisaOpenMonth = 0, sisaOpenHI = 0, sisaOpenLate = 0;
+  let psIndihome = 0, psHsi = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
   let kendalaHariIni = 0;
   let atensiCount = 0;
   let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
@@ -1136,24 +1433,46 @@ function updateSummaryAndTabCounts() {
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
 
     const effStatus = getEffectiveStatus(o);
-    const psYMD = isoToLocalYMD(getEffectivePsDate(o));
-    const statusYMD = isoToLocalYMD(getEffectiveStatusDate(o));
+    const cat = getOrderCategory(o);
+    const dayBucket = classifyDayBucket(o, bounds.start, bounds.end);
 
-    if (effStatus === 'PS' && psYMD === todayYMD) {
-      const prod = String(o.product_name || '').toUpperCase();
-      const sc = String(o.sc_normalized || '').toUpperCase();
-      if (o.order_category === 'PDA') psPda++;
-      else if (o.order_category === 'MO') psMo++;
-      else if (prod === 'HSI' || sc.startsWith('SC')) psHsi++;
-      else if (prod === 'INDIHOME' || /^(AO|DO)/.test(sc)) psIndihome++;
+    // PS card breakdown (seluruh jenis order dipisah: IndiHome, HSI, PDA, Modif, DO, Lainnya)
+    if (dayBucket === 'PS') {
+      const pb = getPsBucket(o);
+      if (pb === 'INDIHOME') psIndihome++;
+      else if (pb === 'HSI') psHsi++;
+      else if (pb === 'PDA') psPda++;
+      else if (pb === 'MO') psMo++;
+      else if (pb === 'DO') psDo++;
+      else psLainnya++;
     }
 
-    if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return;
+    // Card Total, Sisa Open, Kendala, Atensi & SLA Counters mengikuti tab aktif
+    if (currentCategory !== 'ALL' && cat !== currentCategory) return;
 
-    const createdDate = new Date(o.date_created || getEffectiveBookingDate(o));
-    const isCurrentMonth = !isNaN(createdDate) && createdDate.getFullYear() === curYear && createdDate.getMonth() === curMonth;
+    if (dayBucket !== null) {
+      totalToday++;
+      if (dayBucket === 'OPEN') openToday++;
+      else if (dayBucket === 'OTHER') otherToday++;
+      else if (dayBucket === 'KENDALA') {
+        kendalaHariIni++;
+        const subLabel = getOrderKendalaLabel(o);
+        subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
+      }
+    }
 
-    if (effStatus === 'OPEN' && isCurrentMonth) openBulanBerjalan++;
+    const refDate = new Date(o.date_created || getEffectiveBookingDate(o));
+    const isRefMonth = !isNaN(refDate) && refDate.getFullYear() === curYear && refDate.getMonth() === curMonth;
+    if (isRefMonth) {
+      totalMonthOrders++;
+      if (effStatus === 'OPEN') {
+        sisaOpenMonth++;
+        const { diffDays } = getSlaPriority(o);
+        if (diffDays > 0) sisaOpenLate++;
+        else if (diffDays === 0) sisaOpenHI++;
+      }
+    }
+
     if (needsWorkfailAttention(o)) atensiCount++;
 
     if (effStatus !== 'PS' && effStatus !== 'CANCELED') {
@@ -1164,17 +1483,37 @@ function updateSummaryAndTabCounts() {
       else if (bucket === 'ORDER HI') cHI++;
       else if (bucket === 'ORDER H+') cHPlus++;
     }
-
-    const updYMD = isoToLocalYMD(o.updated_at);
-    const isKendalaToday = (statusYMD === todayYMD) || (needsWorkfailAttention(o) && updYMD === todayYMD);
-    if ((effStatus === 'KENDALA' || (o.kendala_sub && effStatus !== 'PS' && effStatus !== 'CANCELED')) && isKendalaToday) {
-      kendalaHariIni++;
-      const subLabel = o.kpro_suberror_code || o.xpro_suberror || o.kendala_sub || 'BELUM DIISI';
-      subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
-    }
   });
 
   const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('sumTotalDateLbl', bounds.label);
+  setTxt('sumPsDateLbl', bounds.label);
+  setTxt('sumKendalaDateLbl', bounds.label);
+
+  setTxt('sumTotalToday', totalToday);
+  setTxt('sumOpenToday', openToday);
+  setTxt('sumOtherToday', otherToday);
+  const activeCatName = CAT_LABELS[currentCategory] || currentCategory;
+  setTxt('sumTotalMonthMeta', `Bln ini: ${totalMonthOrders} (${activeCatName})`);
+
+  setTxt('sumOpenMonth', sisaOpenMonth);
+  setTxt('sumSisaOpenHI', sisaOpenHI);
+  setTxt('sumSisaOpenLate', sisaOpenLate);
+  setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
+
+  const psTotalAll = psIndihome + psHsi + psPda + psMo + psDo + psLainnya;
+  setTxt('psIndihomeToday', psIndihome);
+  setTxt('psHsiToday', psHsi);
+  setTxt('psPdaToday', psPda);
+  setTxt('psMoToday', psMo);
+  setTxt('psDoToday', psDo);
+  setTxt('psLainnyaToday', psLainnya);
+  setTxt('sumPsTodayTotal', psTotalAll);
+  document.getElementById('chipPsLainnya')?.classList.toggle('hidden', psLainnya === 0);
+
+  setTxt('sumKendalaToday', kendalaHariIni);
+  setTxt('sumKendalaMeta', activeCatName);
+
   setTxt('atensiCountBadge', atensiCount);
   setTxt('cntLate3', cLate3);
   setTxt('cntLate2', cLate2);
@@ -1182,26 +1521,21 @@ function updateSummaryAndTabCounts() {
   setTxt('cntHI', cHI);
   setTxt('cntHPlus', cHPlus);
 
-  const activeCatName = CAT_LABELS[currentCategory] || currentCategory;
-  setTxt('sumOpenMonth', openBulanBerjalan);
-  setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
-  setTxt('psIndihomeToday', psIndihome);
-  setTxt('psHsiToday', psHsi);
-  setTxt('psPdaToday', psPda);
-  setTxt('psMoToday', psMo);
-  setTxt('sumPsTodayTotal', psIndihome + psHsi + psPda + psMo);
-  setTxt('sumKendalaToday', kendalaHariIni);
-  setTxt('sumKendalaMeta', activeCatName);
-
   const subContainer = document.getElementById('sumSubKendalaList');
   const sortedSubs = Object.entries(subKendalaTodayMap).sort((a, b) => b[1] - a[1]);
   subContainer.innerHTML = sortedSubs.length === 0
     ? `<span class="text-[11px] ta-text-muted">—</span>`
-    : sortedSubs.map(([sub, cnt]) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ta-card text-[#d98a00]">
-          <span>${esc(sub)}</span>
-          <span class="px-1.5 rounded bg-[#ffae1f]/20 font-mono text-[10px] ta-text-strong">${cnt}</span>
-        </span>`).join('');
+    : sortedSubs.map(([sub, cnt]) => {
+        const isActive = activeCardFilter?.type === 'kendala_sub_today' && activeCardFilter?.value === sub;
+        return `<button type="button" data-sub="${esc(sub)}" onclick="event.stopPropagation(); applyCardFilter('kendala_sub_today', this.dataset.sub)"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold ta-card text-[#d98a00] border ${isActive ? 'sum-active-amber' : 'ta-border hover:border-[#ffae1f]'} transition cursor-pointer">
+          <span class="truncate max-w-[130px]">${esc(sub)}</span>
+          <span class="px-1 rounded bg-[#ffae1f]/20 font-mono text-[10px] ta-text-strong">${cnt}</span>
+        </button>`;
+      }).join('');
+
+  syncCardFilterUI();
+  updateSmartAxisBadge();
 }
 
 // ==================== ANALISA TIM (POINT 4) ====================
@@ -1282,7 +1616,7 @@ function renderTeamAnalysis() {
   const unassigned = { open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0, late1: 0, late2: 0, late3: 0, total: 0 };
 
   allOrders.forEach(o => {
-    if (selCat !== 'ALL' && o.order_category !== selCat) return;
+    if (selCat !== 'ALL' && getOrderCategory(o) !== selCat) return;
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
     const st = getEffectiveStatus(o);
@@ -2094,14 +2428,9 @@ function fmtDate(iso) {
 }
 
 function setCategory(cat) {
-  currentCategory = cat;
+  activeCardFilter = null;
   currentPage = 1;
-  document.querySelectorAll('.cat-tab').forEach(btn => {
-    const active = btn.dataset.cat === cat;
-    btn.className = active
-      ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-      : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
-  });
+  setTabUiOnly(cat);
   updateSummaryAndTabCounts();
   renderTable();
 }
@@ -2116,12 +2445,40 @@ function getFilteredOrders() {
   const kds = tsKendalaFilter ? tsKendalaFilter.getValue() : [];
   const prs = tsProduct ? tsProduct.getValue() : [];
 
+  const sumBounds = activeCardFilter ? getSummaryDateBounds() : null;
+  const sumMonth = activeCardFilter?.type === 'sisa_open' ? getSummaryMonthBounds() : null;
+
   return allOrders.filter(o => {
     const sa = getOrderSA(o);
     const timName = getOrderTeamName(o);
     if (filterAtensiOnly && !needsWorkfailAttention(o)) return false;
-    if (!matchesPeriode(o)) return false;
-    if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
+
+    if (activeCardFilter) {
+      const cf = activeCardFilter;
+      if (cf.type === 'sisa_open') {
+        if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
+        const refD = new Date(o.date_created || getEffectiveBookingDate(o));
+        if (isNaN(refD) || refD.getFullYear() !== sumMonth.year || refD.getMonth() !== sumMonth.month) return false;
+        if (getEffectiveStatus(o) !== 'OPEN') return false;
+      } else {
+        const db = classifyDayBucket(o, sumBounds.start, sumBounds.end);
+        if (cf.type === 'ps_today') {
+          if (db !== 'PS') return false;
+        } else if (cf.type === 'ps_bucket') {
+          if (db !== 'PS' || getPsBucket(o) !== cf.value) return false;
+        } else {
+          if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
+          if (cf.type === 'total_today' && db === null) return false;
+          if (cf.type === 'open_today' && db !== 'OPEN') return false;
+          if (cf.type === 'other_today' && db !== 'OTHER') return false;
+          if (cf.type === 'kendala_today' && db !== 'KENDALA') return false;
+          if (cf.type === 'kendala_sub_today' && (db !== 'KENDALA' || getOrderKendalaLabel(o) !== cf.value)) return false;
+        }
+      }
+    } else {
+      if (!matchesPeriode(o)) return false;
+      if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
+    }
     if (sas.length > 0 && !sas.includes(sa)) return false;
     if (wzs.length > 0 && !wzs.includes(o.workzone)) return false;
     if (tims.length > 0) {
@@ -2362,8 +2719,10 @@ async function saveManualUpdate() {
 
     const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
     if (idx !== -1) {
+      const nextEffCrm = payload.crm_order_type_manual || allOrders[idx].crm_order_type || '';
       allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
-        effective_crm_type: payload.crm_order_type_manual || allOrders[idx].crm_order_type || '',
+        effective_crm_type: nextEffCrm,
+        order_category: deriveCategoryFromCrm(nextEffCrm),
         odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
         tim_display: payload.tim_nama || '',
         updated_at: new Date().toISOString()
