@@ -1,5 +1,5 @@
 /**
- * KONFIGURASI — SA BTS (BREBES, TEGAL, SLAWI)
+ * KONFIGURASI — 4 SERVICE AREA (SA BREBES, SA TEGAL, SA PEKALONGAN, SA PEMALANG)
  */
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
@@ -21,20 +21,30 @@ const CAT_LABELS = {
   ALL: 'Semua'
 };
 
-// Mapping SA BTS: BREBES, TEGAL, SLAWI
-const SA_LIST = ['BREBES', 'TEGAL', 'SLAWI'];
+// Mapping 4 Service Area (sesuai konfigurasi awal)
+const SA_LIST = ['SA BREBES', 'SA TEGAL', 'SA PEKALONGAN', 'SA PEMALANG'];
 const SA_MAPPING = {
-  'BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
-  'TEGAL': ['TEG', 'MGN'],
-  'SLAWI': ['ADW', 'BLU', 'SLW']
+  'SA BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
+  'SA TEGAL': ['ADW', 'BLU', 'SLW', 'TEG', 'MGN'],
+  'SA PEKALONGAN': ['PKL', 'BTG', 'SBA', 'BDY'],
+  'SA PEMALANG': ['KDW', 'KJE', 'PML', 'RDD', 'CMA']
 };
+
+function normalizeSAName(rawSa) {
+  const s = String(rawSa || '').trim().toUpperCase();
+  if (s === 'BREBES' || s === 'SA BREBES') return 'SA BREBES';
+  if (s === 'TEGAL' || s === 'SLAWI' || s === 'SA TEGAL') return 'SA TEGAL';
+  if (s === 'PEKALONGAN' || s === 'SA PEKALONGAN') return 'SA PEKALONGAN';
+  if (s === 'PEMALANG' || s === 'SA PEMALANG') return 'SA PEMALANG';
+  return rawSa || 'LAINNYA';
+}
 
 function getOrderSA(order) {
   const wz = String(order.workzone || '').trim().toUpperCase();
   for (const [sa, stos] of Object.entries(SA_MAPPING)) {
     if (stos.includes(wz)) return sa;
   }
-  return 'LUAR BTS';
+  return 'LAINNYA';
 }
 
 function deriveCategoryFromCrm(crmRaw) {
@@ -877,7 +887,7 @@ function initTomSelects() {
     placeholder: 'Bulan', onChange: () => onFilterChanged()
   });
   tsSA = new TomSelect('#filterSA', {
-    ...multiCfg, options: [...SA_LIST.map(sa => ({ value: sa, text: sa })), { value: 'LUAR BTS', text: 'LUAR BTS' }],
+    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
     placeholder: 'Service Area', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; syncWorkzoneOptionsBySA(); updateSummaryAndTabCounts(); renderTable(); }
   });
   tsWz = new TomSelect('#filterWz', {
@@ -1159,7 +1169,7 @@ async function loadInitialData(options = {}) {
 
     allOrders = data.orders || [];
     allTeknisi = data.teknisi || [];
-    allTeams = data.teams || [];
+    allTeams = (data.teams || []).map(t => ({ ...t, homebase_sa: normalizeSAName(t.homebase_sa) }));
     allTeamMembers = data.team_members || [];
     todayRoster = data.roster || [];
 
@@ -1189,7 +1199,7 @@ function scheduleRealtimeRefresh() {
 
 function initSupabaseRealtime() {
   if (realtimeChannel) return;
-  realtimeChannel = sbClient.channel('sa-bts-live')
+  realtimeChannel = sbClient.channel('orderadmin-sa-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'master_teknisi' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'master_tim' }, scheduleRealtimeRefresh)
@@ -2214,7 +2224,7 @@ function ensureTeamModalSelects() {
   if (!tsTmArea) {
     tsTmArea = new TomSelect('#tmArea', {
       options: SA_LIST.map(s => ({ value: s, text: s })),
-      items: ['TEGAL'],
+      items: ['SA TEGAL'],
       allowEmptyOption: false,
       dropdownParent: 'body',
       onDropdownOpen: function () { positionModalDropdown(this); }
@@ -2249,7 +2259,7 @@ function openTeamModal(editId = null) {
   document.getElementById('teamModalTitle').textContent = existing ? 'Edit Tim' : 'Tambah Tim';
   document.getElementById('tmNama').value = existing?.nama_tim || '';
   document.getElementById('tmMitra').value = existing?.mitra || '';
-  tsTmArea.setValue(existing?.homebase_sa || 'TEGAL', true);
+  tsTmArea.setValue(existing?.homebase_sa ? normalizeSAName(existing.homebase_sa) : 'SA TEGAL', true);
 
   const tekOptions = allTeknisi.filter(t => t.is_active).map(t => {
     const owner = getTeamByTeknisiId(t.id);
@@ -2287,7 +2297,7 @@ async function saveTeamModal() {
 
   const payload = {
     nama_tim,
-    homebase_sa: (tsTmArea ? tsTmArea.getValue() : 'TEGAL') || 'TEGAL',
+    homebase_sa: (tsTmArea ? tsTmArea.getValue() : 'SA TEGAL') || 'SA TEGAL',
     mitra: document.getElementById('tmMitra').value.trim() || null,
     is_active: true
   };
@@ -2336,7 +2346,7 @@ async function deleteTeam(id) {
   }
 }
 
-// ==================== ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1 — SA BTS) ====================
+// ==================== ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1 — 4 SERVICE AREA) ====================
 function isKproIndihome(order) {
   const prod = String(order.product_name || '').toUpperCase();
   const sc = String(order.sc_normalized || '').toUpperCase();
@@ -2381,7 +2391,7 @@ function renderOverviewAnalytics() {
   const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
-    const saNames = ['BREBES', 'TEGAL', 'SLAWI'];
+    const saNames = ['SA BREBES', 'SA TEGAL', 'SA PEKALONGAN', 'SA PEMALANG'];
     const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'PS').length);
     const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'OPEN').length);
     const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'KENDALA').length);
@@ -2849,24 +2859,24 @@ function handleFileSelected(evt) {
 
 function reparseSelectedUpload() {
   if (!lastUploadFileRows) return;
-  const onlyBts = document.getElementById('chkOnlyBts')?.checked !== false;
+  const onlyValidSA = document.getElementById('chkOnlyValidSA')?.checked !== false;
   const source = lastUploadSource;
   const box = document.getElementById('uploadPreviewBox');
 
   if (source === 'BIMA') {
-    const parsed = parseBimaRows(lastUploadFileRows, { onlyBts });
+    const parsed = parseBimaRows(lastUploadFileRows, { onlyValidSA });
     parsedUpload = { source, data: parsed };
-    const skipTxt = parsed.skippedBts > 0 ? ` • ${parsed.skippedBts} luar BTS dilewati` : '';
+    const skipTxt = parsed.skippedOutside > 0 ? ` • ${parsed.skippedOutside} luar 4 SA dilewati` : '';
     box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO${skipTxt}</div>`;
   } else if (source === 'KPRO' || source === 'XPRO') {
     const parsed = source === 'KPRO'
-      ? parseKproRows(lastUploadFileRows, { onlyBts })
-      : parseXproRows(lastUploadFileRows, { onlyBts });
+      ? parseKproRows(lastUploadFileRows, { onlyValidSA })
+      : parseXproRows(lastUploadFileRows, { onlyValidSA });
     const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
     const matchedCnt = parsed.enrich.filter(r => existingScSet.has(r.sc_normalized)).length;
     const newCnt = parsed.enrich.length - matchedCnt;
     parsedUpload = { source, data: parsed };
-    const skipTxt = parsed.skippedBts > 0 ? ` • ${parsed.skippedBts} luar BTS dilewati` : '';
+    const skipTxt = parsed.skippedOutside > 0 ? ` • ${parsed.skippedOutside} luar 4 SA dilewati` : '';
     box.innerHTML = `<div class="font-semibold">${source}</div><div class="ta-text-muted mt-0.5">${parsed.enrich.length} SC • ${matchedCnt} update • ${newCnt} baru${skipTxt}</div>`;
   } else {
     parsedUpload = null;
@@ -2928,7 +2938,7 @@ async function executeUpload() {
       const { enrich, inserts, workorders } = parsedUpload.data;
       if (enrich.length === 0) {
         closeUploadModal();
-        return Swal.fire('Info', `Tidak ada baris SA BTS pada file ${parsedUpload.source}.`, 'info');
+        return Swal.fire('Info', `Tidak ada baris untuk 4 Service Area pada file ${parsedUpload.source}.`, 'info');
       }
 
       const woBySc = new Map();
