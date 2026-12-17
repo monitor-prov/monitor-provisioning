@@ -232,6 +232,17 @@
     .swal2-confirm { background-color: #5d87ff !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
     .swal2-cancel { background-color: var(--bg-subtle) !important; color: var(--text-main) !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
 
+    /* Dedicated Team Modal TomSelect dropdown (never overlaps footer buttons) */
+    .ts-team-dd {
+      z-index: 9999 !important;
+      margin-top: 0 !important;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24) !important;
+    }
+    .ts-team-dd .ts-dropdown-content {
+      max-height: 165px !important;
+      overflow-y: auto !important;
+    }
+
     /* Attendance pill toggle */
     .att-btn {
       padding: 4px 8px;
@@ -470,7 +481,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5">
             <!-- CARD 1: TOTAL ORDER HARI BERJALAN -->
             <div id="cardTotalToday" onclick="applyCardFilter('total_today')" role="button" tabindex="0"
-              class="sum-click lg:col-span-6 2xl:col-span-2 rounded-xl p-4 tile-cyan flex flex-col justify-between"
+              class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 rounded-xl p-4 tile-cyan flex flex-col justify-between"
               title="Klik untuk tampilkan seluruh order hari ini">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
@@ -496,7 +507,7 @@
 
             <!-- CARD 2: SISA OPEN (BULAN BERJALAN) -->
             <div id="cardSisaOpen" onclick="applyCardFilter('sisa_open')" role="button" tabindex="0"
-              class="sum-click lg:col-span-6 2xl:col-span-2 rounded-xl p-4 tile-blue flex flex-col justify-between"
+              class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 rounded-xl p-4 tile-blue flex flex-col justify-between"
               title="Klik untuk tampilkan sisa order OPEN bulan berjalan">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
@@ -513,37 +524,39 @@
               <div id="sumOpenMeta" class="text-[10px] ta-text-muted mt-1 font-medium truncate">Pasang Baru</div>
             </div>
 
-            <!-- CARD 3: PS HARI BERJALAN (5 JENIS: INDIHOME, HSI, PDA, MODIF, DO) -->
+            <!-- CARD 3: PS HARI BERJALAN (8 KATEGORI: 4x2 GRID) -->
             <div id="cardPsToday" onclick="applyCardFilter('ps_today')" role="button" tabindex="0"
-              class="sum-click sm:col-span-2 lg:col-span-7 2xl:col-span-5 rounded-xl p-4 tile-green flex flex-col justify-between"
+              class="sum-click sm:col-span-2 lg:col-span-7 xl:col-span-5 rounded-xl p-4 tile-green flex flex-col justify-between"
               title="Klik untuk tampilkan seluruh PS hari ini">
               <div class="flex items-start justify-between gap-2">
-                <div class="flex items-baseline gap-2.5 flex-wrap">
-                  <div>
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS • <span id="sumPsDateLbl">-</span></div>
-                    <div class="flex items-center gap-2 mt-1">
-                      <span id="sumPsTodayTotal" class="text-3xl font-extrabold ta-text-strong tabular-nums">0</span>
-                      <button type="button" id="chipPsLainnya" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'LAINNYA')"
-                        class="hidden px-1.5 py-0.5 rounded ta-card text-[10px] font-semibold ta-text-muted hover:border-[#13deb9] transition tabular-nums">
-                        +<span id="psLainnyaToday">0</span> Lainnya
-                      </button>
-                    </div>
-                  </div>
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS • <span id="sumPsDateLbl">-</span></div>
+                  <div id="sumPsTodayTotal" class="text-3xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
                 </div>
                 <div class="w-9 h-9 rounded-xl bg-[#13deb9]/20 text-[#0fa98c] flex items-center justify-center text-sm shrink-0">
                   <i class="fa-solid fa-circle-check"></i>
                 </div>
               </div>
-              <div class="grid grid-cols-5 gap-1.5 mt-3 pt-2 border-t ta-border text-center">
+              <div class="grid grid-cols-4 gap-1.5 mt-3 pt-2 border-t ta-border text-center">
                 <button type="button" id="psBoxINDIHOME" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'INDIHOME')"
                   class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS IndiHome (CREATE/New Install)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">IndiHome</div>
                   <div id="psIndihomeToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
                 </button>
                 <button type="button" id="psBoxHSI" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'HSI')"
-                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS HSI (CREATE/New Install)">
+                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS HSI &amp; WIFI (CREATE/New Install)">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">HSI</div>
                   <div id="psHsiToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                </button>
+                <button type="button" id="psBoxDATIN" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DATIN')"
+                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS DATIN (ASTINET, VPN, Metro OLO)">
+                  <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DATIN</div>
+                  <div id="psDatinToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                </button>
+                <button type="button" id="psBoxTIF" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'TIF')"
+                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS TIF (VULA/BITSTREAM)">
+                  <div class="text-[9px] font-bold ta-text-muted uppercase truncate">TIF</div>
+                  <div id="psTifToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
                 </button>
                 <button type="button" id="psBoxPDA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'PDA')"
                   class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Pindah Alamat (PDA)">
@@ -560,12 +573,17 @@
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DO</div>
                   <div id="psDoToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
                 </button>
+                <button type="button" id="psBoxLAINNYA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'LAINNYA')"
+                  class="rounded-lg ta-card py-1.5 px-1 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Lainnya">
+                  <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Lainnya</div>
+                  <div id="psLainnyaToday" class="text-sm font-extrabold ta-text-strong tabular-nums">0</div>
+                </button>
               </div>
             </div>
 
             <!-- CARD 4: KENDALA HARI BERJALAN (+ CLICKABLE SUB-KENDALA CHIPS) -->
             <div id="cardKendalaToday" onclick="applyCardFilter('kendala_today')" role="button" tabindex="0"
-              class="sum-click sm:col-span-2 lg:col-span-5 2xl:col-span-3 rounded-xl p-4 tile-amber flex flex-col justify-between"
+              class="sum-click sm:col-span-2 lg:col-span-5 xl:col-span-3 rounded-xl p-4 tile-amber flex flex-col justify-between"
               title="Klik untuk tampilkan kendala hari ini">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -579,7 +597,7 @@
                   <i class="fa-solid fa-triangle-exclamation"></i>
                 </div>
               </div>
-              <div id="sumSubKendalaList" class="mt-2.5 pt-2 border-t ta-border flex flex-wrap gap-1 max-h-[60px] overflow-y-auto">
+              <div id="sumSubKendalaList" class="mt-2.5 pt-2 border-t ta-border flex flex-wrap gap-1 max-h-[82px] overflow-y-auto">
                 <span class="text-[11px] ta-text-muted">—</span>
               </div>
             </div>
@@ -638,9 +656,9 @@
               </div>
             </div>
 
-            <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
+            <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Service Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-              <div><select id="filterSA" multiple placeholder="Area"></select></div>
+              <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
               <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
               <div><select id="filterTim" multiple placeholder="Tim"></select></div>
               <div><select id="filterStatus" multiple placeholder="Status"></select></div>
@@ -683,7 +701,7 @@
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3.5 px-3 w-10 text-center">No</th>
                     <th class="py-3.5 px-3 min-w-[230px]">SC &amp; Workorder</th>
-                    <th class="py-3.5 px-3 min-w-[105px]">Area / STO</th>
+                    <th class="py-3.5 px-3 min-w-[115px]">Service Area / STO</th>
                     <th class="py-3.5 px-3 min-w-[140px]">ODP</th>
                     <th class="py-3.5 px-3">Service No.</th>
                     <th class="py-3.5 px-3">Status</th>
@@ -751,7 +769,7 @@
                 <input id="taDateRange" type="text" readonly placeholder="Rentang"
                   class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer transition" />
               </div>
-              <div><select id="taFilterSA" multiple placeholder="Area"></select></div>
+              <div><select id="taFilterSA" multiple placeholder="Service Area"></select></div>
               <div><select id="taFilterCategory" placeholder="Jenis"></select></div>
               <div><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
               <div class="relative">
@@ -774,7 +792,7 @@
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3 px-3 w-10 text-center">No</th>
                     <th class="py-3 px-3 min-w-[210px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
-                    <th class="py-3 px-3 min-w-[100px]">Area / STO</th>
+                    <th class="py-3 px-3 min-w-[110px]">Service Area</th>
                     <th class="py-3 px-3 min-w-[105px]">Roster</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('total')">Total</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('open')">Open</th>
@@ -829,7 +847,7 @@
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div class="ta-card p-5 lg:col-span-2">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Performa per Area</h3>
+                <h3 class="text-sm font-bold ta-text-strong">Performa per Service Area</h3>
               </div>
               <div id="chartSaBar" class="w-full min-h-[310px]"></div>
             </div>
@@ -885,7 +903,7 @@
                   <input id="rosterDateInput" type="text" readonly placeholder="Tanggal"
                     class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer font-semibold" />
                 </div>
-                <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Area"></select></div>
+                <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Service Area"></select></div>
                 <div class="relative w-48">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
                   <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderRosterTable()"
@@ -914,7 +932,7 @@
                   <thead>
                     <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                       <th class="py-3 px-3 min-w-[165px]">Tim &amp; Status</th>
-                      <th class="py-3 px-3 min-w-[95px]">Area / STO</th>
+                      <th class="py-3 px-3 min-w-[110px]">Service Area</th>
                       <th class="py-3 px-3 min-w-[180px]">Teknisi</th>
                       <th class="py-3 px-3 min-w-[330px]">Kehadiran</th>
                       <th class="py-3 px-3 min-w-[180px]">Catatan</th>
@@ -930,7 +948,7 @@
           <div id="panelTeamMapping" class="hidden space-y-4">
             <div class="ta-card p-4 flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <div class="w-48"><select id="mapFilterSA" multiple placeholder="Area"></select></div>
+                <div class="w-48"><select id="mapFilterSA" multiple placeholder="Service Area"></select></div>
                 <div class="relative w-52">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
                   <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderTeamMappingTable()"
@@ -949,7 +967,7 @@
                     <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                       <th class="py-3 px-3 w-10 text-center">No</th>
                       <th class="py-3 px-3 min-w-[150px]">Nama Tim</th>
-                      <th class="py-3 px-3 min-w-[105px]">Area / STO</th>
+                      <th class="py-3 px-3 min-w-[115px]">Service Area</th>
                       <th class="py-3 px-3 min-w-[115px]">Mitra</th>
                       <th class="py-3 px-3 w-20 text-center">Tipe</th>
                       <th class="py-3 px-3 min-w-[170px]">Teknisi 1 (Leader)</th>
@@ -1083,6 +1101,58 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL TAMBAH / EDIT TIM ==================== -->
+  <div id="teamModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeTeamModal()"></div>
+    <div class="relative ta-card w-full max-w-md z-10 flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b ta-border flex items-center justify-between shrink-0">
+        <h3 id="teamModalTitle" class="font-bold text-sm ta-text-strong">Tambah Tim</h3>
+        <button type="button" onclick="closeTeamModal()" class="w-7 h-7 rounded-lg hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="teamForm" onsubmit="event.preventDefault(); saveTeamModal();" class="flex flex-col flex-1 min-h-0">
+        <div class="p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Nama Tim</label>
+            <input id="tmNama" type="text" required placeholder="TIM TEG 01"
+              class="w-full px-3 py-2 text-xs ta-input rounded-lg uppercase transition" />
+          </div>
+
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
+            <select id="tmArea"></select>
+          </div>
+
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Mitra</label>
+            <input id="tmMitra" type="text" placeholder="TA / PT ..."
+              class="w-full px-3 py-2 text-xs ta-input rounded-lg transition" />
+          </div>
+
+          <div class="pt-3 border-t ta-border space-y-3">
+            <div>
+              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 1 (Leader)</label>
+              <select id="tmM1"></select>
+            </div>
+            <div>
+              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 2 (Opsional)</label>
+              <select id="tmM2"></select>
+            </div>
+          </div>
+        </div>
+
+        <div id="teamModalFooter" class="px-5 py-3.5 border-t ta-border ta-subtle rounded-b-[0.85rem] flex justify-end gap-2 shrink-0">
+          <button type="button" onclick="closeTeamModal()"
+            class="px-3.5 py-2 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">Batal</button>
+          <button type="submit" id="btnSaveTeam"
+            class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] disabled:opacity-50 text-white transition">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== MODAL UPLOAD MULTI-SOURCE ==================== -->
   <div id="uploadModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeUploadModal()"></div>
@@ -1118,6 +1188,6 @@
   </div>
 
   <script src="parser.js?v=15"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>
