@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Order Command Center — SA Tegal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { font-family: 'Inter', sans-serif; background: #f8fafc; color: #0f172a; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    .ts-control { border-radius: .5rem !important; border-color: #cbd5e1 !important; padding: .4rem .65rem !important; font-size: .78rem !important; min-height: 36px !important; }
+    .ts-dropdown { border-radius: .5rem !important; font-size: .78rem !important; z-index: 80 !important; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- ==================== LOGIN SCREEN (AUTH GATE) ==================== -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center bg-slate-900 p-4">
+    <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-7">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center text-lg shadow">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base text-slate-800">ORDER MONITOR SA TEGAL</h1>
+          <p class="text-[11px] text-slate-500">Autentikasi Supabase Diperlukan</p>
+        </div>
+      </div>
+      <form onsubmit="handleLogin(event)" class="space-y-4 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Email</label>
+          <input id="loginEmail" type="email" required placeholder="nama@domain.com"
+            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Password</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500" />
+        </div>
+        <button id="btnLoginSubmit" type="submit"
+          class="w-full py-2.5 rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white transition shadow-sm">
+          Masuk ke Dashboard
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== APP SHELL (SETELAH LOGIN) ==================== -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+
+    <!-- HEADER -->
+    <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800">
+      <div class="max-w-[1680px] mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-sky-500 flex items-center justify-center shadow">
+            <i class="fa-solid fa-tower-broadcast"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm sm:text-base tracking-tight">MONITORING ORDER SA TEGAL</span>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 hidden sm:block">BIMA • KPRO • XPRO Unified | SLA HSI 24J • Reguler 72J</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnViewOrders" onclick="switchView('orders')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-sky-600 text-white flex items-center gap-1.5">
+            <i class="fa-solid fa-table-list"></i><span class="hidden sm:inline">Orders</span>
+          </button>
+          <button id="btnViewTeknisi" onclick="switchView('teknisi')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5">
+            <i class="fa-solid fa-users-gear"></i><span class="hidden sm:inline">List Teknisi</span>
+          </button>
+          <button onclick="openUploadModal()" class="admin-only px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-file-arrow-up"></i><span class="hidden sm:inline">Upload Excel</span>
+          </button>
+          <div class="flex items-center gap-2 pl-2 border-l border-slate-700 text-xs">
+            <span id="userBadge" class="hidden md:inline text-slate-300 font-medium"></span>
+            <button onclick="handleLogout()" title="Keluar" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white transition">
+              <i class="fa-solid fa-right-from-bracket"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-[1680px] w-full mx-auto px-4 py-5 flex-1">
+
+      <!-- ==================== VIEW 1: MONITORING ORDERS ==================== -->
+      <section id="viewOrders">
+        <!-- KPI CARDS -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5">
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-slate-500">TOTAL ORDER</div>
+            <div id="kpiTotal" class="text-2xl font-bold text-slate-800 mt-0.5">0</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-xl border border-emerald-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-emerald-600">PS (COMPLETE)</div>
+            <div id="kpiPs" class="text-2xl font-bold text-emerald-700 mt-0.5">0</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-xl border border-sky-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-sky-600">OPEN</div>
+            <div id="kpiOpen" class="text-2xl font-bold text-sky-700 mt-0.5">0</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-xl border border-amber-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-amber-600">KENDALA</div>
+            <div id="kpiKendala" class="text-2xl font-bold text-amber-700 mt-0.5">0</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-xl border border-violet-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-violet-600">BELUM PI</div>
+            <div id="kpiBelumPi" class="text-2xl font-bold text-violet-700 mt-0.5">0</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-xl border border-rose-200 shadow-sm">
+            <div class="text-[11px] font-semibold text-rose-600">OVER SLA (OPEN)</div>
+            <div id="kpiOverSla" class="text-2xl font-bold text-rose-700 mt-0.5">0</div>
+          </div>
+        </div>
+
+        <!-- KATEGORI TABS -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="inline-flex flex-wrap bg-slate-200/70 p-1 rounded-xl gap-1">
+            <button data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm">
+              Pasang Baru / PSB <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100" id="cntPSB">0</span>
+            </button>
+            <button data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+              Modifikasi / MO <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100" id="cntMO">0</span>
+            </button>
+            <button data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+              Pindah Alamat / PDA <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100" id="cntPDA">0</span>
+            </button>
+            <button data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+              Cabut / DO <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-100" id="cntDO">0</span>
+            </button>
+            <button data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+              Blank Type <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" id="cntLAINNYA">0</span>
+            </button>
+            <button data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900">
+              Semua
+            </button>
+          </div>
+
+          <!-- FILTER BAR -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+              <input id="searchInput" type="text" placeholder="Cari SC, WO, Service No, ODP..." oninput="renderTable()"
+                class="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500 w-56" />
+            </div>
+            <div class="w-36"><select id="filterWz" placeholder="Semua Workzone"></select></div>
+            <div class="w-36"><select id="filterStatus" placeholder="Semua Status"></select></div>
+            <div class="w-40"><select id="filterProduct" placeholder="Semua Produk"></select></div>
+          </div>
+        </div>
+
+        <!-- DATA TABLE -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px] tracking-wider">
+                  <th class="py-3 px-3 w-10 text-center">No</th>
+                  <th class="py-3 px-3 min-w-[230px]">SC & Workorder</th>
+                  <th class="py-3 px-3">Workzone</th>
+                  <th class="py-3 px-3 min-w-[150px]">ODP</th>
+                  <th class="py-3 px-3">Service No.</th>
+                  <th class="py-3 px-3">Status</th>
+                  <th class="py-3 px-3 min-w-[150px]">Product & Package</th>
+                  <th class="py-3 px-3 min-w-[140px]">Created / Booking</th>
+                  <th class="py-3 px-3 min-w-[125px]">Usia SLA</th>
+                  <th class="py-3 px-3 min-w-[160px]">Teknisi / Tim</th>
+                  <th class="py-3 px-3 min-w-[180px]">Keterangan & Kendala</th>
+                  <th class="py-3 px-3 text-center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="orderTableBody" class="divide-y divide-slate-100">
+                <tr><td colspan="12" class="py-12 text-center text-slate-400">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+            <span id="tableInfo">Menampilkan 0 data</span>
+            <div class="flex gap-2">
+              <button onclick="changePage(-1)" class="px-2.5 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100">Prev</button>
+              <span id="pageIndicator" class="px-2 py-1 font-semibold">1</span>
+              <button onclick="changePage(1)" class="px-2.5 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100">Next</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: MASTER TEKNISI ==================== -->
+      <section id="viewTeknisi" class="hidden">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 max-w-4xl mx-auto">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-base font-bold text-slate-800">Master List Teknisi SA Tegal</h2>
+              <p class="text-xs text-slate-500">Kelola penambahan, perubahan, atau penghapusan teknisi (turnover).</p>
+            </div>
+            <button onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5">
+              <i class="fa-solid fa-user-plus"></i> Tambah Teknisi
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
+                  <th class="py-2.5 px-3 w-12 text-center">No</th>
+                  <th class="py-2.5 px-3">NIK</th>
+                  <th class="py-2.5 px-3">Nama Teknisi</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 px-3 text-right admin-only">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="teknisiTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== SLIDE-OVER DRAWER: EDIT MANUAL & DETAIL MEMO ==================== -->
+  <div id="editDrawer" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" onclick="closeEditDrawer()"></div>
+    <div class="absolute right-0 top-0 h-full w-full max-w-lg bg-white shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-sm text-slate-800" id="drawerScTitle">Detail Order</h3>
+          <p class="text-[11px] text-slate-500" id="drawerSubTitle">Customer</p>
+        </div>
+        <button onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
+        <div id="drawerSystemNotes" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5"></div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">CRM Order Type (Isi jika blank di BIMA)</label>
+          <select id="editCrmType"></select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">ODP (Override Manual)</label>
+          <input id="editOdp" type="text" placeholder="Contoh: ODP-TEG-FAZ/024" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nama Teknisi / Tim</label>
+          <select id="editTeknisi"></select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Keterangan (Manual)</label>
+          <input id="editKeterangan" type="text" placeholder="Misal: Manja besok pagi / OGP tarik DC" class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Detail Kendala (Manual)</label>
+          <textarea id="editKendala" rows="3" placeholder="Rincian kendala lapangan, koordinat, kebutuhan tiang, dll..." class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-sky-500"></textarea>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button onclick="closeEditDrawer()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">Tutup</button>
+        <button onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white">Simpan Perubahan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL UPLOAD MULTI-SOURCE ==================== -->
+  <div id="uploadModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px]" onclick="closeUploadModal()"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 z-10">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-bold text-base text-slate-800">Upload Data BIMA / KPRO / XPRO</h3>
+        <button onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">
+        Sistem mendeteksi sumber file secara otomatis berdasarkan header. Upload ulang akan memperbarui data sistem <strong>tanpa menghapus</strong> isian manual.
+      </p>
+
+      <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-xl p-8 cursor-pointer bg-slate-50 transition">
+        <i class="fa-solid fa-file-excel text-3xl text-emerald-600 mb-2"></i>
+        <span class="text-xs font-semibold text-slate-700">Klik untuk pilih file .xlsx / .xls / .csv</span>
+        <span id="uploadFileName" class="text-[11px] text-slate-400 mt-1">Bisa pilih DATA BIMA, DATA KPRO, atau DATA XPRO</span>
+        <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelected(event)" />
+      </label>
+
+      <div id="uploadPreviewBox" class="hidden mt-4 p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900"></div>
+
+      <div class="mt-5 flex justify-end gap-2">
+        <button onclick="closeUploadModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Tutup</button>
+        <button id="btnExecuteUpload" disabled onclick="executeUpload()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white">
+          Sinkronkan ke Supabase
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
