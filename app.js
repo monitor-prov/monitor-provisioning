@@ -3,9 +3,14 @@
  */
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO'; 
+const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO';
 
 const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
+
+const MONTH_NAMES = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
 
 const SA_LIST = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN', 'LAINNYA'];
 const SA_MAPPING = {
@@ -49,18 +54,23 @@ let realtimeChannel = null;
 let allOrders = [];
 let allTeknisi = [];
 let selectedSAs = [];
+let selectedDateRange = []; // [startDate, endDate]
+let periodeInitialized = false;
+
 let currentCategory = 'PSB';
 let currentPage = 1;
 const PAGE_SIZE = 50;
 let activeEditSC = null;
 let parsedUpload = null;
 
-let tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let tsYear, tsMonth, tsWz, tsStatus, tsKendalaFilter, tsProduct, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let fpDateRange = null;
 let chartSaBar = null, chartStatusDonut = null, chartKendalaBar = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
   initSaMultiSelect();
   initTomSelects();
+  initDateRangePicker();
   initKeyboardShortcuts();
   restoreSidebarState();
 
@@ -105,6 +115,96 @@ function toggleMobileSidebar(show) {
   bd.classList.toggle('hidden', !show);
 }
 
+// ==================== PERIODE FILTER (TAHUN, BULAN, FLATPICKR RANGE) ====================
+function initDateRangePicker() {
+  if (typeof flatpickr === 'undefined') return;
+  fpDateRange = flatpickr('#filterDateRange', {
+    mode: 'range',
+    dateFormat: 'd M Y',
+    allowInput: false,
+    onChange: (selectedDates) => {
+      selectedDateRange = selectedDates;
+      document.getElementById('btnClearDateRange').classList.toggle('hidden', selectedDates.length === 0);
+      if (selectedDates.length === 2 || selectedDates.length === 0) {
+        onScopeFilterChanged();
+      }
+    }
+  });
+}
+
+function clearDateRange() {
+  if (fpDateRange) fpDateRange.clear();
+  selectedDateRange = [];
+  document.getElementById('btnClearDateRange').classList.add('hidden');
+  onScopeFilterChanged();
+}
+
+function resetPeriodeFilter() {
+  if (tsYear) tsYear.clear(true);
+  if (tsMonth) tsMonth.clear(true);
+  if (fpDateRange) fpDateRange.clear();
+  selectedDateRange = [];
+  document.getElementById('btnClearDateRange').classList.add('hidden');
+  onScopeFilterChanged();
+}
+
+function onScopeFilterChanged() {
+  currentPage = 1;
+  syncWorkzoneOptionsBySA();
+  updateKPIsAndCounts();
+  renderTable();
+  if (!document.getElementById('viewOverview').classList.contains('hidden')) {
+    renderCharts();
+  }
+}
+
+function matchesPeriode(order) {
+  const baseStr = order.date_created || order.booking_date;
+  if (!baseStr) return true;
+  const d = new Date(baseStr);
+  if (isNaN(d)) return true;
+
+  // Prioritas 1: Rentang Tanggal (Flatpickr)
+  if (selectedDateRange.length === 2) {
+    const start = new Date(selectedDateRange[0]);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(selectedDateRange[1]);
+    end.setHours(23, 59, 59, 999);
+    return d >= start && d <= end;
+  }
+
+  // Prioritas 2: Tahun & Bulan
+  const yr = tsYear ? tsYear.getValue() : '';
+  const mo = tsMonth ? tsMonth.getValue() : '';
+  if (yr && String(d.getFullYear()) !== String(yr)) return false;
+  if (mo !== '' && String(d.getMonth() + 1) !== String(mo)) return false;
+  return true;
+}
+
+function getScopedOrders() {
+  return allOrders.filter(o => {
+    if (!matchesPeriode(o)) return false;
+    if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return false;
+    return true;
+  });
+}
+
+function getActiveScopeDescription() {
+  let periodeTxt = 'Semua Periode';
+  if (selectedDateRange.length === 2) {
+    const f = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    periodeTxt = `${f(selectedDateRange[0])} – ${f(selectedDateRange[1])}`;
+  } else {
+    const yr = tsYear ? tsYear.getValue() : '';
+    const mo = tsMonth ? tsMonth.getValue() : '';
+    if (mo && yr) periodeTxt = `${MONTH_NAMES[Number(mo) - 1]} ${yr}`;
+    else if (yr) periodeTxt = `Tahun ${yr}`;
+    else if (mo) periodeTxt = `Bulan ${MONTH_NAMES[Number(mo) - 1]}`;
+  }
+  const saTxt = selectedSAs.length > 0 ? selectedSAs.join(', ') : 'Semua SA';
+  return `${periodeTxt} • ${saTxt}`;
+}
+
 // ==================== CUSTOM MULTI-SELECT SERVICE AREA ====================
 function initSaMultiSelect() {
   const container = document.getElementById('saCheckboxList');
@@ -135,23 +235,14 @@ function toggleSaDropdown() {
 
 function toggleSaItem(sa) {
   selectedSAs = selectedSAs.includes(sa) ? selectedSAs.filter(x => x !== sa) : [...selectedSAs, sa];
-  onSaChanged();
+  updateSaDropdownUI();
+  onScopeFilterChanged();
 }
 
 function clearSaSelection() {
   selectedSAs = [];
-  onSaChanged();
-}
-
-function onSaChanged() {
   updateSaDropdownUI();
-  currentPage = 1;
-  syncWorkzoneOptionsBySA();
-  updateKPIsAndCounts();
-  renderTable();
-  if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-    renderCharts();
-  }
+  onScopeFilterChanged();
 }
 
 function updateSaDropdownUI() {
@@ -197,6 +288,15 @@ function initKeyboardShortcuts() {
 }
 
 function initTomSelects() {
+  tsYear = new TomSelect('#filterYear', {
+    options: [], allowEmptyOption: true, placeholder: 'Tahun: Semua',
+    onChange: () => onScopeFilterChanged()
+  });
+  tsMonth = new TomSelect('#filterMonth', {
+    options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
+    allowEmptyOption: true, placeholder: 'Bulan: Semua',
+    onChange: () => onScopeFilterChanged()
+  });
   tsWz = new TomSelect('#filterWz', {
     options: [], allowEmptyOption: true, placeholder: 'Workzone: Semua',
     onChange: () => { currentPage = 1; renderTable(); }
@@ -350,7 +450,31 @@ function syncWorkzoneOptionsBySA() {
 }
 
 function refreshDropdownOptions() {
+  // Populate Year options from data
+  const years = [...new Set(allOrders.map(o => {
+    const d = new Date(o.date_created || o.booking_date);
+    return isNaN(d) ? null : d.getFullYear();
+  }).filter(Boolean))].sort((a, b) => b - a);
+
+  const prevYear = tsYear.getValue();
+  tsYear.clearOptions();
+  years.forEach(y => tsYear.addOption({ value: String(y), text: String(y) }));
+
+  // Default pertama kali buka: pilih bulan & tahun terbaru yang ada di data agar tabel ringkas
+  if (!periodeInitialized && allOrders.length > 0) {
+    periodeInitialized = true;
+    const validDates = allOrders.map(o => new Date(o.date_created || o.booking_date)).filter(d => !isNaN(d));
+    if (validDates.length > 0) {
+      const latest = new Date(Math.max(...validDates));
+      tsYear.setValue(String(latest.getFullYear()), true);
+      tsMonth.setValue(String(latest.getMonth() + 1), true);
+    }
+  } else if (prevYear) {
+    tsYear.setValue(prevYear, true);
+  }
+
   syncWorkzoneOptionsBySA();
+
   const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
   tsProduct.clearOptions();
   prods.forEach(p => tsProduct.addOption({ value: p, text: p }));
@@ -410,9 +534,7 @@ function fmtDate(iso) {
 }
 
 function updateKPIsAndCounts() {
-  const scopedOrders = selectedSAs.length > 0
-    ? allOrders.filter(o => selectedSAs.includes(getOrderSA(o)))
-    : allOrders;
+  const scopedOrders = getScopedOrders();
 
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
   let ps = 0, open = 0, kendala = 0, belumPi = 0, overSla = 0;
@@ -445,60 +567,74 @@ function updateKPIsAndCounts() {
 
 // ==================== APEXCHARTS (ANALYTICS OVERVIEW) ====================
 function renderCharts() {
-  const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
-  const psData = saNames.map(sa => allOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
-  const openData = saNames.map(sa => allOrders.filter(o => getOrderSA(o) === sa && o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED').length);
+  const scopeLabel = document.getElementById('analyticsScopeLabel');
+  if (scopeLabel) scopeLabel.textContent = getActiveScopeDescription();
 
-  if (chartSaBar) chartSaBar.destroy();
-  chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
-    chart: { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-    series: [
-      { name: 'PS (Complete)', data: psData },
-      { name: 'Open / Kendala', data: openData }
-    ],
-    colors: ['#10b981', '#dc2626'],
-    plotOptions: { bar: { borderRadius: 5, columnWidth: '42%' } },
-    dataLabels: { enabled: false },
-    xaxis: { categories: saNames, labels: { style: { colors: '#64748b', fontSize: '11px' } } },
-    yaxis: { labels: { style: { colors: '#64748b', fontSize: '11px' } } },
-    grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
-    legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' }
-  });
-  chartSaBar.render();
+  if (typeof ApexCharts === 'undefined') {
+    console.warn('ApexCharts library tidak termuat.');
+    return;
+  }
 
-  const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
-  const statusSeries = statusLabels.map(st => allOrders.filter(o => o.status_mapped === st).length);
+  try {
+    const scoped = getScopedOrders();
+    const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
+    const psData = saNames.map(sa => scoped.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
+    const openData = saNames.map(sa => scoped.filter(o => getOrderSA(o) === sa && o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED').length);
 
-  if (chartStatusDonut) chartStatusDonut.destroy();
-  chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
-    chart: { type: 'donut', height: 290, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-    series: statusSeries,
-    labels: statusLabels,
-    colors: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#94a3b8'],
-    plotOptions: { pie: { donut: { size: '68%' } } },
-    dataLabels: { enabled: false },
-    legend: { position: 'bottom', fontSize: '11px' }
-  });
-  chartStatusDonut.render();
+    if (chartSaBar) { chartSaBar.destroy(); chartSaBar = null; }
+    chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
+      chart: { type: 'bar', height: 300, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+      series: [
+        { name: 'PS (Complete)', data: psData },
+        { name: 'Open / Kendala', data: openData }
+      ],
+      colors: ['#10b981', '#dc2626'],
+      plotOptions: { bar: { borderRadius: 5, columnWidth: '42%' } },
+      dataLabels: { enabled: false },
+      xaxis: { categories: saNames, labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+      yaxis: { labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+      grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
+      legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px' }
+    });
+    chartSaBar.render();
 
-  const kendalaCounts = {};
-  allOrders.forEach(o => {
-    if (o.kendala_sub) kendalaCounts[o.kendala_sub] = (kendalaCounts[o.kendala_sub] || 0) + 1;
-  });
-  const sortedKendala = Object.entries(kendalaCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
+    const statusSeries = statusLabels.map(st => scoped.filter(o => o.status_mapped === st).length);
 
-  if (chartKendalaBar) chartKendalaBar.destroy();
-  chartKendalaBar = new ApexCharts(document.querySelector('#chartKendalaBar'), {
-    chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-    series: [{ name: 'Jumlah Order', data: sortedKendala.map(x => x[1]) }],
-    colors: ['#f59e0b'],
-    plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
-    dataLabels: { enabled: true, style: { fontSize: '11px' } },
-    xaxis: { categories: sortedKendala.map(x => x[0]), labels: { style: { colors: '#64748b', fontSize: '11px' } } },
-    grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
-    noData: { text: 'Belum ada data sub-kendala tercatat' }
-  });
-  chartKendalaBar.render();
+    if (chartStatusDonut) { chartStatusDonut.destroy(); chartStatusDonut = null; }
+    chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
+      chart: { type: 'donut', height: 290, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+      series: statusSeries,
+      labels: statusLabels,
+      colors: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#94a3b8'],
+      plotOptions: { pie: { donut: { size: '68%' } } },
+      dataLabels: { enabled: false },
+      legend: { position: 'bottom', fontSize: '11px' },
+      noData: { text: 'Belum ada data pada periode ini' }
+    });
+    chartStatusDonut.render();
+
+    const kendalaCounts = {};
+    scoped.forEach(o => {
+      if (o.kendala_sub) kendalaCounts[o.kendala_sub] = (kendalaCounts[o.kendala_sub] || 0) + 1;
+    });
+    const sortedKendala = Object.entries(kendalaCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+    if (chartKendalaBar) { chartKendalaBar.destroy(); chartKendalaBar = null; }
+    chartKendalaBar = new ApexCharts(document.querySelector('#chartKendalaBar'), {
+      chart: { type: 'bar', height: 260, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+      series: [{ name: 'Jumlah Order', data: sortedKendala.map(x => x[1]) }],
+      colors: ['#f59e0b'],
+      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
+      dataLabels: { enabled: true, style: { fontSize: '11px' } },
+      xaxis: { categories: sortedKendala.map(x => x[0]), labels: { style: { colors: '#64748b', fontSize: '11px' } } },
+      grid: { borderColor: '#f1f5f9', strokeDashArray: 4 },
+      noData: { text: 'Belum ada data sub-kendala tercatat pada periode ini' }
+    });
+    chartKendalaBar.render();
+  } catch (err) {
+    console.error('Chart render error:', err);
+  }
 }
 
 // ==================== RENDER TABEL ORDERS ====================
@@ -524,9 +660,8 @@ function getFilteredOrders() {
   const kd = tsKendalaFilter.getValue();
   const pr = tsProduct.getValue();
 
-  return allOrders.filter(o => {
+  return getScopedOrders().filter(o => {
     const sa = getOrderSA(o);
-    if (selectedSAs.length > 0 && !selectedSAs.includes(sa)) return false;
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
     if (wz && o.workzone !== wz) return false;
     if (st && o.status_mapped !== st) return false;
@@ -553,12 +688,12 @@ function renderTable() {
 
   const tbody = document.getElementById('orderTableBody');
   if (slice.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-slate-400">Tidak ada order sesuai filter.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-slate-400">Tidak ada order sesuai filter periode & kriteria aktif.</td></tr>`;
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = o.workorders || [];
       const woSummary = wos.length > 1
-        ? `<button onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700 transition">
+        ? `<button type="button" onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-700 transition">
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
            <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 border-slate-200">
@@ -613,7 +748,7 @@ function renderTable() {
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
+          <button type="button" onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 inline-flex items-center justify-center transition" title="Detail / Edit Manual">
             <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
           </button>
         </td>
@@ -774,19 +909,24 @@ function switchView(view) {
   };
 
   Object.entries(views).forEach(([k, id]) => {
-    document.getElementById(id).classList.toggle('hidden', k !== view);
+    document.getElementById(id)?.classList.toggle('hidden', k !== view);
   });
   Object.entries(navs).forEach(([k, id]) => {
-    document.getElementById(id).className = k === view
-      ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition'
-      : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition';
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.className = k === view
+      ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition cursor-pointer'
+      : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer';
   });
 
   document.getElementById('pageTitle').textContent = titles[view][0];
   document.getElementById('pageSubtitle').textContent = titles[view][1];
   toggleMobileSidebar(false);
 
-  if (view === 'overview') renderCharts();
+  if (view === 'overview') {
+    // Tunggu 60ms agar lebar container terbaca akurat oleh ApexCharts setelah unhide
+    setTimeout(() => renderCharts(), 60);
+  }
 }
 
 function renderTeknisiTable() {
@@ -804,8 +944,8 @@ function renderTeknisiTable() {
         </span>
       </td>
       ${isAdmin ? `<td class="py-2.5 px-4 text-right space-x-1">
-        <button onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center"><i class="fa-solid fa-pen text-[10px]"></i></button>
-        <button onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 inline-flex items-center justify-center"><i class="fa-solid fa-trash text-[10px]"></i></button>
+        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 text-slate-600 hover:text-red-600 inline-flex items-center justify-center"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
     </tr>
   `).join('');
