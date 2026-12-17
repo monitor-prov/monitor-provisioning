@@ -1,11 +1,11 @@
 /**
- * KONFIGURASI — Ganti dengan kredensial Anda sebelum upload ke GitHub Pages
+ * KONFIGURASI — SA BTS (BREBES, TEGAL, SLAWI)
  */
 const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO';
 
-const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
+const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend', 'Resume'];
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -17,25 +17,24 @@ const CAT_LABELS = {
   MO: 'Modifikasi',
   PDA: 'Pindah Alamat',
   DO: 'Cabut / DO',
-  LAINNYA: 'Lainnya / Blank',
-  ALL: 'Semua Jenis'
+  LAINNYA: 'Lainnya',
+  ALL: 'Semua'
 };
 
-const SA_LIST = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN', 'LAINNYA'];
+// Mapping SA BTS: BREBES, TEGAL, SLAWI
+const SA_LIST = ['BREBES', 'TEGAL', 'SLAWI'];
 const SA_MAPPING = {
-  'SA TEGAL': ['ADW', 'BLU', 'SLW', 'TEG', 'MGN'],
-  'SA BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
-  'SA PEMALANG': ['KDW', 'KJE', 'PML', 'RDD', 'CMA'],
-  'SA PEKALONGAN': ['PKL', 'BTG', 'SBA', 'BDY']
+  'BREBES': ['BRB', 'BKA', 'BMU', 'KTM', 'TTL'],
+  'TEGAL': ['TEG', 'MGN'],
+  'SLAWI': ['ADW', 'BLU', 'SLW']
 };
 
 function getOrderSA(order) {
-  if (order.service_area) return order.service_area;
   const wz = String(order.workzone || '').trim().toUpperCase();
   for (const [sa, stos] of Object.entries(SA_MAPPING)) {
     if (stos.includes(wz)) return sa;
   }
-  return 'LAINNYA';
+  return 'LUAR BTS';
 }
 
 const KENDALA_GROUPS = [
@@ -47,6 +46,18 @@ const KENDALA_GROUPS = [
 
 const KENDALA_OPTGROUPS = KENDALA_GROUPS.map(g => ({ value: g.group, label: g.group }));
 const KENDALA_OPTIONS = KENDALA_GROUPS.flatMap(g => g.items.map(item => ({ value: item, text: item, group: g.group })));
+
+const ROSTER_STATUSES = ['HADIR', 'BACKUP', 'IZIN', 'SAKIT', 'CUTI', 'OFF'];
+const PRESENT_STATUSES = new Set(['HADIR', 'BACKUP']);
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function getKendalaCategory(sub) {
   if (!sub) return null;
@@ -100,7 +111,7 @@ function toTimeMs(isoStr) {
   return isNaN(t) ? 0 : t;
 }
 
-// Resolusi Status Efektif + Sumbernya: Manual > KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS) terbaru > BIMA
+// Resolusi Status Efektif: Manual > KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS) terbaru > BIMA
 function getEffectiveStatusInfo(order) {
   if (order.status_manual) {
     return { status: String(order.status_manual).toUpperCase(), source: 'Manual' };
@@ -122,34 +133,19 @@ function getEffectiveStatusInfo(order) {
   const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
-  // Order baru sementara (status_date BIMA belum ada)
   if (!order.status_date) {
     if (kproMapped && kproMs >= xproMs) return { status: kproIsPs ? 'PS' : kproMapped, source: 'KPRO' };
     if (xproMapped) return { status: xproIsPs ? 'PS' : xproMapped, source: 'XPRO' };
   }
 
-  // Jika BIMA sudah PS, pertahankan PS
-  if (bimaStatus === 'PS') {
-    return { status: 'PS', source: 'BIMA' };
-  }
+  if (bimaStatus === 'PS') return { status: 'PS', source: 'BIMA' };
+  if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
+  if (xproIsPs) return { status: 'PS', source: 'XPRO' };
 
-  // Jika KPRO atau XPRO sudah PS sementara BIMA belum PS
-  if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) {
-    return { status: 'PS', source: 'KPRO' };
-  }
-  if (xproIsPs) {
-    return { status: 'PS', source: 'XPRO' };
-  }
-
-  // Jika KPRO (STATUS) atau XPRO (STATUS_BIMA/KELOMPOK_STATUS) punya update lebih baru dari Status Date BIMA
   const xproNewer = xproMapped && xproMs > bimaMs;
   const kproNewer = kproMapped && kproMs > bimaMs;
-  if (xproNewer && (!kproNewer || xproMs >= kproMs)) {
-    return { status: xproMapped, source: 'XPRO' };
-  }
-  if (kproNewer) {
-    return { status: kproMapped, source: 'KPRO' };
-  }
+  if (xproNewer && (!kproNewer || xproMs >= kproMs)) return { status: xproMapped, source: 'XPRO' };
+  if (kproNewer) return { status: kproMapped, source: 'KPRO' };
 
   return { status: bimaStatus, source: 'BIMA' };
 }
@@ -158,7 +154,19 @@ function getEffectiveStatus(order) {
   return getEffectiveStatusInfo(order).status;
 }
 
-// Prioritas Tanggal PS: 1) Manual PS, 2) KPRO COMP_DATE_TESTING_BROADBAND, 3) XPRO TGL_PS, 4) BIMA Status Date
+function isHsiOrder(order) {
+  return String(order.product_name || '').toUpperCase() === 'HSI' ||
+         String(order.sc_normalized || '').toUpperCase().startsWith('SC');
+}
+
+// Point 5: Booking Date HSI eksklusif memprioritaskan TANGGAL_MANJA (booking_date_xpro)
+function getEffectiveBookingDate(order) {
+  if (isHsiOrder(order)) {
+    return order.booking_date_xpro || order.effective_booking_date || order.booking_date || null;
+  }
+  return order.booking_date || order.effective_booking_date || null;
+}
+
 function getEffectivePsDate(order) {
   if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
   if (order.ps_date_kpro) return order.ps_date_kpro;
@@ -177,11 +185,10 @@ function getEffectiveStatusDate(order) {
   return candidates[0];
 }
 
-// Klasifikasi Skala Prioritas SLA (5 Bucket: LATE > 3 Hari, LATE > 2 Hari, LATE > 1 Hari, ORDER HI, ORDER H+)
 const SLA_BUCKETS = ['LATE > 3 Hari', 'LATE > 2 Hari', 'LATE > 1 Hari', 'ORDER HI', 'ORDER H+'];
 
 function getSlaPriority(order) {
-  const baseStr = order.booking_date || order.date_created;
+  const baseStr = getEffectiveBookingDate(order) || order.date_created;
   if (!baseStr) return { bucket: '', diffDays: 0 };
   const baseDate = new Date(baseStr);
   if (isNaN(baseDate)) return { bucket: '', diffDays: 0 };
@@ -199,7 +206,6 @@ function getSlaPriority(order) {
   return { bucket: 'LATE > 3 Hari', diffDays };
 }
 
-// Atensi Khusus: Ada update kendala manual tetapi status BIMA belum WORKFAIL (belum lurus di sistem)
 function needsWorkfailAttention(order) {
   const effStatus = getEffectiveStatus(order);
   const hasManualKendala = Boolean(order.kendala_sub || order.detail_kendala_manual);
@@ -212,6 +218,7 @@ function needsWorkfailAttention(order) {
   return hasManualKendala && !isSystemWorkfail && !isClosed;
 }
 
+// ==================== STATE ====================
 const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentSession = null;
@@ -220,7 +227,14 @@ let realtimeChannel = null;
 
 let allOrders = [];
 let allTeknisi = [];
+let allTeams = [];
+let allTeamMembers = [];
+let todayRoster = [];        // Roster untuk hari berjalan (dipakai Analisa Tim & badge Monitoring)
+let rosterDraftMap = {};     // teknisi_id -> { tim_id, status_hadir, catatan } untuk tab Roster Harian
+let currentRosterDate = getTodayYMD();
+
 let selectedDateRange = [];
+let taDateRange = [];
 let periodeInitialized = false;
 let ovPeriodeInitialized = false;
 
@@ -228,19 +242,122 @@ let currentCategory = 'PSB';
 let currentPage = 1;
 const PAGE_SIZE = 50;
 let activeEditSC = null;
+let lastUploadFileRows = null;
+let lastUploadSource = null;
 let parsedUpload = null;
 let isUploading = false;
 let suppressFilterEvents = false;
 let realtimeDebounceTimer = null;
 
-// Main Filters (All Multi-Select) + Overview Independent Filters + Drawer Selects
 let filterAtensiOnly = false;
-let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
-let tsOvYear, tsOvMonth;
-let tsEditStatusManual, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
-let fpDateRange = null, fpPsDateManual = null;
-let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null;
+let taSortCol = 'total';
+let taSortDir = 'desc';
 
+// TomSelect & Flatpickr instances
+let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
+let tsOvYear, tsOvMonth;
+let tsTaPeriod, tsTaSA, tsTaCategory, tsTaRoster;
+let tsRosterSA, tsMapSA;
+let tsEditStatusManual, tsEditCrm, tsEditTim, tsEditTeknisi, tsEditKendalaSub;
+let fpDateRange = null, fpPsDateManual = null, fpRosterDate = null, fpTaDateRange = null;
+
+// Charts
+let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null, chartTeamBar = null;
+
+// ==================== TEAM & ROSTER HELPERS ====================
+function getTeamMembersList(timId) {
+  return allTeamMembers
+    .filter(m => m.tim_id === timId)
+    .sort((a, b) => (a.peran === 'LEADER' ? -1 : 1) - (b.peran === 'LEADER' ? -1 : 1))
+    .map(m => {
+      const tek = allTeknisi.find(t => t.id === m.teknisi_id);
+      return tek ? { ...m, nama: tek.nama, nik: tek.nik, is_active: tek.is_active } : null;
+    })
+    .filter(Boolean);
+}
+
+function getTeamByTeknisiId(tekId) {
+  if (!tekId) return null;
+  const rel = allTeamMembers.find(m => m.teknisi_id === tekId);
+  if (!rel) return null;
+  return allTeams.find(t => t.id === rel.tim_id) || null;
+}
+
+function getOrderTeam(order) {
+  if (order.tim_id) {
+    const t = allTeams.find(x => x.id === order.tim_id);
+    if (t) return t;
+  }
+  if (order.tim_nama) {
+    const t = allTeams.find(x => x.nama_tim.toUpperCase() === String(order.tim_nama).toUpperCase());
+    if (t) return t;
+  }
+  if (order.teknisi_id) {
+    return getTeamByTeknisiId(order.teknisi_id);
+  }
+  return null;
+}
+
+function getOrderTeamName(order) {
+  const t = getOrderTeam(order);
+  if (t) return t.nama_tim;
+  if (order.tim_nama) return order.tim_nama;
+  if (order.tim_display) return order.tim_display;
+  return '';
+}
+
+function getTeamRosterStatus(timId, rosterSource = todayRoster) {
+  const members = getTeamMembersList(timId).filter(m => m.is_active !== false);
+  const rosterByTek = new Map();
+  (rosterSource || []).forEach(r => rosterByTek.set(r.teknisi_id, r));
+
+  // Hitung anggota mapping + backup eksternal yang hari ini ditempatkan ke timId
+  const extraBackup = (rosterSource || []).filter(
+    r => r.tim_id === timId && PRESENT_STATUSES.has(r.status_hadir) && !members.some(m => m.teknisi_id === r.teknisi_id)
+  );
+
+  let recordedCount = 0;
+  let presentCount = 0;
+  members.forEach(m => {
+    const rec = rosterByTek.get(m.teknisi_id);
+    if (rec) {
+      recordedCount++;
+      if (PRESENT_STATUSES.has(rec.status_hadir)) presentCount++;
+    }
+  });
+  presentCount += extraBackup.length;
+
+  const totalMapped = members.length;
+  if (totalMapped === 0 && extraBackup.length === 0) {
+    return { code: 'KOSONG', label: 'KOSONG', present: 0, total: 0 };
+  }
+  if (recordedCount === 0 && extraBackup.length === 0) {
+    return { code: 'BELUM', label: 'BELUM', present: 0, total: totalMapped };
+  }
+  if (presentCount === 0) {
+    return { code: 'ABSEN', label: 'ABSEN', present: 0, total: totalMapped };
+  }
+  if (presentCount >= 2) {
+    return { code: 'FULL', label: `FULL (${presentCount})`, present: presentCount, total: Math.max(totalMapped, presentCount) };
+  }
+  if (totalMapped <= 1) {
+    return { code: 'SOLO', label: 'SOLO (1)', present: 1, total: 1 };
+  }
+  return { code: 'SOLO', label: `SOLO (1/${totalMapped})`, present: 1, total: totalMapped };
+}
+
+function rosterBadgeHtml(st) {
+  const map = {
+    'FULL': 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30',
+    'SOLO': 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30',
+    'ABSEN': 'bg-[#fa896b]/15 text-[#fa896b] border-[#fa896b]/35',
+    'BELUM': 'bg-slate-500/15 ta-text-muted border-slate-500/30',
+    'KOSONG': 'bg-slate-500/10 ta-text-muted border-slate-500/20'
+  };
+  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${map[st.code] || map.BELUM} whitespace-nowrap">${esc(st.label)}</span>`;
+}
+
+// ==================== INIT ====================
 document.addEventListener('DOMContentLoaded', async () => {
   initTheme();
 
@@ -255,7 +372,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (kdLbl) kdLbl.textContent = todayShort;
 
   initTomSelects();
-  initDateRangePicker();
+  initDatePickers();
   initKeyboardShortcuts();
   restoreSidebarState();
 
@@ -272,57 +389,42 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
-// ==================== LIGHT / DARK THEME TOGGLE ====================
+// ==================== THEME ====================
 function initTheme() {
-  const saved = localStorage.getItem('orderadmin_theme') || 'light';
-  applyTheme(saved);
+  applyTheme(localStorage.getItem('orderadmin_theme') || 'light');
 }
-
 function toggleTheme() {
-  const isDark = document.documentElement.classList.contains('dark');
-  const next = isDark ? 'light' : 'dark';
+  const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
   localStorage.setItem('orderadmin_theme', next);
   applyTheme(next);
-  if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-    renderOverviewAnalytics();
-  }
+  if (!document.getElementById('viewOverview').classList.contains('hidden')) renderOverviewAnalytics();
+  if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
 }
-
 function applyTheme(mode) {
-  const html = document.documentElement;
-  html.classList.toggle('dark', mode === 'dark');
-  html.classList.toggle('light', mode === 'light');
+  document.documentElement.classList.toggle('dark', mode === 'dark');
+  document.documentElement.classList.toggle('light', mode === 'light');
   document.querySelectorAll('.theme-icon').forEach(ic => {
     ic.className = mode === 'dark' ? 'theme-icon fa-solid fa-sun text-xs text-[#ffae1f]' : 'theme-icon fa-solid fa-moon text-xs';
   });
 }
+function isDarkMode() { return document.documentElement.classList.contains('dark'); }
 
-function isDarkMode() {
-  return document.documentElement.classList.contains('dark');
-}
-
-// ==================== SIDEBAR EXPAND / COLLAPSE ====================
+// ==================== SIDEBAR ====================
 function toggleSidebarCollapse() {
-  const sb = document.getElementById('sidebar');
-  const isCollapsed = sb.classList.toggle('sidebar-collapsed');
+  const isCollapsed = document.getElementById('sidebar').classList.toggle('sidebar-collapsed');
   localStorage.setItem('sidebar_collapsed', isCollapsed ? '1' : '0');
 }
-
 function restoreSidebarState() {
   if (localStorage.getItem('sidebar_collapsed') === '1') {
     document.getElementById('sidebar')?.classList.add('sidebar-collapsed');
   }
 }
-
 function toggleMobileSidebar(show) {
-  const sb = document.getElementById('sidebar');
-  const bd = document.getElementById('mobileSidebarBackdrop');
-  sb.classList.toggle('-translate-x-full', !show);
-  bd.classList.toggle('hidden', !show);
+  document.getElementById('sidebar').classList.toggle('-translate-x-full', !show);
+  document.getElementById('mobileSidebarBackdrop').classList.toggle('hidden', !show);
 }
 
-
-// ==================== SAFE DROPDOWN SYNC & FILTER PRESERVATION ====================
+// ==================== SAFE DROPDOWN SYNC & FILTER SNAPSHOT ====================
 function syncTomSelectOptionsSafe(ts, newOptions, keepSelected = true) {
   if (!ts) return;
   const prevSuppress = suppressFilterEvents;
@@ -349,10 +451,7 @@ function syncTomSelectOptionsSafe(ts, newOptions, keepSelected = true) {
         changed = true;
       }
     });
-
-    if (changed && !ts.isOpen) {
-      ts.refreshOptions(false);
-    }
+    if (changed && !ts.isOpen) ts.refreshOptions(false);
   } finally {
     suppressFilterEvents = prevSuppress;
   }
@@ -366,6 +465,7 @@ function snapshotFilters() {
     dateRange: selectedDateRange.map(d => new Date(d.getTime())),
     sas: tsSA ? [...(Array.isArray(tsSA.getValue()) ? tsSA.getValue() : [])] : [],
     wzs: tsWz ? [...(Array.isArray(tsWz.getValue()) ? tsWz.getValue() : [])] : [],
+    tims: tsTim ? [...(Array.isArray(tsTim.getValue()) ? tsTim.getValue() : [])] : [],
     statuses: tsStatus ? [...(Array.isArray(tsStatus.getValue()) ? tsStatus.getValue() : [])] : [],
     slas: tsSlaPriority ? [...(Array.isArray(tsSlaPriority.getValue()) ? tsSlaPriority.getValue() : [])] : [],
     kendalas: tsKendalaFilter ? [...(Array.isArray(tsKendalaFilter.getValue()) ? tsKendalaFilter.getValue() : [])] : [],
@@ -388,17 +488,15 @@ function restoreFilters(snap) {
     if (tsSA) tsSA.setValue(snap.sas, true);
     syncWorkzoneOptionsBySA(true);
     if (tsWz) tsWz.setValue(snap.wzs, true);
+    if (tsTim) tsTim.setValue(snap.tims, true);
     if (tsStatus) tsStatus.setValue(snap.statuses, true);
     if (tsSlaPriority) tsSlaPriority.setValue(snap.slas, true);
     if (tsKendalaFilter) tsKendalaFilter.setValue(snap.kendalas, true);
     if (tsProduct) tsProduct.setValue(snap.products, true);
 
     selectedDateRange = snap.dateRange;
-    if (fpDateRange && snap.dateRange.length > 0) {
-      fpDateRange.setDate(snap.dateRange, false);
-    }
-    const clearBtn = document.getElementById('btnClearDateRange');
-    if (clearBtn) clearBtn.classList.toggle('hidden', snap.dateRange.length === 0);
+    if (fpDateRange && snap.dateRange.length > 0) fpDateRange.setDate(snap.dateRange, false);
+    document.getElementById('btnClearDateRange')?.classList.toggle('hidden', snap.dateRange.length === 0);
 
     const searchEl = document.getElementById('searchInput');
     if (searchEl) searchEl.value = snap.search;
@@ -411,8 +509,8 @@ function restoreFilters(snap) {
   }
 }
 
-// ==================== MULTI-SELECT FILTERS & FLATPICKR ====================
-function initDateRangePicker() {
+// ==================== FLATPICKR ====================
+function initDatePickers() {
   if (typeof flatpickr === 'undefined') return;
   fpDateRange = flatpickr('#filterDateRange', {
     mode: 'range',
@@ -432,6 +530,26 @@ function initDateRangePicker() {
     allowInput: false,
     onChange: (selectedDates) => {
       document.getElementById('btnClearPsDateManual')?.classList.toggle('hidden', selectedDates.length === 0);
+    }
+  });
+  fpRosterDate = flatpickr('#rosterDateInput', {
+    dateFormat: 'd M Y',
+    defaultDate: new Date(),
+    allowInput: false,
+    onChange: (selectedDates) => {
+      if (selectedDates[0]) {
+        currentRosterDate = toLocalYMD(selectedDates[0]);
+        loadRosterForDate(currentRosterDate);
+      }
+    }
+  });
+  fpTaDateRange = flatpickr('#taDateRange', {
+    mode: 'range',
+    dateFormat: 'd M Y',
+    allowInput: false,
+    onChange: (selectedDates) => {
+      taDateRange = selectedDates;
+      renderTeamAnalysis();
     }
   });
 }
@@ -478,12 +596,17 @@ function resetAllFilters() {
   if (btn) {
     btn.className = 'px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition';
   }
-  if (tsDateField) tsDateField.setValue('any', true);
-  [tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
-  if (fpDateRange) fpDateRange.clear();
-  selectedDateRange = [];
-  document.getElementById('btnClearDateRange').classList.add('hidden');
-  document.getElementById('searchInput').value = '';
+  suppressFilterEvents = true;
+  try {
+    if (tsDateField) tsDateField.setValue('any', true);
+    [tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+    if (fpDateRange) fpDateRange.clear();
+    selectedDateRange = [];
+    document.getElementById('btnClearDateRange').classList.add('hidden');
+    document.getElementById('searchInput').value = '';
+  } finally {
+    suppressFilterEvents = false;
+  }
   onFilterChanged();
 }
 
@@ -508,35 +631,38 @@ function initKeyboardShortcuts() {
   });
 }
 
+// ==================== TOMSELECT INIT ====================
 function initTomSelects() {
   const multiCfg = { plugins: ['remove_button'] };
 
-  // Acuan Tanggal Periode
   tsDateField = new TomSelect('#filterDateField', {
     options: [
       { value: 'any', text: 'Semua Tanggal' },
       { value: 'status_date', text: 'Status Date' },
       { value: 'date_created', text: 'Date Created' },
-      { value: 'ps_date', text: 'Tanggal PS' }
+      { value: 'ps_date', text: 'Tanggal PS' },
+      { value: 'booking_date', text: 'Booking / Manja' }
     ],
-    items: ['any'],
-    allowEmptyOption: false,
+    items: ['any'], allowEmptyOption: false,
     onChange: () => onFilterChanged()
   });
 
-  // Main Monitoring Filters (All Multi-Select)
   tsYear = new TomSelect('#filterYear', { ...multiCfg, options: [], placeholder: 'Tahun', onChange: () => onFilterChanged() });
   tsMonth = new TomSelect('#filterMonth', {
     ...multiCfg, options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
     placeholder: 'Bulan', onChange: () => onFilterChanged()
   });
   tsSA = new TomSelect('#filterSA', {
-    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
-    placeholder: 'Service Area', onChange: () => onFilterChanged()
+    ...multiCfg, options: [...SA_LIST.map(sa => ({ value: sa, text: sa })), { value: 'LUAR BTS', text: 'LUAR BTS' }],
+    placeholder: 'Area', onChange: () => onFilterChanged()
   });
   tsWz = new TomSelect('#filterWz', {
     ...multiCfg, options: [], placeholder: 'Workzone',
     onChange: () => { if (suppressFilterEvents) return; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
+  });
+  tsTim = new TomSelect('#filterTim', {
+    ...multiCfg, options: [], placeholder: 'Tim',
+    onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
     ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
@@ -555,15 +681,62 @@ function initTomSelects() {
     onChange: () => { if (suppressFilterEvents) return; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
 
-  // Independent Overview Period Filters
-  tsOvYear = new TomSelect('#ovFilterYear', {
-    options: [], placeholder: 'Tahun',
-    onChange: () => renderOverviewAnalytics()
+  // Analisa Tim Filters
+  tsTaPeriod = new TomSelect('#taPeriodMode', {
+    options: [
+      { value: 'today', text: 'Hari Ini' },
+      { value: 'mtd_h1', text: 'MTD H-1' },
+      { value: 'month', text: 'Bulan Ini' },
+      { value: 'range', text: 'Rentang Tanggal' },
+      { value: 'all', text: 'Semua' }
+    ],
+    items: ['month'], allowEmptyOption: false,
+    onChange: (val) => {
+      document.getElementById('taDateRangeWrap')?.classList.toggle('hidden', val !== 'range');
+      renderTeamAnalysis();
+    }
   });
+  tsTaSA = new TomSelect('#taFilterSA', {
+    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
+    placeholder: 'Area', onChange: () => renderTeamAnalysis()
+  });
+  tsTaCategory = new TomSelect('#taFilterCategory', {
+    options: [
+      { value: 'ALL', text: 'Semua Jenis' },
+      { value: 'PSB', text: 'Pasang Baru' },
+      { value: 'MO', text: 'Modifikasi' },
+      { value: 'PDA', text: 'Pindah Alamat' },
+      { value: 'DO', text: 'Cabut / DO' }
+    ],
+    items: ['ALL'], allowEmptyOption: false,
+    onChange: () => renderTeamAnalysis()
+  });
+  tsTaRoster = new TomSelect('#taFilterRoster', {
+    ...multiCfg,
+    options: [
+      { value: 'FULL', text: 'FULL' },
+      { value: 'SOLO', text: 'SOLO' },
+      { value: 'ABSEN', text: 'ABSEN' },
+      { value: 'BELUM', text: 'BELUM' }
+    ],
+    placeholder: 'Roster', onChange: () => renderTeamAnalysis()
+  });
+
+  // Tim & Roster Filters
+  tsRosterSA = new TomSelect('#rosterFilterSA', {
+    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
+    placeholder: 'Area', onChange: () => renderRosterTable()
+  });
+  tsMapSA = new TomSelect('#mapFilterSA', {
+    ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
+    placeholder: 'Area', onChange: () => renderTeamMappingTable()
+  });
+
+  // Overview Independent Period Filters
+  tsOvYear = new TomSelect('#ovFilterYear', { options: [], placeholder: 'Tahun', onChange: () => renderOverviewAnalytics() });
   tsOvMonth = new TomSelect('#ovFilterMonth', {
     options: MONTH_NAMES.map((m, i) => ({ value: String(i + 1), text: m })),
-    placeholder: 'Bulan',
-    onChange: () => renderOverviewAnalytics()
+    placeholder: 'Bulan', onChange: () => renderOverviewAnalytics()
   });
 
   // Edit Drawer Selects
@@ -575,20 +748,71 @@ function initTomSelects() {
       { value: 'KENDALA', text: 'KENDALA' },
       { value: 'CANCELED', text: 'CANCELED' }
     ],
-    items: [''],
-    allowEmptyOption: true,
+    items: [''], allowEmptyOption: true,
     onChange: (val) => syncManualPsDateVisibility(val, true)
   });
   tsEditCrm = new TomSelect('#editCrmType', {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Pilih Order Type'
   });
-  tsEditTeknisi = new TomSelect('#editTeknisi', { options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi' });
+  tsEditTim = new TomSelect('#editTim', {
+    options: [], allowEmptyOption: true, placeholder: 'Pilih Tim',
+    onChange: (timId) => onDrawerTimChanged(timId)
+  });
+  tsEditTeknisi = new TomSelect('#editTeknisi', {
+    options: [], allowEmptyOption: true, placeholder: 'Pilih Teknisi',
+    onChange: (tekId) => onDrawerTeknisiChanged(tekId)
+  });
   tsEditKendalaSub = new TomSelect('#editKendalaSub', {
     options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
     allowEmptyOption: true, placeholder: 'Pilih Kendala',
     onChange: (val) => updateKendalaCatBadge(val)
   });
+}
+
+let drawerSyncGuard = false;
+function onDrawerTimChanged(timId) {
+  updateDrawerTeamWarning(timId);
+  if (drawerSyncGuard || !timId) return;
+  const members = getTeamMembersList(timId);
+  if (members.length > 0) {
+    const curTek = tsEditTeknisi.getValue();
+    if (!curTek || !members.some(m => m.teknisi_id === curTek)) {
+      drawerSyncGuard = true;
+      tsEditTeknisi.setValue(members[0].teknisi_id, true);
+      drawerSyncGuard = false;
+    }
+  }
+}
+
+function onDrawerTeknisiChanged(tekId) {
+  if (drawerSyncGuard || !tekId) return;
+  const mappedTeam = getTeamByTeknisiId(tekId);
+  if (mappedTeam && tsEditTim.getValue() !== mappedTeam.id) {
+    drawerSyncGuard = true;
+    tsEditTim.setValue(mappedTeam.id, true);
+    updateDrawerTeamWarning(mappedTeam.id);
+    drawerSyncGuard = false;
+  }
+}
+
+function updateDrawerTeamWarning(timId) {
+  const box = document.getElementById('editTeamRosterWarn');
+  if (!box) return;
+  if (!timId) {
+    box.classList.add('hidden');
+    return;
+  }
+  const st = getTeamRosterStatus(timId, todayRoster);
+  if (st.code === 'ABSEN') {
+    box.querySelector('span').textContent = 'Tim ini tercatat ABSEN pada roster hari ini.';
+    box.classList.remove('hidden');
+  } else if (st.code === 'SOLO' && st.total >= 2) {
+    box.querySelector('span').textContent = `Tim ini hanya hadir 1 dari ${st.total} teknisi (SOLO).`;
+    box.classList.remove('hidden');
+  } else {
+    box.classList.add('hidden');
+  }
 }
 
 function updateKendalaCatBadge(subVal) {
@@ -636,17 +860,15 @@ async function onAuthSuccess(session) {
   initSupabaseRealtime();
 }
 
-// ==================== API HELPERS (JWT PROTECTED + TIMEOUT) ====================
-async function gasGet(action, timeoutMs = 30000) {
+// ==================== API HELPERS ====================
+async function gasGet(pathQuery, timeoutMs = 30000) {
   const token = currentSession?.access_token || '';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const sep = pathQuery.includes('?') ? '&' : '?';
 
   try {
-    const res = await fetch(
-      `${GAS_API_URL}?action=${encodeURIComponent(action)}&token=${encodeURIComponent(token)}`,
-      { signal: controller.signal }
-    );
+    const res = await fetch(`${GAS_API_URL}?action=${pathQuery}${sep}token=${encodeURIComponent(token)}`, { signal: controller.signal });
     const data = await res.json();
     if (data.status !== 'ok') {
       if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
@@ -654,7 +876,7 @@ async function gasGet(action, timeoutMs = 30000) {
     }
     return data;
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Timeout memuat data (>30 detik). Klik tombol Refresh.');
+    if (err.name === 'AbortError') throw new Error('Timeout memuat data (>30 detik). Klik Refresh.');
     throw err;
   } finally {
     clearTimeout(timer);
@@ -679,7 +901,7 @@ async function gasPost(payloadObj, timeoutMs = 45000) {
     }
     return data;
   } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Request timeout (>45 detik). Coba ulangi upload.');
+    if (err.name === 'AbortError') throw new Error('Request timeout (>45 detik). Coba ulangi.');
     throw err;
   } finally {
     clearTimeout(timer);
@@ -690,7 +912,7 @@ async function loadInitialData(options = {}) {
   const preserveView = options.preserveView !== false && periodeInitialized;
   const snap = preserveView ? snapshotFilters() : null;
   try {
-    const data = await gasGet('dashboard');
+    const data = await gasGet(`dashboard&date=${encodeURIComponent(getTodayYMD())}`);
     currentUserRole = data.user?.role || 'viewer';
     const fullName = data.user?.full_name || 'User';
     document.getElementById('userBadgeName').textContent = fullName;
@@ -703,14 +925,23 @@ async function loadInitialData(options = {}) {
 
     allOrders = data.orders || [];
     allTeknisi = data.teknisi || [];
+    allTeams = data.teams || [];
+    allTeamMembers = data.team_members || [];
+    todayRoster = data.roster || [];
+
+    if (currentRosterDate === getTodayYMD()) {
+      seedRosterDraft(todayRoster);
+    }
+
     refreshDropdownOptions();
     if (snap) restoreFilters(snap);
     updateSummaryAndTabCounts();
     renderTable();
     renderTeknisiTable();
-    if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-      renderOverviewAnalytics();
-    }
+    renderTeamMappingTable();
+    renderRosterTable();
+    if (!document.getElementById('viewOverview').classList.contains('hidden')) renderOverviewAnalytics();
+    if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
   } catch (err) {
     Swal.fire('Gagal Memuat Data', err.message, 'error');
   }
@@ -724,9 +955,12 @@ function scheduleRealtimeRefresh() {
 
 function initSupabaseRealtime() {
   if (realtimeChannel) return;
-  realtimeChannel = sbClient.channel('sa-tegal-auth-live')
+  realtimeChannel = sbClient.channel('sa-bts-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'master_teknisi' }, scheduleRealtimeRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'master_tim' }, scheduleRealtimeRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tim_anggota' }, scheduleRealtimeRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'roster_harian' }, scheduleRealtimeRefresh)
     .subscribe();
 }
 
@@ -746,7 +980,7 @@ function refreshDropdownOptions() {
   const years = [...new Set([
     now.getFullYear(),
     ...allOrders.map(o => {
-      const d = new Date(o.date_created || o.booking_date);
+      const d = new Date(o.date_created || getEffectiveBookingDate(o));
       return isNaN(d) ? null : d.getFullYear();
     }).filter(Boolean)
   ])].sort((a, b) => b - a);
@@ -781,6 +1015,22 @@ function refreshDropdownOptions() {
   const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
   syncTomSelectOptionsSafe(tsProduct, prods.map(p => ({ value: p, text: p })), true);
 
+  const timFilterOpts = [
+    { value: '__UNASSIGNED__', text: 'Tanpa Tim' },
+    ...allTeams.filter(t => t.is_active !== false).map(t => ({ value: t.nama_tim, text: `${t.nama_tim} (${t.homebase_sa})` }))
+  ];
+  syncTomSelectOptionsSafe(tsTim, timFilterOpts, true);
+
+  const timDrawerOpts = allTeams.filter(t => t.is_active !== false).map(t => {
+    const st = getTeamRosterStatus(t.id, todayRoster);
+    const members = getTeamMembersList(t.id).map(m => m.nama).join(' / ');
+    return {
+      value: t.id,
+      text: `${t.nama_tim} • ${st.label}${members ? ' — ' + members : ''}`
+    };
+  });
+  syncTomSelectOptionsSafe(tsEditTim, timDrawerOpts, true);
+
   const tekOpts = allTeknisi.filter(t => t.is_active).map(t => ({
     value: t.id,
     text: `${t.nama}${t.nik ? ' (' + t.nik + ')' : ''}`
@@ -788,23 +1038,26 @@ function refreshDropdownOptions() {
   syncTomSelectOptionsSafe(tsEditTeknisi, tekOpts, true);
 }
 
-// ==================== SUMMARY BARU (STRICT HARI INI + PS 4 ITEM) ====================
+// ==================== PERIOD & SUMMARY ====================
 function getOrderCandidateDates(order) {
   const mode = tsDateField ? (tsDateField.getValue() || 'any') : 'any';
   const effStDate = getEffectiveStatusDate(order);
+  const effBkDate = getEffectiveBookingDate(order);
+  const effPsDate = getEffectivePsDate(order);
   const rawList = [];
   if (mode === 'status_date') {
     if (effStDate) rawList.push(effStDate);
   } else if (mode === 'date_created') {
     if (order.date_created) rawList.push(order.date_created);
   } else if (mode === 'ps_date') {
-    const ps = getEffectivePsDate(order);
-    if (ps) rawList.push(ps);
+    if (effPsDate) rawList.push(effPsDate);
+  } else if (mode === 'booking_date') {
+    if (effBkDate) rawList.push(effBkDate);
   } else {
     if (effStDate) rawList.push(effStDate);
     if (order.date_created) rawList.push(order.date_created);
-    const ps = getEffectivePsDate(order);
-    if (ps) rawList.push(ps);
+    if (effPsDate) rawList.push(effPsDate);
+    if (effBkDate) rawList.push(effBkDate);
   }
   return rawList.map(s => new Date(s)).filter(d => !isNaN(d));
 }
@@ -813,22 +1066,17 @@ function matchesPeriode(order) {
   const hasRange = selectedDateRange.length >= 1;
   const yrs = tsYear ? tsYear.getValue() : [];
   const mos = tsMonth ? tsMonth.getValue() : [];
-
   if (!hasRange && yrs.length === 0 && mos.length === 0) return true;
 
   const dates = getOrderCandidateDates(order);
   if (dates.length === 0) return false;
 
-  // Prioritas 1: Pilihan Tanggal / Rentang Tanggal Flatpickr (mendukung 1 tanggal maupun 2 tanggal)
   if (hasRange) {
-    const start = new Date(selectedDateRange[0]);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(selectedDateRange[selectedDateRange.length === 2 ? 1 : 0]);
-    end.setHours(23, 59, 59, 999);
+    const start = new Date(selectedDateRange[0]); start.setHours(0, 0, 0, 0);
+    const end = new Date(selectedDateRange[selectedDateRange.length === 2 ? 1 : 0]); end.setHours(23, 59, 59, 999);
     return dates.some(d => d >= start && d <= end);
   }
 
-  // Prioritas 2: Filter Multi-Select Tahun & Bulan
   return dates.some(d => {
     const okY = yrs.length === 0 || yrs.includes(String(d.getFullYear()));
     const okM = mos.length === 0 || mos.includes(String(d.getMonth() + 1));
@@ -841,7 +1089,6 @@ function updateSummaryAndTabCounts() {
   const selectedWzs = tsWz ? tsWz.getValue() : [];
   const selectedProds = tsProduct ? tsProduct.getValue() : [];
 
-  // 1. Tab Counter
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, LAINNYA: 0 };
   let tabTotal = 0;
 
@@ -861,10 +1108,6 @@ function updateSummaryAndTabCounts() {
   const elAll = document.getElementById('cntALL');
   if (elAll) elAll.textContent = tabTotal;
 
-  // 2. Summary Baru:
-  //    - OPEN: Bulan berjalan & mengikuti Tab Jenis Pekerjaan aktif
-  //    - PS: STRICT HARI INI SAJA (misal tgl 17 saja), breakdown 4 item: INDIHOME, HSI, PDA, MODIFIKASI
-  //    - KENDALA: STRICT HARI INI SAJA & mengikuti Tab Jenis Pekerjaan aktif + sub-kendala
   const now = new Date();
   const curYear = now.getFullYear();
   const curMonth = now.getMonth();
@@ -886,31 +1129,21 @@ function updateSummaryAndTabCounts() {
     const psYMD = isoToLocalYMD(getEffectivePsDate(o));
     const statusYMD = isoToLocalYMD(getEffectiveStatusDate(o));
 
-    // PS Hari Berjalan (Strict Hari Ini — Manual PS / KPRO COMP_DATE_TESTING_BROADBAND / XPRO TGL_PS / BIMA Status Date)
     if (effStatus === 'PS' && psYMD === todayYMD) {
       const prod = String(o.product_name || '').toUpperCase();
       const sc = String(o.sc_normalized || '').toUpperCase();
-      if (o.order_category === 'PDA') {
-        psPda++;
-      } else if (o.order_category === 'MO') {
-        psMo++;
-      } else if (prod === 'HSI' || sc.startsWith('SC')) {
-        psHsi++;
-      } else if (prod === 'INDIHOME' || /^(AO|DO)/.test(sc)) {
-        psIndihome++;
-      }
+      if (o.order_category === 'PDA') psPda++;
+      else if (o.order_category === 'MO') psMo++;
+      else if (prod === 'HSI' || sc.startsWith('SC')) psHsi++;
+      else if (prod === 'INDIHOME' || /^(AO|DO)/.test(sc)) psIndihome++;
     }
 
-    // OPEN & KENDALA mengikuti Tab Jenis Pekerjaan aktif
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return;
 
-    const createdDate = new Date(o.date_created || o.booking_date);
+    const createdDate = new Date(o.date_created || getEffectiveBookingDate(o));
     const isCurrentMonth = !isNaN(createdDate) && createdDate.getFullYear() === curYear && createdDate.getMonth() === curMonth;
 
-    if (effStatus === 'OPEN' && isCurrentMonth) {
-      openBulanBerjalan++;
-    }
-
+    if (effStatus === 'OPEN' && isCurrentMonth) openBulanBerjalan++;
     if (needsWorkfailAttention(o)) atensiCount++;
 
     if (effStatus !== 'PS' && effStatus !== 'CANCELED') {
@@ -931,9 +1164,8 @@ function updateSummaryAndTabCounts() {
     }
   });
 
-  const elAtensi = document.getElementById('atensiCountBadge');
-  if (elAtensi) elAtensi.textContent = atensiCount;
   const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('atensiCountBadge', atensiCount);
   setTxt('cntLate3', cLate3);
   setTxt('cntLate2', cLate2);
   setTxt('cntLate1', cLate1);
@@ -941,33 +1173,752 @@ function updateSummaryAndTabCounts() {
   setTxt('cntHPlus', cHPlus);
 
   const activeCatName = CAT_LABELS[currentCategory] || currentCategory;
-  document.getElementById('sumOpenMonth').textContent = openBulanBerjalan;
-  document.getElementById('sumOpenMeta').textContent = `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`;
-
-  document.getElementById('psIndihomeToday').textContent = psIndihome;
-  document.getElementById('psHsiToday').textContent = psHsi;
-  document.getElementById('psPdaToday').textContent = psPda;
-  document.getElementById('psMoToday').textContent = psMo;
-  document.getElementById('sumPsTodayTotal').textContent = psIndihome + psHsi + psPda + psMo;
-
-  document.getElementById('sumKendalaToday').textContent = kendalaHariIni;
-  document.getElementById('sumKendalaMeta').textContent = activeCatName;
+  setTxt('sumOpenMonth', openBulanBerjalan);
+  setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
+  setTxt('psIndihomeToday', psIndihome);
+  setTxt('psHsiToday', psHsi);
+  setTxt('psPdaToday', psPda);
+  setTxt('psMoToday', psMo);
+  setTxt('sumPsTodayTotal', psIndihome + psHsi + psPda + psMo);
+  setTxt('sumKendalaToday', kendalaHariIni);
+  setTxt('sumKendalaMeta', activeCatName);
 
   const subContainer = document.getElementById('sumSubKendalaList');
   const sortedSubs = Object.entries(subKendalaTodayMap).sort((a, b) => b[1] - a[1]);
-  if (sortedSubs.length === 0) {
-    subContainer.innerHTML = `<span class="text-[11px] ta-text-muted">—</span>`;
+  subContainer.innerHTML = sortedSubs.length === 0
+    ? `<span class="text-[11px] ta-text-muted">—</span>`
+    : sortedSubs.map(([sub, cnt]) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ta-card text-[#d98a00]">
+          <span>${esc(sub)}</span>
+          <span class="px-1.5 rounded bg-[#ffae1f]/20 font-mono text-[10px] ta-text-strong">${cnt}</span>
+        </span>`).join('');
+}
+
+// ==================== ANALISA TIM (POINT 4) ====================
+function getTaPeriodBounds() {
+  const mode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
+  const now = new Date();
+  if (mode === 'today') {
+    const s = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const e = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    return { start: s, end: e, label: s.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) };
+  }
+  if (mode === 'mtd_h1') {
+    const endDay = Math.max(1, now.getDate() - 1);
+    const s = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const e = new Date(now.getFullYear(), now.getMonth(), endDay, 23, 59, 59, 999);
+    return { start: s, end: e, label: `1–${endDay} ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()} (H-1)` };
+  }
+  if (mode === 'month') {
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const s = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    const e = new Date(now.getFullYear(), now.getMonth(), lastDay, 23, 59, 59, 999);
+    return { start: s, end: e, label: `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}` };
+  }
+  if (mode === 'range' && taDateRange.length >= 1) {
+    const s = new Date(taDateRange[0]); s.setHours(0, 0, 0, 0);
+    const e = new Date(taDateRange[taDateRange.length === 2 ? 1 : 0]); e.setHours(23, 59, 59, 999);
+    const f = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+    return { start: s, end: e, label: taDateRange.length === 2 ? `${f(s)} – ${f(e)}` : f(s) };
+  }
+  return { start: null, end: null, label: 'Semua Periode' };
+}
+
+function sortTeamAnalysis(col) {
+  if (taSortCol === col) {
+    taSortDir = taSortDir === 'desc' ? 'asc' : 'desc';
   } else {
-    subContainer.innerHTML = sortedSubs.map(([sub, cnt]) => `
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ta-card text-[#d98a00]">
-        <span>${sub}</span>
-        <span class="px-1.5 rounded bg-[#ffae1f]/20 font-mono text-[10px] ta-text-strong">${cnt}</span>
-      </span>
-    `).join('');
+    taSortCol = col;
+    taSortDir = col === 'nama' ? 'asc' : 'desc';
+  }
+  renderTeamAnalysis();
+}
+
+function renderTeamAnalysis() {
+  const { start, end, label } = getTaPeriodBounds();
+  const lblEl = document.getElementById('taPeriodLabel');
+  if (lblEl) lblEl.textContent = label;
+
+  const selSAs = tsTaSA ? tsTaSA.getValue() : [];
+  const selCat = tsTaCategory ? tsTaCategory.getValue() : 'ALL';
+  const selRoster = tsTaRoster ? tsTaRoster.getValue() : [];
+  const q = (document.getElementById('taSearch')?.value || '').trim().toLowerCase();
+
+  const inRange = (isoStr) => {
+    if (!start || !end) return true;
+    if (!isoStr) return false;
+    const d = new Date(isoStr);
+    return !isNaN(d) && d >= start && d <= end;
+  };
+
+  // Siapkan bucket untuk seluruh tim aktif + order unassigned
+  const statsMap = new Map();
+  allTeams.filter(t => t.is_active !== false).forEach(t => {
+    const members = getTeamMembersList(t.id);
+    const roster = getTeamRosterStatus(t.id, todayRoster);
+    statsMap.set(t.id, {
+      id: t.id,
+      nama: t.nama_tim,
+      area: t.homebase_sa,
+      sto: t.sto || '',
+      mitra: t.mitra || '',
+      members: members.map(m => m.nama),
+      roster: roster,
+      total: 0, open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
+      late1: 0, late2: 0, late3: 0, cr: 0, load: 0
+    });
+  });
+
+  const unassigned = { open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0, late1: 0, late2: 0, late3: 0, total: 0 };
+
+  allOrders.forEach(o => {
+    if (selCat !== 'ALL' && o.order_category !== selCat) return;
+    if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
+
+    const st = getEffectiveStatus(o);
+    let include = false;
+    if (st === 'OPEN') {
+      // Open selalu menampilkan backlog aktif (carryover termasuk)
+      include = true;
+    } else if (st === 'PS') {
+      include = inRange(getEffectivePsDate(o) || o.date_created);
+    } else if (st === 'KENDALA') {
+      include = inRange(getEffectiveStatusDate(o) || o.updated_at || o.date_created);
+    } else {
+      include = inRange(getEffectiveStatusDate(o) || o.date_created);
+    }
+    if (!include) return;
+
+    const team = getOrderTeam(o);
+    let bucketObj = null;
+    if (team && statsMap.has(team.id)) {
+      bucketObj = statsMap.get(team.id);
+    } else if (team) {
+      // Tim nonaktif yang masih punya order historis
+      const members = getTeamMembersList(team.id);
+      bucketObj = {
+        id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
+        members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
+        total: 0, open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
+        late1: 0, late2: 0, late3: 0, cr: 0, load: 0
+      };
+      statsMap.set(team.id, bucketObj);
+    } else {
+      bucketObj = unassigned;
+    }
+
+    bucketObj.total++;
+    if (st === 'OPEN') bucketObj.open++;
+    else if (st === 'PS') bucketObj.ps++;
+    else if (st === 'KENDALA') bucketObj.kendala++;
+    else if (st === 'BELUM PI') bucketObj.belumPi++;
+    else if (st === 'CANCELED') bucketObj.canceled++;
+
+    if (st !== 'PS' && st !== 'CANCELED') {
+      const { bucket } = getSlaPriority(o);
+      if (bucket === 'LATE > 3 Hari') bucketObj.late3++;
+      else if (bucket === 'LATE > 2 Hari') bucketObj.late2++;
+      else if (bucket === 'LATE > 1 Hari') bucketObj.late1++;
+    }
+  });
+
+  // Filter & hitung CR% + Rasio beban kerja
+  let rows = Array.from(statsMap.values()).filter(r => {
+    if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
+    if (selRoster.length > 0 && !selRoster.includes(r.roster.code)) return false;
+    if (q) {
+      const hay = `${r.nama} ${r.area} ${r.sto} ${r.mitra} ${r.members.join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).map(r => {
+    const denom = r.ps + r.open + r.kendala;
+    r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : 0;
+    const activeWork = r.open + r.kendala + r.ps;
+    r.load = r.roster.present > 0 ? (activeWork / r.roster.present) : activeWork;
+    return r;
+  });
+
+  rows.sort((a, b) => {
+    const dir = taSortDir === 'asc' ? 1 : -1;
+    if (taSortCol === 'nama') return a.nama.localeCompare(b.nama) * dir;
+    return ((a[taSortCol] || 0) - (b[taSortCol] || 0)) * dir;
+  });
+
+  // Hitung KPI Header
+  const fullCnt = rows.filter(r => r.roster.code === 'FULL').length;
+  const soloCnt = rows.filter(r => r.roster.code === 'SOLO').length;
+  const absenCnt = rows.filter(r => r.roster.code === 'ABSEN').length;
+  const totAssigned = rows.reduce((s, r) => s + r.total, 0);
+  const totOpen = rows.reduce((s, r) => s + r.open, 0);
+  const totPs = rows.reduce((s, r) => s + r.ps, 0);
+  const totKendala = rows.reduce((s, r) => s + r.kendala, 0);
+  const totPi = rows.reduce((s, r) => s + r.belumPi, 0);
+  const totBatal = rows.reduce((s, r) => s + r.canceled, 0);
+  const totL1 = rows.reduce((s, r) => s + r.late1, 0);
+  const totL2 = rows.reduce((s, r) => s + r.late2, 0);
+  const totL3 = rows.reduce((s, r) => s + r.late3, 0);
+  const totCr = (totPs + totOpen + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totKendala)) * 100) : 0;
+
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('taKpiTeams', rows.length);
+  setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt} • ABSEN ${absenCnt}`);
+  setTxt('taKpiAssigned', totAssigned);
+  setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total}`);
+  setTxt('taKpiOpen', totOpen);
+  setTxt('taKpiAgingMeta', `>1H: ${totL1} • >2H: ${totL2} • >3H: ${totL3}`);
+  setTxt('taKpiPs', totPs);
+  setTxt('taKpiKendala', totKendala);
+  setTxt('taKpiCrMeta', `CR: ${totCr}%`);
+
+  const tbody = document.getElementById('teamAnalysisBody');
+  const tfoot = document.getElementById('teamAnalysisFoot');
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
+  } else {
+    tbody.innerHTML = rows.map((r, i) => {
+      const barColor = r.cr >= 70 ? '#13deb9' : (r.cr >= 40 ? '#ffae1f' : '#fa896b');
+      const membersStr = r.members.length > 0 ? r.members.map(esc).join(' • ') : '<span class="opacity-50">—</span>';
+      const teamArg = encodeURIComponent(r.nama);
+      return `<tr class="ta-row transition-colors">
+        <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
+        <td class="py-3 px-3">
+          <div class="font-bold ta-text-strong">${esc(r.nama)}${r.mitra ? ` <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(r.mitra)}</span>` : ''}</div>
+          <div class="text-[11px] ta-text-muted mt-0.5">${membersStr}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-semibold ta-text-strong">${esc(r.area)}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(r.sto || '-')}</div>
+        </td>
+        <td class="py-3 px-3">${rosterBadgeHtml(r.roster)}</td>
+        <td class="py-3 px-3 text-center font-bold ta-text-strong tabular-nums">
+          <button type="button" onclick="drilldownTeam('${teamArg}', '')" class="hover:text-[#5d87ff] hover:underline">${r.total}</button>
+        </td>
+        <td class="py-3 px-3 text-center font-bold tabular-nums">
+          <button type="button" onclick="drilldownTeam('${teamArg}', 'OPEN')" class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition">${r.open}</button>
+        </td>
+        <td class="py-3 px-3 text-center font-bold tabular-nums">
+          <button type="button" onclick="drilldownTeam('${teamArg}', 'PS')" class="px-2 py-0.5 rounded tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition">${r.ps}</button>
+        </td>
+        <td class="py-3 px-3 text-center font-bold tabular-nums">
+          <button type="button" onclick="drilldownTeam('${teamArg}', 'KENDALA')" class="px-2 py-0.5 rounded tile-amber text-[#d98a00] hover:bg-[#ffae1f] hover:text-white transition">${r.kendala}</button>
+        </td>
+        <td class="py-3 px-3 text-center ta-text-muted font-mono text-[11px] tabular-nums">${r.belumPi} / ${r.canceled}</td>
+        <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">
+          <span class="text-[#d98a00] font-semibold">${r.late1}</span> /
+          <span class="text-[#fa896b] font-semibold">${r.late2}</span> /
+          <span class="text-rose-500 font-bold">${r.late3}</span>
+        </td>
+        <td class="py-3 px-3">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-2 rounded-full ta-subtle overflow-hidden">
+              <div class="h-full rounded-full" style="width:${r.cr}%; background:${barColor}"></div>
+            </div>
+            <span class="font-mono font-bold text-[11px] tabular-nums w-9 text-right">${r.cr}%</span>
+          </div>
+        </td>
+        <td class="py-3 px-3 text-center font-mono font-semibold tabular-nums">${r.roster.present > 0 ? r.load.toFixed(1) : '—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  tfoot.innerHTML = `
+    <tr>
+      <td colspan="4" class="py-3 px-3 text-right uppercase text-[11px] tracking-wider">Total Assigned</td>
+      <td class="py-3 px-3 text-center tabular-nums">${totAssigned}</td>
+      <td class="py-3 px-3 text-center text-[#5d87ff] tabular-nums">${totOpen}</td>
+      <td class="py-3 px-3 text-center text-[#0fa98c] tabular-nums">${totPs}</td>
+      <td class="py-3 px-3 text-center text-[#d98a00] tabular-nums">${totKendala}</td>
+      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totPi} / ${totBatal}</td>
+      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totL1} / ${totL2} / ${totL3}</td>
+      <td class="py-3 px-3 font-mono text-[11px] text-right">${totCr}%</td>
+      <td class="py-3 px-3 text-center">—</td>
+    </tr>
+    <tr class="tile-red text-[#fa896b]">
+      <td colspan="4" class="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider">Unassigned (Tanpa Tim)</td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', '')" class="hover:underline">${unassigned.total}</button></td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OPEN')" class="hover:underline">${unassigned.open}</button></td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'PS')" class="hover:underline">${unassigned.ps}</button></td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'KENDALA')" class="hover:underline">${unassigned.kendala}</button></td>
+      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.belumPi} / ${unassigned.canceled}</td>
+      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.late1} / ${unassigned.late2} / ${unassigned.late3}</td>
+      <td colspan="2" class="py-2.5 px-3 text-right text-[11px] font-medium">—</td>
+    </tr>`;
+
+  renderTeamChart(rows.slice(0, 15));
+}
+
+function drilldownTeam(encodedTeam, statusVal) {
+  const teamKey = decodeURIComponent(encodedTeam);
+  suppressFilterEvents = true;
+  try {
+    [tsYear, tsMonth, tsSA, tsWz, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+    if (fpDateRange) fpDateRange.clear();
+    selectedDateRange = [];
+    document.getElementById('btnClearDateRange')?.classList.add('hidden');
+    document.getElementById('searchInput').value = '';
+    if (tsTim) tsTim.setValue([teamKey], true);
+    if (tsStatus) tsStatus.setValue(statusVal ? [statusVal] : [], true);
+    const cat = tsTaCategory ? tsTaCategory.getValue() : 'ALL';
+    currentCategory = cat;
+    document.querySelectorAll('.cat-tab').forEach(btn => {
+      const active = btn.dataset.cat === cat;
+      btn.className = active
+        ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+        : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+    });
+    currentPage = 1;
+  } finally {
+    suppressFilterEvents = false;
+  }
+  switchView('orders');
+  updateSummaryAndTabCounts();
+  renderTable();
+}
+
+function renderTeamChart(topRows) {
+  if (typeof ApexCharts === 'undefined') return;
+  const dark = isDarkMode();
+  const gridColor = dark ? '#2d384e' : '#e5eaef';
+  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+
+  if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
+  const h = Math.max(280, topRows.length * 34 + 60);
+  chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
+    chart: { type: 'bar', stacked: true, height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
+    theme: { mode: dark ? 'dark' : 'light' },
+    series: [
+      { name: 'PS', data: topRows.map(r => r.ps) },
+      { name: 'Open', data: topRows.map(r => r.open) },
+      { name: 'Kendala', data: topRows.map(r => r.kendala) }
+    ],
+    colors: ['#13deb9', '#5d87ff', '#ffae1f'],
+    plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '60%' } },
+    dataLabels: { enabled: false },
+    xaxis: { categories: topRows.map(r => r.nama), axisBorder: { color: gridColor } },
+    grid: { borderColor: gridColor, strokeDashArray: 4 },
+    legend: { position: 'top', horizontalAlign: 'right' },
+    noData: { text: 'Belum ada data', style: { color: foreColor } }
+  });
+  chartTeamBar.render();
+}
+
+// ==================== TIM & ROSTER VIEW (POINT 3) ====================
+function switchTeamTab(tab) {
+  const isRoster = tab === 'roster';
+  document.getElementById('panelRosterDaily').classList.toggle('hidden', !isRoster);
+  document.getElementById('panelTeamMapping').classList.toggle('hidden', isRoster);
+  document.getElementById('rosterSummaryChips').classList.toggle('hidden', !isRoster);
+
+  document.getElementById('tabRosterDaily').className = isRoster
+    ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+    : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+  document.getElementById('tabTeamMapping').className = !isRoster
+    ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+    : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+
+  if (isRoster) renderRosterTable();
+  else renderTeamMappingTable();
+}
+
+function seedRosterDraft(rosterRows) {
+  rosterDraftMap = {};
+  (rosterRows || []).forEach(r => {
+    rosterDraftMap[r.teknisi_id] = {
+      tim_id: r.tim_id || null,
+      status_hadir: r.status_hadir || 'HADIR',
+      catatan: r.catatan || ''
+    };
+  });
+}
+
+async function loadRosterForDate(dateStr) {
+  try {
+    const out = await gasGet(`roster&date=${encodeURIComponent(dateStr)}`);
+    if (dateStr === getTodayYMD()) todayRoster = out.roster || [];
+    seedRosterDraft(out.roster || []);
+    renderRosterTable();
+  } catch (err) {
+    Swal.fire('Gagal Memuat Roster', err.message, 'error');
   }
 }
 
-// ==================== ANALYTICS OVERVIEW (INDEPENDENT PERIOD + MTD 1..H-1 KPRO INDIHOME) ====================
+function setRosterStatus(tekId, timId, statusVal) {
+  if (currentUserRole !== 'admin') return;
+  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: statusVal, catatan: '' };
+  cur.tim_id = timId || cur.tim_id || null;
+  cur.status_hadir = statusVal;
+  rosterDraftMap[tekId] = cur;
+  renderRosterTable();
+}
+
+function setRosterNote(tekId, timId, noteVal) {
+  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: 'HADIR', catatan: '' };
+  cur.tim_id = timId || cur.tim_id || null;
+  cur.catatan = noteVal;
+  rosterDraftMap[tekId] = cur;
+}
+
+function markAllRosterPresent() {
+  allTeknisi.filter(t => t.is_active).forEach(t => {
+    const mappedTeam = getTeamByTeknisiId(t.id);
+    rosterDraftMap[t.id] = {
+      tim_id: mappedTeam ? mappedTeam.id : null,
+      status_hadir: 'HADIR',
+      catatan: (rosterDraftMap[t.id]?.catatan) || ''
+    };
+  });
+  renderRosterTable();
+}
+
+async function copyRosterFromPrevDay() {
+  Swal.fire({ title: 'Menyalin H-1...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const out = await gasPost({ action: 'copy_roster_prev', target_date: currentRosterDate });
+    if (!out.source_date) {
+      return Swal.fire('Info', 'Belum ada roster tanggal sebelumnya.', 'info');
+    }
+    await loadRosterForDate(currentRosterDate);
+    Swal.fire({ icon: 'success', title: `Salin ${out.source_date}`, text: `${out.copied} data teknisi disalin.`, timer: 1300, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  }
+}
+
+async function saveRosterChanges() {
+  const rows = [];
+  allTeknisi.filter(t => t.is_active).forEach(t => {
+    const draft = rosterDraftMap[t.id];
+    if (!draft) return;
+    const mappedTeam = getTeamByTeknisiId(t.id);
+    rows.push({
+      teknisi_id: t.id,
+      tim_id: draft.tim_id || (mappedTeam ? mappedTeam.id : null),
+      status_hadir: draft.status_hadir || 'HADIR',
+      catatan: draft.catatan || null
+    });
+  });
+
+  if (rows.length === 0) {
+    return Swal.fire('Info', 'Pilih status kehadiran minimal 1 teknisi terlebih dahulu.', 'info');
+  }
+
+  Swal.fire({ title: 'Menyimpan Roster...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    await gasPost({ action: 'upsert_roster', tanggal: currentRosterDate, rows });
+    if (currentRosterDate === getTodayYMD()) {
+      const fresh = await gasGet(`roster&date=${encodeURIComponent(currentRosterDate)}`);
+      todayRoster = fresh.roster || [];
+      seedRosterDraft(todayRoster);
+    }
+    refreshDropdownOptions();
+    renderRosterTable();
+    renderTable();
+    Swal.fire({ icon: 'success', title: 'Roster Tersimpan', timer: 1000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  }
+}
+
+function getDraftRosterArray() {
+  return Object.entries(rosterDraftMap).map(([teknisi_id, v]) => ({
+    teknisi_id, tim_id: v.tim_id, status_hadir: v.status_hadir, catatan: v.catatan
+  }));
+}
+
+function renderRosterTable() {
+  const tbody = document.getElementById('rosterTableBody');
+  const chips = document.getElementById('rosterSummaryChips');
+  if (!tbody) return;
+
+  const isAdmin = currentUserRole === 'admin';
+  const selSAs = tsRosterSA ? tsRosterSA.getValue() : [];
+  const q = (document.getElementById('rosterSearch')?.value || '').trim().toLowerCase();
+  const draftArr = getDraftRosterArray();
+
+  // Summary chips
+  const activeTeks = allTeknisi.filter(t => t.is_active);
+  let cHadir = 0, cBackup = 0, cOff = 0;
+  activeTeks.forEach(t => {
+    const d = rosterDraftMap[t.id];
+    if (!d) return;
+    if (d.status_hadir === 'HADIR') cHadir++;
+    else if (d.status_hadir === 'BACKUP') cBackup++;
+    else cOff++;
+  });
+  let cFull = 0, cSolo = 0, cAbsen = 0;
+  allTeams.filter(t => t.is_active !== false).forEach(t => {
+    const st = getTeamRosterStatus(t.id, draftArr);
+    if (st.code === 'FULL') cFull++;
+    else if (st.code === 'SOLO') cSolo++;
+    else if (st.code === 'ABSEN') cAbsen++;
+  });
+
+  if (chips) {
+    chips.innerHTML = `
+      <span class="px-2 py-0.5 rounded tile-green text-[#0fa98c]">Hadir: ${cHadir}</span>
+      <span class="px-2 py-0.5 rounded tile-blue text-[#5d87ff]">Backup: ${cBackup}</span>
+      <span class="px-2 py-0.5 rounded tile-red text-[#fa896b]">Absen/Off: ${cOff}</span>
+      <span class="px-2 py-0.5 rounded ta-subtle border ta-text-strong">FULL ${cFull} • SOLO ${cSolo} • ABSEN ${cAbsen}</span>`;
+  }
+
+  const rowsHtml = [];
+
+  // 1) Baris per tim
+  allTeams.filter(t => t.is_active !== false).forEach(tim => {
+    if (selSAs.length > 0 && !selSAs.includes(tim.homebase_sa)) return;
+    const members = getTeamMembersList(tim.id).filter(m => m.is_active !== false);
+    const matchesQuery = !q || tim.nama_tim.toLowerCase().includes(q) ||
+      members.some(m => m.nama.toLowerCase().includes(q) || String(m.nik || '').includes(q));
+    if (!matchesQuery) return;
+
+    const st = getTeamRosterStatus(tim.id, draftArr);
+    if (members.length === 0) {
+      rowsHtml.push(`<tr class="ta-row opacity-70">
+        <td class="py-3 px-3"><div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div></td>
+        <td class="py-3 px-3"><div class="font-semibold">${esc(tim.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(tim.sto || '-')}</div></td>
+        <td colspan="3" class="py-3 px-3 ta-text-muted text-[11px]">Belum ada teknisi. Atur di tab Mapping Tim.</td>
+      </tr>`);
+      return;
+    }
+
+    members.forEach((m, idx) => {
+      const d = rosterDraftMap[m.teknisi_id] || { status_hadir: '', catatan: '' };
+      const btns = ROSTER_STATUSES.map(sv => `
+        <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.teknisi_id}', '${tim.id}', '${sv}')"
+          class="att-btn ${d.status_hadir === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+      rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
+        <td class="py-2.5 px-3 align-middle">
+          ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
+        </td>
+        <td class="py-2.5 px-3 align-middle">
+          ${idx === 0 ? `<div class="font-semibold">${esc(tim.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(tim.sto || '-')}</div>` : ''}
+        </td>
+        <td class="py-2.5 px-3 align-middle">
+          <div class="font-semibold ta-text-strong">${esc(m.nama)}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(m.nik || '-')} • ${m.peran}</div>
+        </td>
+        <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
+        <td class="py-2.5 px-3 align-middle">
+          <input type="text" ${isAdmin ? '' : 'disabled'} value="${esc(d.catatan || '')}"
+            oninput="setRosterNote('${m.teknisi_id}', '${tim.id}', this.value)"
+            placeholder="Catatan..." class="w-full px-2.5 py-1.5 text-[11px] ta-input rounded-md" />
+        </td>
+      </tr>`);
+    });
+  });
+
+  // 2) Teknisi yang belum masuk tim mana pun
+  const mappedIds = new Set(allTeamMembers.map(m => m.teknisi_id));
+  const unmapped = activeTeks.filter(t => !mappedIds.has(t.id)).filter(t =>
+    !q || t.nama.toLowerCase().includes(q) || String(t.nik || '').includes(q)
+  );
+  if (selSAs.length === 0 && unmapped.length > 0) {
+    unmapped.forEach((t, idx) => {
+      const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
+      const btns = ROSTER_STATUSES.map(sv => `
+        <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${t.id}', '', '${sv}')"
+          class="att-btn ${d.status_hadir === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+      rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
+        <td class="py-2.5 px-3 align-middle">${idx === 0 ? '<span class="px-2 py-0.5 rounded ta-subtle border text-[10px] font-bold ta-text-muted">TANPA TIM</span>' : ''}</td>
+        <td class="py-2.5 px-3 align-middle ta-text-muted">—</td>
+        <td class="py-2.5 px-3 align-middle"><div class="font-semibold ta-text-strong">${esc(t.nama)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(t.nik || '-')}</div></td>
+        <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
+        <td class="py-2.5 px-3 align-middle">
+          <input type="text" ${isAdmin ? '' : 'disabled'} value="${esc(d.catatan || '')}"
+            oninput="setRosterNote('${t.id}', '', this.value)"
+            placeholder="Catatan..." class="w-full px-2.5 py-1.5 text-[11px] ta-input rounded-md" />
+        </td>
+      </tr>`);
+    });
+  }
+
+  tbody.innerHTML = rowsHtml.length > 0
+    ? rowsHtml.join('')
+    : `<tr><td colspan="5" class="py-10 text-center ta-text-muted">Belum ada data teknisi / tim.</td></tr>`;
+}
+
+function renderTeamMappingTable() {
+  const tbody = document.getElementById('teamMappingBody');
+  if (!tbody) return;
+  const isAdmin = currentUserRole === 'admin';
+  const selSAs = tsMapSA ? tsMapSA.getValue() : [];
+  const q = (document.getElementById('mapSearch')?.value || '').trim().toLowerCase();
+
+  const filtered = allTeams.filter(t => {
+    if (selSAs.length > 0 && !selSAs.includes(t.homebase_sa)) return false;
+    if (q) {
+      const members = getTeamMembersList(t.id).map(m => m.nama).join(' ');
+      if (!`${t.nama_tim} ${t.homebase_sa} ${t.sto || ''} ${t.mitra || ''} ${members}`.toLowerCase().includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center ta-text-muted">Belum ada tim.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((t, i) => {
+    const members = getTeamMembersList(t.id);
+    const m1 = members[0] || null;
+    const m2 = members[1] || null;
+    const tipeBadge = members.length === 2
+      ? '<span class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] text-[10px] font-bold">PAIR</span>'
+      : (members.length === 1
+          ? '<span class="px-2 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-bold">SOLO</span>'
+          : '<span class="px-2 py-0.5 rounded ta-subtle border ta-text-muted text-[10px] font-bold">KOSONG</span>');
+
+    return `<tr class="ta-row transition-colors">
+      <td class="py-3 px-3 text-center ta-text-muted font-mono">${i + 1}</td>
+      <td class="py-3 px-3 font-bold ta-text-strong">${esc(t.nama_tim)}</td>
+      <td class="py-3 px-3"><div class="font-semibold">${esc(t.homebase_sa)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(t.sto || '-')}</div></td>
+      <td class="py-3 px-3 ta-text-muted">${esc(t.mitra || '—')}</td>
+      <td class="py-3 px-3 text-center">${tipeBadge}</td>
+      <td class="py-3 px-3">${m1 ? `<div class="font-semibold ta-text-strong">${esc(m1.nama)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(m1.nik || '-')}</div>` : '<span class="ta-text-muted">—</span>'}</td>
+      <td class="py-3 px-3">${m2 ? `<div class="font-semibold ta-text-strong">${esc(m2.nama)}</div><div class="text-[10px] ta-text-muted font-mono">${esc(m2.nik || '-')}</div>` : '<span class="ta-text-muted">—</span>'}</td>
+      <td class="py-3 px-3">
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${t.is_active ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30' : 'bg-slate-500/15 text-slate-500 border-slate-500/30'}">
+          ${t.is_active ? 'AKTIF' : 'OFF'}
+        </span>
+      </td>
+      ${isAdmin ? `<td class="py-3 px-3 text-right space-x-1">
+        <button type="button" onclick="openTeamModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" onclick="deleteTeam('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#fa896b] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
+      </td>` : ''}
+    </tr>`;
+  }).join('');
+}
+
+async function openTeamModal(editId = null) {
+  const existing = editId ? allTeams.find(t => t.id === editId) : null;
+  const members = editId ? getTeamMembersList(editId) : [];
+  const tekOptions = allTeknisi.filter(t => t.is_active).map(t => {
+    const owner = getTeamByTeknisiId(t.id);
+    const note = owner && owner.id !== editId ? ` (${owner.nama_tim})` : '';
+    return { value: t.id, text: `${t.nama}${t.nik ? ' - ' + t.nik : ''}${note}` };
+  });
+
+  let tsAreaSwal, tsStoSwal, tsM1, tsM2;
+  const { value: fv } = await Swal.fire({
+    title: existing ? 'Edit Tim' : 'Tambah Tim',
+    width: 480,
+    html: `
+      <div class="text-left space-y-3 mt-2 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">Nama Tim</label>
+          <input id="swalTimNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="TIM TEG 01" value="${esc(existing?.nama_tim || '')}">
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-semibold mb-1">Area</label>
+            <select id="swalTimArea"></select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">STO</label>
+            <select id="swalTimSto"></select>
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">Mitra</label>
+          <input id="swalTimMitra" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="TA / PT ..." value="${esc(existing?.mitra || '')}">
+        </div>
+        <div class="pt-2 border-t ta-border space-y-2.5">
+          <div>
+            <label class="block font-semibold mb-1">Teknisi 1 (Leader)</label>
+            <select id="swalTimM1"></select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Teknisi 2 (Opsional)</label>
+            <select id="swalTimM2"></select>
+          </div>
+        </div>
+      </div>
+    `,
+    didOpen: () => {
+      const updateStos = (sa) => {
+        const list = SA_MAPPING[sa] || [];
+        tsStoSwal.clearOptions();
+        list.forEach(s => tsStoSwal.addOption({ value: s, text: s }));
+        tsStoSwal.refreshOptions(false);
+        if (existing?.sto && list.includes(existing.sto)) tsStoSwal.setValue(existing.sto, true);
+        else if (list[0]) tsStoSwal.setValue(list[0], true);
+      };
+      tsAreaSwal = new TomSelect('#swalTimArea', {
+        options: SA_LIST.map(s => ({ value: s, text: s })),
+        items: [existing?.homebase_sa || 'TEGAL'],
+        onChange: (val) => updateStos(val)
+      });
+      tsStoSwal = new TomSelect('#swalTimSto', { options: [], allowEmptyOption: true, placeholder: 'STO' });
+      updateStos(existing?.homebase_sa || 'TEGAL');
+      tsM1 = new TomSelect('#swalTimM1', { options: tekOptions, allowEmptyOption: true, placeholder: 'Pilih Teknisi 1' });
+      tsM2 = new TomSelect('#swalTimM2', { options: tekOptions, allowEmptyOption: true, placeholder: 'Kosongkan jika Solo' });
+      if (members[0]) tsM1.setValue(members[0].teknisi_id, true);
+      if (members[1]) tsM2.setValue(members[1].teknisi_id, true);
+    },
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: 'Simpan',
+    cancelButtonText: 'Batal',
+    preConfirm: () => {
+      const nama_tim = document.getElementById('swalTimNama').value.trim().toUpperCase();
+      if (!nama_tim) return Swal.showValidationMessage('Nama tim wajib diisi');
+      const m1 = tsM1.getValue();
+      const m2 = tsM2.getValue();
+      if (m1 && m2 && m1 === m2) return Swal.showValidationMessage('Teknisi 1 dan 2 tidak boleh sama');
+      return {
+        payload: {
+          nama_tim,
+          homebase_sa: tsAreaSwal.getValue() || 'TEGAL',
+          sto: tsStoSwal.getValue() || null,
+          mitra: document.getElementById('swalTimMitra').value.trim() || null,
+          is_active: true
+        },
+        member_ids: [m1, m2].filter(Boolean)
+      };
+    }
+  });
+
+  if (!fv) return;
+  try {
+    let timId = editId;
+    if (existing) {
+      await gasPost({ action: 'update_tim', id: editId, payload: fv.payload });
+    } else {
+      const created = await gasPost({ action: 'add_tim', payload: fv.payload });
+      timId = created.tim?.id;
+    }
+    if (timId) {
+      await gasPost({ action: 'save_tim_members', tim_id: timId, member_ids: fv.member_ids });
+    }
+    await loadInitialData({ preserveView: true });
+    Swal.fire({ icon: 'success', title: 'Tim Tersimpan', timer: 1000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  }
+}
+
+async function deleteTeam(id) {
+  const t = allTeams.find(x => x.id === id);
+  if (!t) return;
+  const c = await Swal.fire({
+    title: `Hapus ${t.nama_tim}?`,
+    text: 'Order historis tetap tersimpan.',
+    icon: 'warning', showCancelButton: true,
+    confirmButtonText: 'Ya, Hapus', cancelButtonText: 'Batal'
+  });
+  if (!c.isConfirmed) return;
+  try {
+    await gasPost({ action: 'delete_tim', id });
+    await loadInitialData({ preserveView: true });
+    Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  }
+}
+
+// ==================== ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1 — SA BTS) ====================
 function isKproIndihome(order) {
   const prod = String(order.product_name || '').toUpperCase();
   const sc = String(order.sc_normalized || '').toUpperCase();
@@ -976,25 +1927,22 @@ function isKproIndihome(order) {
 
 function renderOverviewAnalytics() {
   if (typeof ApexCharts === 'undefined') return;
-
   const now = new Date();
   const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
-  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1)); // 1..12
+  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
 
   const isCurrentMonthYear = (selYear === now.getFullYear() && selMonth === (now.getMonth() + 1));
   const lastDayOfSelMonth = new Date(selYear, selMonth, 0).getDate();
-  // Jika bulan berjalan: ambil tanggal 1 s/d H-1 (kemarin). Jika tgl 1, fallback ke tgl 1.
   const endDay = isCurrentMonthYear ? Math.max(1, now.getDate() - 1) : lastDayOfSelMonth;
 
   const startDate = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
   const endDate = new Date(selYear, selMonth - 1, endDay, 23, 59, 59, 999);
 
   const lbl = document.getElementById('analyticsPeriodLabel');
-  if (lbl) {
-    lbl.textContent = `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}` + (isCurrentMonthYear ? ' (MTD H-1)' : ' (Full Bulan)');
-  }
+  if (lbl) lbl.textContent = `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}` + (isCurrentMonthYear ? ' (MTD H-1)' : '');
 
   const ovOrders = allOrders.filter(o => {
+    if (!SA_LIST.includes(getOrderSA(o))) return false;
     if (!isKproIndihome(o)) return false;
     const baseStr = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
       ? getEffectivePsDate(o)
@@ -1004,27 +1952,18 @@ function renderOverviewAnalytics() {
     return !isNaN(d) && d >= startDate && d <= endDate;
   });
 
-  const psTotal = ovOrders.filter(o => getEffectiveStatus(o) === 'PS').length;
-  const kendalaTotal = ovOrders.filter(o => getEffectiveStatus(o) === 'KENDALA' || o.kpro_error_code).length;
-
   document.getElementById('ovTotalBadge').textContent = ovOrders.length;
-  document.getElementById('ovPsBadge').textContent = psTotal;
-  document.getElementById('ovKendalaBadge').textContent = kendalaTotal;
+  document.getElementById('ovPsBadge').textContent = ovOrders.filter(o => getEffectiveStatus(o) === 'PS').length;
+  document.getElementById('ovKendalaBadge').textContent = ovOrders.filter(o => getEffectiveStatus(o) === 'KENDALA' || o.kpro_error_code).length;
 
   const dark = isDarkMode();
   const gridColor = dark ? '#2d384e' : '#e5eaef';
   const foreColor = dark ? '#94a3b8' : '#5a6a85';
   const donutStroke = dark ? '#1f2737' : '#ffffff';
-
-  const baseChart = {
-    fontFamily: 'Plus Jakarta Sans, sans-serif',
-    foreColor: foreColor,
-    toolbar: { show: false }
-  };
+  const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
-    // 1. Per Service Area Bar Chart
-    const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
+    const saNames = ['BREBES', 'TEGAL', 'SLAWI'];
     const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'PS').length);
     const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'OPEN').length);
     const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'KENDALA').length);
@@ -1033,22 +1972,17 @@ function renderOverviewAnalytics() {
     chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
       chart: { ...baseChart, type: 'bar', height: 310 },
       theme: { mode: dark ? 'dark' : 'light' },
-      series: [
-        { name: 'PS', data: psData },
-        { name: 'Open', data: openData },
-        { name: 'Kendala', data: kendalaData }
-      ],
+      series: [{ name: 'PS', data: psData }, { name: 'Open', data: openData }, { name: 'Kendala', data: kendalaData }],
       colors: ['#13deb9', '#5d87ff', '#ffae1f'],
-      plotOptions: { bar: { borderRadius: 5, columnWidth: '48%' } },
+      plotOptions: { bar: { borderRadius: 5, columnWidth: '42%' } },
       dataLabels: { enabled: false },
       xaxis: { categories: saNames, axisBorder: { color: gridColor }, axisTicks: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
       legend: { position: 'top', horizontalAlign: 'right' },
-      noData: { text: 'Tidak ada data KPRO INDIHOME pada periode ini', style: { color: foreColor } }
+      noData: { text: 'Tidak ada data', style: { color: foreColor } }
     });
     chartSaBar.render();
 
-    // 2. Status Breakup Donut
     const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
     const statusSeries = statusLabels.map(st => ovOrders.filter(o => getEffectiveStatus(o) === st).length);
 
@@ -1056,20 +1990,17 @@ function renderOverviewAnalytics() {
     chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
       chart: { ...baseChart, type: 'donut', height: 300 },
       theme: { mode: dark ? 'dark' : 'light' },
-      series: statusSeries,
-      labels: statusLabels,
+      series: statusSeries, labels: statusLabels,
       colors: ['#13deb9', '#5d87ff', '#ffae1f', '#a855f7', '#94a3b8'],
       stroke: { colors: [donutStroke] },
       plotOptions: { pie: { donut: { size: '70%' } } },
       dataLabels: { enabled: false },
       legend: { position: 'bottom', fontSize: '11px' },
-      noData: { text: 'Tidak ada data pada periode ini', style: { color: foreColor } }
+      noData: { text: 'Tidak ada data', style: { color: foreColor } }
     });
     chartStatusDonut.render();
 
-    // 3. Pareto ERRORCODE_AKHIR & SUBERRORCODE_AKHIR (Tanpa Engineer Memo)
-    const errCounts = {};
-    const subErrCounts = {};
+    const errCounts = {}, subErrCounts = {};
     ovOrders.forEach(o => {
       if (o.kpro_error_code) errCounts[o.kpro_error_code] = (errCounts[o.kpro_error_code] || 0) + 1;
       if (o.kpro_suberror_code) subErrCounts[o.kpro_suberror_code] = (subErrCounts[o.kpro_suberror_code] || 0) + 1;
@@ -1086,7 +2017,7 @@ function renderOverviewAnalytics() {
       dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#fff'] } },
       xaxis: { categories: sortedErr.map(x => x[0]), axisBorder: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
-      noData: { text: 'Belum ada ERRORCODE_AKHIR pada periode ini', style: { color: foreColor } }
+      noData: { text: 'Tidak ada data', style: { color: foreColor } }
     });
     chartErrorCodePareto.render();
 
@@ -1101,7 +2032,7 @@ function renderOverviewAnalytics() {
       dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#171c28'] } },
       xaxis: { categories: sortedSubErr.map(x => x[0]), axisBorder: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
-      noData: { text: 'Belum ada SUBERRORCODE_AKHIR pada periode ini', style: { color: foreColor } }
+      noData: { text: 'Tidak ada data', style: { color: foreColor } }
     });
     chartSubErrorPareto.render();
   } catch (err) {
@@ -1109,9 +2040,10 @@ function renderOverviewAnalytics() {
   }
 }
 
-// ==================== FORMATTERS & RENDER TABEL ====================
+// ==================== FORMATTERS & RENDER TABEL MONITORING ====================
 function formatSLA(order) {
-  const effSt = getEffectiveStatus(order); const isDone = effSt === 'PS' || effSt === 'CANCELED';
+  const effSt = getEffectiveStatus(order);
+  const isDone = effSt === 'PS' || effSt === 'CANCELED';
   const { bucket, diffDays } = getSlaPriority(order);
   if (!bucket) return `<span class="ta-text-muted">-</span>`;
 
@@ -1120,7 +2052,6 @@ function formatSLA(order) {
     return `<div class="ta-text-muted font-medium tabular-nums">${elapsed}j</div>
             <div class="text-[10px] ta-text-muted opacity-75">Selesai</div>`;
   }
-
   const styles = {
     'LATE > 3 Hari': 'bg-rose-600/15 text-rose-500 border-rose-500/35 font-bold',
     'LATE > 2 Hari': 'bg-[#fa896b]/15 text-[#fa896b] border-[#fa896b]/35 font-bold',
@@ -1128,10 +2059,7 @@ function formatSLA(order) {
     'ORDER HI':      'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/35 font-semibold',
     'ORDER H+':      'bg-purple-500/15 text-purple-500 border-purple-500/35 font-semibold'
   };
-  const subTxt = diffDays > 0
-    ? `Telat ${diffDays} hari`
-    : (diffDays === 0 ? 'Target Hari Ini' : `Jadwal H+${Math.abs(diffDays)}`);
-
+  const subTxt = diffDays > 0 ? `Telat ${diffDays} hari` : (diffDays === 0 ? 'Target Hari Ini' : `Jadwal H+${Math.abs(diffDays)}`);
   return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] border ${styles[bucket]} whitespace-nowrap">${bucket}</span>
           <div class="text-[10px] ta-text-muted mt-0.5 tabular-nums">${subTxt}</div>`;
 }
@@ -1146,7 +2074,7 @@ function statusBadge(st) {
   };
   const style = map[st] || { bg: 'bg-slate-500/15 text-slate-500 border-slate-500/30', dot: 'bg-slate-400' };
   return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${style.bg}">
-    <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${st}
+    <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>${esc(st)}
   </span>`;
 }
 
@@ -1172,6 +2100,7 @@ function getFilteredOrders() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const sas = tsSA ? tsSA.getValue() : [];
   const wzs = tsWz ? tsWz.getValue() : [];
+  const tims = tsTim ? tsTim.getValue() : [];
   const sts = tsStatus ? tsStatus.getValue() : [];
   const slas = tsSlaPriority ? tsSlaPriority.getValue() : [];
   const kds = tsKendalaFilter ? tsKendalaFilter.getValue() : [];
@@ -1179,22 +2108,24 @@ function getFilteredOrders() {
 
   return allOrders.filter(o => {
     const sa = getOrderSA(o);
+    const timName = getOrderTeamName(o);
     if (filterAtensiOnly && !needsWorkfailAttention(o)) return false;
     if (!matchesPeriode(o)) return false;
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
     if (sas.length > 0 && !sas.includes(sa)) return false;
     if (wzs.length > 0 && !wzs.includes(o.workzone)) return false;
-    if (sts.length > 0 && !sts.includes(getEffectiveStatus(o))) return false;
-    if (slas.length > 0) {
-      const { bucket } = getSlaPriority(o);
-      if (!slas.includes(bucket)) return false;
+    if (tims.length > 0) {
+      const matchUnassigned = tims.includes('__UNASSIGNED__') && !timName;
+      if (!matchUnassigned && !tims.includes(timName)) return false;
     }
+    if (sts.length > 0 && !sts.includes(getEffectiveStatus(o))) return false;
+    if (slas.length > 0 && !slas.includes(getSlaPriority(o).bucket)) return false;
     if (kds.length > 0 && !kds.includes(o.kendala_sub)) return false;
     if (prs.length > 0 && !prs.includes(o.product_name)) return false;
     if (q) {
       const hay = [
         o.sc_normalized, o.secondary_ref, o.service_no, o.customer_name,
-        o.odp_display, o.teknisi_nama, o.kendala_sub, o.kendala_kategori, sa,
+        o.odp_display, o.teknisi_nama, timName, o.kendala_sub, o.kendala_kategori, sa,
         ...(o.workorders || []).map(w => w.wo_number + ' ' + w.description)
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1216,69 +2147,69 @@ function renderTable() {
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = o.workorders || [];
+      const scSafe = esc(o.sc_normalized);
       const woSummary = wos.length > 1
-        ? `<button type="button" onclick="toggleWoList('${o.sc_normalized}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded tile-blue text-[10px] font-semibold text-[#5d87ff] transition">
+        ? `<button type="button" onclick="toggleWoList('${scSafe}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded tile-blue text-[10px] font-semibold text-[#5d87ff] transition">
              <i class="fa-solid fa-chevron-down text-[8px]"></i> ${wos.length} Workorders
            </button>
-           <div id="wo-${o.sc_normalized}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 ta-border">
-             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium ta-text-strong">${w.wo_number}</span> <span class="ta-text-muted">• ${w.description}</span></div>`).join('')}
+           <div id="wo-${scSafe}" class="hidden mt-1.5 space-y-1 pl-2 border-l-2 ta-border">
+             ${wos.map(w => `<div class="text-[11px]"><span class="font-mono font-medium ta-text-strong">${esc(w.wo_number)}</span> <span class="ta-text-muted">• ${esc(w.description)}</span></div>`).join('')}
            </div>`
-        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5"><span class="font-mono ta-text-strong">${wos[0].wo_number}</span> • ${wos[0].description}</div>` : '');
+        : (wos[0] ? `<div class="text-[11px] ta-text-muted mt-0.5"><span class="font-mono ta-text-strong">${esc(wos[0].wo_number)}</span> • ${esc(wos[0].description)}</div>` : '');
 
       const secondaryTag = o.secondary_ref
-        ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${o.secondary_ref}</div>`
-        : '';
+        ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${esc(o.secondary_ref)}</div>` : '';
 
-      const isAtensi = needsWorkfailAttention(o);
-      const atensiBadge = isAtensi
-        ? `<div class="mb-1">
-             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/40">
-               <i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Belum WORKFAIL
-             </span>
-           </div>` : '';
+      const atensiBadge = needsWorkfailAttention(o)
+        ? `<div class="mb-1"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/40"><i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Belum WORKFAIL</span></div>` : '';
 
       const stInfo = getEffectiveStatusInfo(o);
       const effStDate = getEffectiveStatusDate(o);
+      const effBkDate = getEffectiveBookingDate(o);
+      const bkFromManja = isHsiOrder(o) && Boolean(o.booking_date_xpro);
+
       const srcPill = stInfo.source !== 'BIMA'
-        ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${stInfo.source}</span>`
-        : '';
+        ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${stInfo.source}</span>` : '';
 
       const kproErrChip = o.kpro_suberror_code
-        ? `<div class="mb-1">
-             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${o.kpro_suberror_code}</span>
-             <span class="text-[9px] ta-text-muted ml-1">${o.kpro_error_code || ''}</span>
-           </div>` : '';
-
+        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${esc(o.kpro_suberror_code)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kpro_error_code || '')}</span></div>` : '';
       const xproErrChip = !o.kpro_suberror_code && o.xpro_suberror
-        ? `<div class="mb-1">
-             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-cyan text-[#0e88c2]">XPRO: ${o.xpro_suberror}</span>
-           </div>` : '';
-
+        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-cyan text-[#0e88c2]">XPRO: ${esc(o.xpro_suberror)}</span></div>` : '';
       const kendalaChip = atensiBadge + kproErrChip + xproErrChip + (o.kendala_sub
-        ? `<div class="mb-1">
-             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${o.kendala_sub}</span>
-             <span class="text-[9px] ta-text-muted ml-1">${o.kendala_kategori || ''}</span>
-           </div>` : '');
+        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${esc(o.kendala_sub)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kendala_kategori || '')}</span></div>` : '');
 
       const previewTxt = o.engineer_memo_short || o.xpro_memo || o.xpro_comment || '';
       const memoPreview = previewTxt
-        ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${previewTxt.replace(/"/g, '&quot;')}">
-             <i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${previewTxt}
-           </div>` : '';
+        ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${esc(previewTxt)}"><i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${esc(previewTxt)}</div>` : '';
+
+      const teamObj = getOrderTeam(o);
+      const teamName = getOrderTeamName(o);
+      const teamRosterDot = teamObj ? (() => {
+        const rs = getTeamRosterStatus(teamObj.id, todayRoster);
+        const col = rs.code === 'FULL' ? '#13deb9' : (rs.code === 'SOLO' ? '#ffae1f' : (rs.code === 'ABSEN' ? '#fa896b' : '#94a3b8'));
+        return `<span class="inline-block w-1.5 h-1.5 rounded-full mr-1" style="background:${col}" title="${esc(rs.label)}"></span>`;
+      })() : '';
+
+      const teamCellHtml = teamName
+        ? `<div class="font-bold ta-text-strong flex items-center">${teamRosterDot}${esc(teamName)}</div>
+           <div class="text-[10px] ta-text-muted mt-0.5">${esc(o.teknisi_nama || getTeamMembersList(teamObj?.id).map(m => m.nama).join(' / ') || '')}</div>`
+        : (o.teknisi_nama
+            ? `<div class="font-medium ta-text-strong">${esc(o.teknisi_nama)}</div>`
+            : `<span class="ta-text-muted opacity-60 font-normal">Unassigned</span>`);
 
       return `<tr class="ta-row align-top transition-colors">
         <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${start + idx + 1}</td>
         <td class="py-3 px-3">
-          <div class="font-mono font-semibold ta-text-strong">${o.sc_normalized}</div>
+          <div class="font-mono font-semibold ta-text-strong">${scSafe}</div>
           ${secondaryTag}
           ${woSummary}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold ta-text-strong">${o.workzone || '-'}</div>
-          <div class="text-[10px] font-medium ta-text-muted mt-0.5">${getOrderSA(o)}</div>
+          <div class="font-semibold ta-text-strong">${esc(getOrderSA(o))}</div>
+          <div class="text-[10px] font-medium font-mono ta-text-muted mt-0.5">${esc(o.workzone || '-')}</div>
         </td>
-        <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display || '<span class="ta-text-muted opacity-50">-</span>'}</td>
-        <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${o.service_no || '-'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display ? esc(o.odp_display) : '<span class="ta-text-muted opacity-50">-</span>'}</td>
+        <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${esc(o.service_no || '-')}</td>
         <td class="py-3 px-3">
           <div class="flex items-center flex-wrap gap-y-1">${statusBadge(stInfo.status)}${srcPill}</div>
           ${stInfo.status === 'PS' && getEffectivePsDate(o)
@@ -1286,24 +2217,24 @@ function renderTable() {
             : (effStDate ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">St: ${fmtDate(effStDate)}</div>` : '')}
         </td>
         <td class="py-3 px-3">
-          <div class="font-semibold ta-text-strong">${o.product_name || '-'}</div>
-          <div class="text-[11px] ta-text-muted truncate max-w-[160px]" title="${o.package_name || ''}">${o.package_name || '-'}</div>
+          <div class="font-semibold ta-text-strong">${esc(o.product_name || '-')}</div>
+          <div class="text-[11px] ta-text-muted truncate max-w-[160px]" title="${esc(o.package_name || '')}">${esc(o.package_name || '-')}</div>
         </td>
         <td class="py-3 px-3 text-[11px] tabular-nums">
           <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
-          <div class="ta-text-muted">Bk: <span class="text-[#5d87ff] font-medium">${fmtDate(o.booking_date)}</span></div>
+          <div class="ta-text-muted">Bk: <span class="text-[#5d87ff] font-medium">${fmtDate(effBkDate)}</span>${bkFromManja ? '<span class="ml-1 px-1 rounded tile-cyan text-[#0e88c2] text-[8px] font-bold">MANJA</span>' : ''}</div>
         </td>
         <td class="py-3 px-3">${formatSLA(o)}</td>
-        <td class="py-3 px-3 font-medium ta-text-strong">${o.teknisi_nama || '<span class="ta-text-muted opacity-60 font-normal">Unassigned</span>'}</td>
+        <td class="py-3 px-3">${teamCellHtml}</td>
         <td class="py-3 px-3">
           ${kendalaChip}
-          ${o.keterangan_manual ? `<div class="ta-text-strong font-medium">${o.keterangan_manual}</div>` : ''}
-          ${o.detail_kendala_manual ? `<div class="text-[11px] text-[#fa896b] mt-0.5">${o.detail_kendala_manual}</div>` : ''}
+          ${o.keterangan_manual ? `<div class="ta-text-strong font-medium">${esc(o.keterangan_manual)}</div>` : ''}
+          ${o.detail_kendala_manual ? `<div class="text-[11px] text-[#fa896b] mt-0.5">${esc(o.detail_kendala_manual)}</div>` : ''}
           ${!kendalaChip && !o.keterangan_manual && !o.detail_kendala_manual ? '<span class="ta-text-muted opacity-50">-</span>' : ''}
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button type="button" onclick="openEditDrawer('${o.sc_normalized}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail / Edit Manual">
+          <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
             <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
           </button>
         </td>
@@ -1328,43 +2259,55 @@ function openEditDrawer(sc) {
 
   const notesBox = document.getElementById('drawerSystemNotes');
   const notes = [];
-  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold ta-text-strong">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
-  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
-  if (o.xpro_kelompok_status || o.status_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Status:</span> ${o.xpro_kelompok_status || '-'} / ${o.status_xpro || '-'}</div>`);
-  if (o.xpro_suberror) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Sub-Error:</span> ${o.xpro_suberror}</div>`);
-  if (o.xpro_memo) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Memo:</span> ${o.xpro_memo}</div>`);
-  if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${o.xpro_comment}</div>`);
+  if (o.kpro_error_code) notes.push(`<div><span class="font-semibold ta-text-strong">KPRO Error:</span> ${esc(o.kpro_error_code)} / ${esc(o.kpro_suberror_code || '-')}</div>`);
+  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Engineer Memo:</span> ${esc(o.engineer_memo_full)}</div>`);
+  if (o.xpro_kelompok_status || o.status_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Status:</span> ${esc(o.xpro_kelompok_status || '-')} / ${esc(o.status_xpro || '-')}</div>`);
+  if (isHsiOrder(o) && o.booking_date_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">TANGGAL_MANJA:</span> ${fmtDate(o.booking_date_xpro)}</div>`);
+  if (o.xpro_suberror) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Sub-Error:</span> ${esc(o.xpro_suberror)}</div>`);
+  if (o.xpro_memo) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Memo:</span> ${esc(o.xpro_memo)}</div>`);
+  if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${esc(o.xpro_comment)}</div>`);
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
 
-  const curManualSt = o.status_manual || '';
-  tsEditStatusManual.setValue(curManualSt, true);
-  if (fpPsDateManual) {
-    if (curManualSt === 'PS' && o.ps_date_manual) {
-      fpPsDateManual.setDate(new Date(o.ps_date_manual), false);
-      document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
-    } else if (curManualSt === 'PS') {
-      fpPsDateManual.setDate(new Date(), false);
-      document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
-    } else {
-      fpPsDateManual.clear();
-      document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
+  drawerSyncGuard = true;
+  try {
+    const curManualSt = o.status_manual || '';
+    tsEditStatusManual.setValue(curManualSt, true);
+    if (fpPsDateManual) {
+      if (curManualSt === 'PS' && o.ps_date_manual) {
+        fpPsDateManual.setDate(new Date(o.ps_date_manual), false);
+        document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
+      } else if (curManualSt === 'PS') {
+        fpPsDateManual.setDate(new Date(), false);
+        document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
+      } else {
+        fpPsDateManual.clear();
+        document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
+      }
     }
-  }
-  syncManualPsDateVisibility(curManualSt, false);
+    syncManualPsDateVisibility(curManualSt, false);
 
-  tsEditCrm.setValue(o.effective_crm_type || '');
-  document.getElementById('editOdp').value = o.odp_manual || o.odp_system || '';
-  tsEditTeknisi.setValue(o.teknisi_id || '');
-  tsEditKendalaSub.setValue(o.kendala_sub || '');
-  updateKendalaCatBadge(o.kendala_sub || '');
-  document.getElementById('editKeterangan').value = o.keterangan_manual || '';
-  document.getElementById('editKendala').value = o.detail_kendala_manual || '';
+    tsEditCrm.setValue(o.effective_crm_type || '');
+    document.getElementById('editOdp').value = o.odp_manual || o.odp_system || '';
+
+    const mappedTeam = getOrderTeam(o);
+    tsEditTim.setValue(mappedTeam ? mappedTeam.id : '', true);
+    updateDrawerTeamWarning(mappedTeam ? mappedTeam.id : '');
+    tsEditTeknisi.setValue(o.teknisi_id || '', true);
+
+    tsEditKendalaSub.setValue(o.kendala_sub || '');
+    updateKendalaCatBadge(o.kendala_sub || '');
+    document.getElementById('editKeterangan').value = o.keterangan_manual || '';
+    document.getElementById('editKendala').value = o.detail_kendala_manual || '';
+  } finally {
+    drawerSyncGuard = false;
+  }
 
   const readOnly = currentUserRole !== 'admin';
   ['editOdp', 'editKeterangan', 'editKendala', 'editPsDateManual'].forEach(id => document.getElementById(id).disabled = readOnly);
   readOnly ? tsEditStatusManual.disable() : tsEditStatusManual.enable();
   readOnly ? tsEditCrm.disable() : tsEditCrm.enable();
+  readOnly ? tsEditTim.disable() : tsEditTim.enable();
   readOnly ? tsEditTeknisi.disable() : tsEditTeknisi.enable();
   readOnly ? tsEditKendalaSub.disable() : tsEditKendalaSub.enable();
 
@@ -1376,6 +2319,8 @@ function closeEditDrawer() { document.getElementById('editDrawer').classList.add
 async function saveManualUpdate() {
   const tekId = tsEditTeknisi.getValue() || null;
   const tekObj = allTeknisi.find(t => t.id === tekId);
+  const timId = tsEditTim.getValue() || null;
+  const timObj = allTeams.find(t => t.id === timId);
   const kendalaSub = tsEditKendalaSub.getValue() || null;
   const kendalaKat = getKendalaCategory(kendalaSub);
   const statusManual = tsEditStatusManual.getValue() || null;
@@ -1390,6 +2335,8 @@ async function saveManualUpdate() {
     ps_date_manual: psDateManual,
     crm_order_type_manual: tsEditCrm.getValue() || null,
     odp_manual: document.getElementById('editOdp').value.trim() || null,
+    tim_id: timId,
+    tim_nama: timObj ? timObj.nama_tim : null,
     teknisi_id: tekId,
     teknisi_nama: tekObj ? tekObj.nama : null,
     kendala_kategori: kendalaKat,
@@ -1403,12 +2350,12 @@ async function saveManualUpdate() {
   try {
     await gasPost({ action: 'update_manual', sc_normalized: activeEditSC, payload });
 
-    // Merge lokal langsung agar tidak ada reset filter / reset halaman / flicker
     const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
     if (idx !== -1) {
       allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
         effective_crm_type: payload.crm_order_type_manual || allOrders[idx].crm_order_type || '',
         odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
+        tim_display: payload.tim_nama || '',
         updated_at: new Date().toISOString()
       });
     }
@@ -1417,9 +2364,8 @@ async function saveManualUpdate() {
     restoreFilters(snap);
     updateSummaryAndTabCounts();
     renderTable();
-    if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-      renderOverviewAnalytics();
-    }
+    if (!document.getElementById('viewOverview').classList.contains('hidden')) renderOverviewAnalytics();
+    if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
     Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 950, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Error', err.message, 'error');
@@ -1429,6 +2375,8 @@ async function saveManualUpdate() {
 // ==================== UPLOAD MULTI-SOURCE EXCEL ====================
 function openUploadModal() {
   parsedUpload = null;
+  lastUploadFileRows = null;
+  lastUploadSource = null;
   document.getElementById('excelFileInput').value = '';
   document.getElementById('uploadPreviewBox').classList.add('hidden');
   document.getElementById('btnExecuteUpload').disabled = true;
@@ -1449,31 +2397,43 @@ function handleFileSelected(evt) {
     const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
     if (!rows.length) return Swal.fire('File Kosong', 'Tidak ditemukan baris data.', 'warning');
 
-    const source = detectSourceType(Object.keys(rows[0]));
-    const box = document.getElementById('uploadPreviewBox');
-
-    if (source === 'BIMA') {
-      const parsed = parseBimaRows(rows);
-      parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO</div>`;
-    } else if (source === 'KPRO' || source === 'XPRO') {
-      const parsed = source === 'KPRO' ? parseKproRows(rows) : parseXproRows(rows);
-      const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
-      const matchedCnt = parsed.enrich.filter(r => existingScSet.has(r.sc_normalized)).length;
-      const newCnt = parsed.enrich.length - matchedCnt;
-      parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">${source}</div><div class="ta-text-muted mt-0.5">${parsed.enrich.length} SC • ${matchedCnt} update • ${newCnt} baru</div>`;
-    } else {
-      parsedUpload = null;
-      box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format file tidak dikenali.</span>`;
-      box.classList.remove('hidden');
-      document.getElementById('btnExecuteUpload').disabled = true;
-      return;
-    }
-    box.classList.remove('hidden');
-    document.getElementById('btnExecuteUpload').disabled = false;
+    lastUploadFileRows = rows;
+    lastUploadSource = detectSourceType(Object.keys(rows[0]));
+    reparseSelectedUpload();
   };
   reader.readAsArrayBuffer(file);
+}
+
+function reparseSelectedUpload() {
+  if (!lastUploadFileRows) return;
+  const onlyBts = document.getElementById('chkOnlyBts')?.checked !== false;
+  const source = lastUploadSource;
+  const box = document.getElementById('uploadPreviewBox');
+
+  if (source === 'BIMA') {
+    const parsed = parseBimaRows(lastUploadFileRows, { onlyBts });
+    parsedUpload = { source, data: parsed };
+    const skipTxt = parsed.skippedBts > 0 ? ` • ${parsed.skippedBts} luar BTS dilewati` : '';
+    box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO${skipTxt}</div>`;
+  } else if (source === 'KPRO' || source === 'XPRO') {
+    const parsed = source === 'KPRO'
+      ? parseKproRows(lastUploadFileRows, { onlyBts })
+      : parseXproRows(lastUploadFileRows, { onlyBts });
+    const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
+    const matchedCnt = parsed.enrich.filter(r => existingScSet.has(r.sc_normalized)).length;
+    const newCnt = parsed.enrich.length - matchedCnt;
+    parsedUpload = { source, data: parsed };
+    const skipTxt = parsed.skippedBts > 0 ? ` • ${parsed.skippedBts} luar BTS dilewati` : '';
+    box.innerHTML = `<div class="font-semibold">${source}</div><div class="ta-text-muted mt-0.5">${parsed.enrich.length} SC • ${matchedCnt} update • ${newCnt} baru${skipTxt}</div>`;
+  } else {
+    parsedUpload = null;
+    box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format file tidak dikenali.</span>`;
+    box.classList.remove('hidden');
+    document.getElementById('btnExecuteUpload').disabled = true;
+    return;
+  }
+  box.classList.remove('hidden');
+  document.getElementById('btnExecuteUpload').disabled = false;
 }
 
 async function executeUpload() {
@@ -1508,28 +2468,26 @@ async function executeUpload() {
 
       for (const chunk of orderChunks) {
         step++;
-        setProgress(`Sinkronisasi Orders BIMA: Batch ${step} / ${totalSteps}...`);
+        setProgress(`Orders BIMA: Batch ${step} / ${totalSteps}...`);
         await gasPost({ action: 'upsert_bima', orders: chunk, workorders: [] });
       }
       for (const chunk of woChunks) {
         step++;
-        setProgress(`Sinkronisasi Workorders BIMA: Batch ${step} / ${totalSteps}...`);
+        setProgress(`Workorders BIMA: Batch ${step} / ${totalSteps}...`);
         await gasPost({ action: 'upsert_bima', orders: [], workorders: chunk });
       }
 
       closeUploadModal();
-      setProgress('Memuat ulang dashboard...');
+      setProgress('Memuat ulang...');
       await loadInitialData({ preserveView: true });
-      Swal.fire('Sinkronisasi Berhasil', `${parsedUpload.data.orders.length} SC & ${parsedUpload.data.workorders.length} WO berhasil disinkronkan.`, 'success');
+      Swal.fire('Berhasil', `${parsedUpload.data.orders.length} SC & ${parsedUpload.data.workorders.length} WO disinkronkan.`, 'success');
     } else {
       const { enrich, inserts, workorders } = parsedUpload.data;
-      const total = enrich.length;
-      if (total === 0) {
+      if (enrich.length === 0) {
         closeUploadModal();
-        return Swal.fire('File Kosong', `Tidak ada baris valid pada file ${parsedUpload.source}.`, 'info');
+        return Swal.fire('Info', `Tidak ada baris SA BTS pada file ${parsedUpload.source}.`, 'info');
       }
 
-      // Petakan workorder per SC agar hanya dikirim untuk batch yang relevan
       const woBySc = new Map();
       (workorders || []).forEach(w => {
         if (!woBySc.has(w.sc_normalized)) woBySc.set(w.sc_normalized, []);
@@ -1539,8 +2497,7 @@ async function executeUpload() {
       const BATCH = 100;
       const enrichChunks = chunkList(enrich, BATCH);
       const insertChunks = chunkList(inserts, BATCH);
-      let totalMatched = 0;
-      let totalInserted = 0;
+      let totalMatched = 0, totalInserted = 0;
 
       for (let i = 0; i < enrichChunks.length; i++) {
         const eChunk = enrichChunks[i];
@@ -1551,7 +2508,7 @@ async function executeUpload() {
           if (list) list.forEach(w => wChunk.push(w));
         });
 
-        setProgress(`Sinkronisasi ${parsedUpload.source}: Batch ${i + 1} / ${enrichChunks.length}...`);
+        setProgress(`${parsedUpload.source}: Batch ${i + 1} / ${enrichChunks.length}...`);
         const out = await gasPost({
           action: 'enrich_orders',
           insert_new: true,
@@ -1564,13 +2521,9 @@ async function executeUpload() {
       }
 
       closeUploadModal();
-      setProgress('Memuat ulang dashboard...');
+      setProgress('Memuat ulang...');
       await loadInitialData({ preserveView: true });
-      Swal.fire(
-        'Sinkronisasi Berhasil',
-        `${totalMatched} SC diperkaya • ${totalInserted} order baru sementara ditambahkan dari ${parsedUpload.source}.`,
-        'success'
-      );
+      Swal.fire('Berhasil', `${totalMatched} SC diperkaya • ${totalInserted} order baru ditambahkan.`, 'success');
     }
   } catch (err) {
     Swal.fire('Gagal Upload', err.message, 'error');
@@ -1579,19 +2532,31 @@ async function executeUpload() {
   }
 }
 
-// ==================== NAVIGATION & MASTER TEKNISI ====================
+// ==================== NAVIGATION ====================
 function switchView(view) {
-  const views = { orders: 'viewOrders', overview: 'viewOverview', teknisi: 'viewTeknisi' };
-  const navs = { orders: 'navOrders', overview: 'navOverview', teknisi: 'navTeknisi' };
+  const views = {
+    orders: 'viewOrders',
+    teamAnalysis: 'viewTeamAnalysis',
+    overview: 'viewOverview',
+    teamRoster: 'viewTeamRoster',
+    teknisi: 'viewTeknisi'
+  };
+  const navs = {
+    orders: 'navOrders',
+    teamAnalysis: 'navTeamAnalysis',
+    overview: 'navOverview',
+    teamRoster: 'navTeamRoster',
+    teknisi: 'navTeknisi'
+  };
   const titles = {
-    orders: ['Monitoring Order', ''],
-    overview: ['Analytics', ''],
-    teknisi: ['Teknisi', '']
+    orders: 'Monitoring Order',
+    teamAnalysis: 'Analisa Tim',
+    overview: 'Analytics',
+    teamRoster: 'Tim & Roster',
+    teknisi: 'Teknisi'
   };
 
-  Object.entries(views).forEach(([k, id]) => {
-    document.getElementById(id)?.classList.toggle('hidden', k !== view);
-  });
+  Object.entries(views).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== view));
   Object.entries(navs).forEach(([k, id]) => {
     const btn = document.getElementById(id);
     if (!btn) return;
@@ -1600,57 +2565,60 @@ function switchView(view) {
       : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
 
-  document.getElementById('pageTitle').textContent = titles[view][0];
-  
+  document.getElementById('pageTitle').textContent = titles[view] || 'OrderAdmin';
   toggleMobileSidebar(false);
 
-  if (view === 'overview') {
-    setTimeout(() => renderOverviewAnalytics(), 60);
-  }
+  if (view === 'overview') setTimeout(() => renderOverviewAnalytics(), 60);
+  if (view === 'teamAnalysis') setTimeout(() => renderTeamAnalysis(), 60);
+  if (view === 'teamRoster') { renderRosterTable(); renderTeamMappingTable(); }
 }
 
+// ==================== MASTER TEKNISI ====================
 function renderTeknisiTable() {
   const isAdmin = currentUserRole === 'admin';
   const tbody = document.getElementById('teknisiTableBody');
-  tbody.innerHTML = allTeknisi.map((t, i) => `
-    <tr class="ta-row transition-colors">
+  tbody.innerHTML = allTeknisi.map((t, i) => {
+    const tim = getTeamByTeknisiId(t.id);
+    const rel = allTeamMembers.find(m => m.teknisi_id === t.id);
+    const timHtml = tim
+      ? `<span class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] text-[10px] font-bold">${esc(tim.nama_tim)}</span> <span class="text-[10px] ta-text-muted">${esc(rel?.peran || '')}</span>`
+      : '<span class="ta-text-muted">—</span>';
+    return `<tr class="ta-row transition-colors">
       <td class="py-2.5 px-4 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
-      <td class="py-2.5 px-4 font-mono ta-text-muted">${t.nik || '<span class="opacity-40">NULL</span>'}</td>
-      <td class="py-2.5 px-4 font-semibold ta-text-strong">${t.nama}</td>
+      <td class="py-2.5 px-4 font-mono ta-text-muted">${esc(t.nik || 'NULL')}</td>
+      <td class="py-2.5 px-4 font-semibold ta-text-strong">${esc(t.nama)}</td>
+      <td class="py-2.5 px-4">${timHtml}</td>
       <td class="py-2.5 px-4">
         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${t.is_active ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30' : 'bg-slate-500/15 text-slate-500 border-slate-500/30'}">
-          <span class="w-1.5 h-1.5 rounded-full ${t.is_active ? 'bg-[#13deb9]' : 'bg-slate-400'}"></span>
           ${t.is_active ? 'AKTIF' : 'NONAKTIF'}
         </span>
       </td>
       ${isAdmin ? `<td class="py-2.5 px-4 text-right space-x-1">
         <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
-        <button type="button" onclick="deleteTeknisi('${t.id}', '${t.nama}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#fa896b] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
+        <button type="button" data-id="${t.id}" data-nama="${esc(t.nama)}" onclick="deleteTeknisi(this.dataset.id, this.dataset.nama)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#fa896b] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
-    </tr>
-  `).join('');
+    </tr>`;
+  }).join('');
 }
 
 async function openTeknisiModal(editId = null) {
   const existing = editId ? allTeknisi.find(t => t.id === editId) : null;
   const { value: formValues } = await Swal.fire({
-    title: existing ? 'Edit Teknisi' : 'Tambah Teknisi Baru',
+    title: existing ? 'Edit Teknisi' : 'Tambah Teknisi',
     html: `
       <div class="text-left space-y-3 mt-2">
         <div>
-          <label class="block text-xs font-medium mb-1">NIK (kosongkan jika NULL)</label>
-          <input id="swalNik" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="Contoh: 16001983" value="${existing?.nik || ''}">
+          <label class="block text-xs font-medium mb-1">NIK</label>
+          <input id="swalNik" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="16001983" value="${esc(existing?.nik || '')}">
         </div>
         <div>
-          <label class="block text-xs font-medium mb-1">Nama Lengkap Teknisi</label>
-          <input id="swalNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="NAMA LENGKAP" value="${existing?.nama || ''}">
+          <label class="block text-xs font-medium mb-1">Nama Teknisi</label>
+          <input id="swalNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="NAMA LENGKAP" value="${esc(existing?.nama || '')}">
         </div>
       </div>
     `,
-    focusConfirm: false,
-    showCancelButton: true,
-    confirmButtonText: 'Simpan',
-    cancelButtonText: 'Batal',
+    focusConfirm: false, showCancelButton: true,
+    confirmButtonText: 'Simpan', cancelButtonText: 'Batal',
     preConfirm: () => {
       const nama = document.getElementById('swalNama').value.trim().toUpperCase();
       if (!nama) return Swal.showValidationMessage('Nama teknisi wajib diisi');
@@ -1658,7 +2626,6 @@ async function openTeknisiModal(editId = null) {
       return { nik, nama, is_active: true };
     }
   });
-
   if (!formValues) return;
   try {
     const body = existing
@@ -1666,7 +2633,7 @@ async function openTeknisiModal(editId = null) {
       : { action: 'add_teknisi', payload: formValues };
     await gasPost(body);
     await loadInitialData({ preserveView: true });
-    Swal.fire({ icon: 'success', title: 'Data Teknisi Diperbarui', timer: 1100, showConfirmButton: false });
+    Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 1000, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
   }
@@ -1675,14 +2642,11 @@ async function openTeknisiModal(editId = null) {
 async function deleteTeknisi(id, nama) {
   const c = await Swal.fire({
     title: `Hapus ${nama}?`,
-    text: 'Order yang sudah pernah ditangani teknisi ini tetap tersimpan.',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Ya, Hapus',
-    cancelButtonText: 'Batal'
+    text: 'Order historis tetap tersimpan.',
+    icon: 'warning', showCancelButton: true,
+    confirmButtonText: 'Ya, Hapus', cancelButtonText: 'Batal'
   });
   if (!c.isConfirmed) return;
-
   try {
     await gasPost({ action: 'delete_teknisi', id });
     await loadInitialData({ preserveView: true });
