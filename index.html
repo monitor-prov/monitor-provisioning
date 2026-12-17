@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrderAdmin — SA Tegal Command Center</title>
+  <title>OrderAdmin — SA Tegal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- TomSelect (Zero Native Select) -->
@@ -242,7 +242,7 @@
           </div>
           <div>
             <h1 class="font-bold text-base ta-text-strong tracking-tight">OrderAdmin SA Tegal</h1>
-            <p class="text-xs ta-text-muted">Masuk dengan akun terotorisasi</p>
+            <p class="text-xs ta-text-muted">SA Tegal</p>
           </div>
         </div>
         <button type="button" onclick="toggleTheme()" title="Ganti Tema Light/Dark"
@@ -254,7 +254,7 @@
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
           <label class="block text-xs font-semibold ta-text-strong mb-1.5">Email</label>
-          <input id="loginEmail" type="email" required placeholder="nama@domain.com"
+          <input id="loginEmail" type="email" required placeholder="Email"
             class="w-full px-3.5 py-2.5 text-sm ta-input rounded-lg transition" />
         </div>
         <div>
@@ -264,13 +264,10 @@
         </div>
         <button id="btnLoginSubmit" type="submit"
           class="w-full py-2.5 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white transition shadow-md shadow-[#5d87ff]/20">
-          Masuk ke Workspace
+          Masuk
         </button>
       </form>
-      <div class="mt-6 pt-4 border-t ta-border text-[11px] ta-text-muted flex items-center justify-between">
-        <span>Secured by Supabase Auth</span>
-        <span class="font-mono font-semibold ta-text-strong">SA TEGAL</span>
-      </div>
+
     </div>
   </div>
 
@@ -290,7 +287,7 @@
           </div>
           <div class="leading-tight sidebar-brand-text truncate">
             <div class="font-extrabold text-sm ta-text-strong tracking-tight">Order<span class="text-[#5d87ff]">Admin</span></div>
-            <div class="text-[10px] ta-text-muted font-medium">SA Tegal Operations</div>
+            <div class="text-[10px] ta-text-muted font-medium">SA Tegal</div>
           </div>
         </div>
         <button type="button" onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
@@ -304,44 +301,38 @@
 
       <!-- Navigation -->
       <nav class="p-3.5 flex-1 space-y-1.5 overflow-y-auto">
-        <div class="nav-section-title px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Home</div>
+        <div class="nav-section-title px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Menu</div>
         <button type="button" id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
           class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-md shadow-[#5d87ff]/25 transition cursor-pointer">
           <i class="fa-solid fa-table-list w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
-        <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics Overview (MTD H-1)"
+        <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics"
           class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
           <i class="fa-solid fa-chart-pie w-4 text-center text-sm shrink-0"></i>
-          <span class="nav-label truncate">Analytics Overview</span>
+          <span class="nav-label truncate">Analytics</span>
         </button>
 
-        <div class="nav-section-title px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Management</div>
+        <div class="nav-section-title px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Master</div>
         <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="List Teknisi"
           class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
           <i class="fa-solid fa-users-gear w-4 text-center text-sm shrink-0"></i>
-          <span class="nav-label truncate">List Teknisi</span>
+          <span class="nav-label truncate">Teknisi</span>
         </button>
 
         <div class="admin-only pt-4">
-          <div class="nav-section-title px-3 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Data Sync</div>
+          
           <button type="button" onclick="openUploadModal()" title="Upload BIMA / KPRO / XPRO"
             class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition cursor-pointer">
             <i class="fa-solid fa-cloud-arrow-up w-4 text-center text-sm shrink-0"></i>
-            <span class="nav-label truncate">Upload Excel</span>
+            <span class="nav-label truncate">Upload</span>
           </button>
         </div>
       </nav>
 
       <!-- Bottom User Card -->
       <div class="p-3 border-t ta-border space-y-2.5">
-        <div class="flex items-center justify-center lg:justify-between px-3 py-1.5 rounded-lg ta-subtle border text-[11px]" title="Supabase Realtime Connected">
-          <span class="sidebar-sync-text ta-text-muted font-medium">Realtime Sync</span>
-          <span class="inline-flex items-center gap-1.5 font-semibold text-[#13deb9]">
-            <span class="w-2 h-2 rounded-full bg-[#13deb9] animate-pulse"></span>
-            <span class="sidebar-sync-text">Live</span>
-          </span>
-        </div>
+
         <div class="p-2.5 rounded-xl tile-blue flex items-center justify-between gap-2 sidebar-footer-user">
           <div class="flex items-center gap-2.5 min-w-0">
             <div id="userAvatar" class="w-8 h-8 rounded-full bg-[#5d87ff] text-white flex items-center justify-center text-xs font-bold shrink-0">U</div>
@@ -367,7 +358,7 @@
           </button>
           <div class="min-w-0">
             <h2 id="pageTitle" class="text-sm font-bold ta-text-strong leading-none truncate">Monitoring Order</h2>
-            <p id="pageSubtitle" class="text-[11px] ta-text-muted mt-1 hidden sm:block truncate">BIMA • KPRO • XPRO Unified | SLA HSI 24 Jam & Reguler 72 Jam</p>
+            
           </div>
         </div>
 
@@ -387,7 +378,7 @@
           </button>
           <button type="button" onclick="openUploadModal()" class="admin-only px-3.5 py-2 rounded-lg bg-[#5d87ff] hover:bg-[#4973eb] text-white text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-[#5d87ff]/20 transition">
             <i class="fa-solid fa-file-arrow-up text-[11px]"></i>
-            <span class="hidden sm:inline">Upload Excel</span>
+            <span class="hidden sm:inline">Upload</span>
           </button>
           <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-lg border ta-border ta-subtle ta-text-muted hover:text-[#fa896b] flex items-center justify-center">
             <i class="fa-solid fa-power-off text-xs"></i>
@@ -406,21 +397,21 @@
             <div class="lg:col-span-3 rounded-xl p-5 tile-blue flex flex-col justify-between">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Open (Bulan Berjalan)</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Open</div>
                   <div id="sumOpenMonth" class="text-3xl font-extrabold ta-text-strong tabular-nums mt-1.5">0</div>
                 </div>
                 <div class="w-11 h-11 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center text-base shrink-0">
                   <i class="fa-solid fa-spinner"></i>
                 </div>
               </div>
-              <div id="sumOpenMeta" class="text-[11px] ta-text-muted mt-3 pt-2.5 border-t ta-border font-medium">Tab: Pasang Baru</div>
+              <div id="sumOpenMeta" class="text-[11px] ta-text-muted mt-3 pt-2.5 border-t ta-border font-medium">Pasang Baru</div>
             </div>
 
             <!-- 2. PS HARI BERJALAN (Strict Hari Ini — Breakdown 4 Item: INDIHOME, HSI, PDA, MODIFIKASI) -->
             <div class="lg:col-span-4 rounded-xl p-5 tile-green flex flex-col justify-between">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS Hari Berjalan (<span id="sumPsDateLbl">-</span>)</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS • <span id="sumPsDateLbl">-</span></div>
                   <div id="sumPsTodayTotal" class="text-3xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-[#13deb9]/20 text-[#0fa98c] flex items-center justify-center text-base shrink-0">
@@ -451,10 +442,10 @@
             <div class="lg:col-span-5 rounded-xl p-5 tile-amber flex flex-col justify-between">
               <div class="flex items-start justify-between gap-3">
                 <div>
-                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Kendala Update Hari Ini (<span id="sumKendalaDateLbl">-</span>)</div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Kendala • <span id="sumKendalaDateLbl">-</span></div>
                   <div class="flex items-baseline gap-2.5 mt-1">
                     <span id="sumKendalaToday" class="text-3xl font-extrabold ta-text-strong tabular-nums">0</span>
-                    <span id="sumKendalaMeta" class="text-[11px] ta-text-muted font-medium">Tab: Pasang Baru</span>
+                    <span id="sumKendalaMeta" class="text-[11px] ta-text-muted font-medium">Pasang Baru</span>
                   </div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center text-base shrink-0">
@@ -462,7 +453,7 @@
                 </div>
               </div>
               <div id="sumSubKendalaList" class="mt-3 pt-2.5 border-t ta-border flex flex-wrap gap-1.5">
-                <span class="text-[11px] ta-text-muted italic">Belum ada kendala update hari ini</span>
+                <span class="text-[11px] ta-text-muted">—</span>
               </div>
             </div>
           </div>
@@ -494,7 +485,7 @@
 
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs"></i>
-                <input id="searchInput" type="text" placeholder="Cari SC, WO, Service No, ODP..." oninput="currentPage=1; renderTable()"
+                <input id="searchInput" type="text" placeholder="Cari SC, WO, ODP..." oninput="currentPage=1; renderTable()"
                   class="w-full pl-8 pr-8 py-1.5 text-xs ta-input rounded-lg transition" />
                 <kbd class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 text-[10px] font-mono ta-text-muted ta-subtle border rounded">/</kbd>
               </div>
@@ -503,11 +494,11 @@
             <!-- Row 2: PERIODE FILTER (Acuan Tanggal, Multi-Select Tahun/Bulan, Flatpickr Single/Range) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pb-3 border-b ta-border items-start">
               <div><select id="filterDateField" placeholder="Acuan Tanggal"></select></div>
-              <div><select id="filterYear" multiple placeholder="Tahun: Semua (Multi)"></select></div>
-              <div><select id="filterMonth" multiple placeholder="Bulan: Semua (Multi)"></select></div>
+              <div><select id="filterYear" multiple placeholder="Tahun"></select></div>
+              <div><select id="filterMonth" multiple placeholder="Bulan"></select></div>
               <div class="relative">
                 <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
-                <input id="filterDateRange" type="text" readonly placeholder="Pilih Tanggal / Rentang"
+                <input id="filterDateRange" type="text" readonly placeholder="Tanggal"
                   class="w-full h-[38px] pl-8 pr-8 text-xs ta-input rounded-lg cursor-pointer transition" />
                 <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Tanggal"
                   class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
@@ -516,19 +507,19 @@
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" onclick="resetAllFilters()" class="w-full h-[38px] px-3 rounded-lg text-xs font-semibold ta-subtle border ta-text-strong hover:border-[#fa896b] transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-filter-circle-xmark text-[#fa896b]"></i> Reset Filter
+                  <i class="fa-solid fa-rotate-left text-[#fa896b] text-[11px]"></i> Reset
                 </button>
               </div>
             </div>
 
             <!-- Row 3: 6-COLUMN MULTI-SELECT OPERATIONAL FILTERS (Termasuk Prioritas SLA) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-              <div><select id="filterSA" multiple placeholder="Service Area: Semua"></select></div>
-              <div><select id="filterWz" multiple placeholder="Workzone: Semua"></select></div>
-              <div><select id="filterStatus" multiple placeholder="Status: Semua"></select></div>
-              <div><select id="filterSlaPriority" multiple placeholder="Prioritas SLA: Semua"></select></div>
-              <div><select id="filterKendala" multiple placeholder="Sub-Kendala: Semua"></select></div>
-              <div><select id="filterProduct" multiple placeholder="Produk: Semua"></select></div>
+              <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
+              <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
+              <div><select id="filterStatus" multiple placeholder="Status"></select></div>
+              <div><select id="filterSlaPriority" multiple placeholder="SLA"></select></div>
+              <div><select id="filterKendala" multiple placeholder="Sub-Kendala"></select></div>
+              <div><select id="filterProduct" multiple placeholder="Produk"></select></div>
             </div>
 
             <!-- Row 4: Quick Filter Atensi Sinkronisasi Sistem (Manual Kendala != WORKFAIL) -->
@@ -537,14 +528,14 @@
                 <button type="button" id="btnToggleAtensi" onclick="toggleAtensiFilter()"
                   class="px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition">
                   <i class="fa-solid fa-triangle-exclamation"></i>
-                  <span>Atensi Belum WORKFAIL: <strong id="atensiCountBadge" class="font-mono">0</strong></span>
+                  <span>Belum WORKFAIL <strong id="atensiCountBadge" class="font-mono ml-1">0</strong></span>
                 </button>
-                <span class="text-[11px] ta-text-muted hidden sm:inline">Order berkendala manual namun status BIMA belum <code class="font-mono text-[#fa896b]">WORKFAIL</code> (perlu dikejar ke teknisi)</span>
+                
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                <span class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30">LATE &gt;3H: <b id="cntLate3">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30">LATE &gt;2H: <b id="cntLate2">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30">LATE &gt;1H: <b id="cntLate1">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30">&gt;3H: <b id="cntLate3">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30">&gt;2H: <b id="cntLate2">0</b></span>
+                <span class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30">&gt;1H: <b id="cntLate1">0</b></span>
                 <span class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30">HI: <b id="cntHI">0</b></span>
                 <span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30">H+: <b id="cntHPlus">0</b></span>
               </div>
@@ -598,8 +589,8 @@
                 <i class="fa-solid fa-chart-column"></i>
               </div>
               <div>
-                <div class="text-sm font-bold ta-text-strong">Analytics Overview — KPRO INDIHOME</div>
-                <div class="text-[11px] ta-text-muted">Rentang Aktif: <strong id="analyticsPeriodLabel" class="text-[#5d87ff]">-</strong> • Pareto <span class="font-mono">ERRORCODE_AKHIR</span> & <span class="font-mono">SUBERRORCODE_AKHIR</span></div>
+                <div class="text-sm font-bold ta-text-strong">KPRO IndiHome</div>
+                <div class="text-[11px] ta-text-muted"><strong id="analyticsPeriodLabel" class="text-[#5d87ff]">-</strong></div>
               </div>
             </div>
 
@@ -619,8 +610,7 @@
             <!-- Bar Chart: KPRO INDIHOME per Service Area -->
             <div class="ta-card p-5 lg:col-span-2">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Performa KPRO INDIHOME per Service Area</h3>
-                <p class="text-xs ta-text-muted">Perbandingan PS, Open, dan Kendala (Tgl 1 s/d H-1 bulan berjalan)</p>
+                <h3 class="text-sm font-bold ta-text-strong">Performa per Service Area</h3>
               </div>
               <div id="chartSaBar" class="w-full min-h-[310px]"></div>
             </div>
@@ -628,8 +618,7 @@
             <!-- Donut Chart: Status Breakup -->
             <div class="ta-card p-5">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Status Breakup</h3>
-                <p class="text-xs ta-text-muted">Proporsi status KPRO INDIHOME pada periode terpilih</p>
+                <h3 class="text-sm font-bold ta-text-strong">Status</h3>
               </div>
               <div id="chartStatusDonut" class="w-full min-h-[310px] flex items-center justify-center"></div>
             </div>
@@ -639,16 +628,14 @@
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="ta-card p-5">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Pareto Kendala — ERRORCODE_AKHIR</h3>
-                <p class="text-xs ta-text-muted">Peringkat kategori error KPRO INDIHOME</p>
+                <h3 class="text-sm font-bold ta-text-strong">Pareto Error Code</h3>
               </div>
               <div id="chartErrorCodePareto" class="w-full min-h-[280px]"></div>
             </div>
 
             <div class="ta-card p-5">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Pareto Kendala — SUBERRORCODE_AKHIR</h3>
-                <p class="text-xs ta-text-muted">Rincian sub-error KPRO INDIHOME</p>
+                <h3 class="text-sm font-bold ta-text-strong">Pareto Sub-Error</h3>
               </div>
               <div id="chartSubErrorPareto" class="w-full min-h-[280px]"></div>
             </div>
@@ -660,8 +647,7 @@
           <div class="ta-card overflow-hidden">
             <div class="p-4 sm:p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold ta-text-strong">Master List Teknisi SA Tegal</h3>
-                <p class="text-xs ta-text-muted mt-0.5">Kelola penambahan, pembaruan NIK, atau penghapusan teknisi (turnover).</p>
+                <h3 class="text-sm font-bold ta-text-strong">Teknisi</h3>
               </div>
               <button type="button" onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-plus text-[10px]"></i> Tambah Teknisi
@@ -706,42 +692,42 @@
         <div id="drawerSystemNotes" class="hidden ta-subtle border rounded-lg p-3 space-y-2 text-[11px]"></div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">CRM Order Type <span class="ta-text-muted font-normal">(isi jika blank di BIMA)</span></label>
+          <label class="block font-semibold ta-text-strong mb-1.5">Order Type</label>
           <select id="editCrmType"></select>
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">ODP <span class="ta-text-muted font-normal">(Override Manual)</span></label>
-          <input id="editOdp" type="text" placeholder="Contoh: ODP-TEG-FAZ/024" class="w-full px-3 py-2 ta-input rounded-lg transition" />
+          <label class="block font-semibold ta-text-strong mb-1.5">ODP</label>
+          <input id="editOdp" type="text" placeholder="ODP-..." class="w-full px-3 py-2 ta-input rounded-lg transition" />
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Nama Teknisi / Tim</label>
+          <label class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
           <select id="editTeknisi"></select>
         </div>
 
         <div class="pt-2 border-t ta-border">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="font-semibold ta-text-strong">Kategori & Status Kendala</label>
+            <label class="font-semibold ta-text-strong">Kendala</label>
             <span id="drawerKendalaCatBadge" class="hidden px-2 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]"></span>
           </div>
-          <select id="editKendalaSub" placeholder="Pilih sub-kendala (Pelanggan / Teknis / Homepass / Lainnya)..."></select>
+          <select id="editKendalaSub" placeholder="Pilih kendala"></select>
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Keterangan Singkat</label>
-          <input id="editKeterangan" type="text" placeholder="Misal: Manja besok pagi / OGP tarik DC" class="w-full px-3 py-2 ta-input rounded-lg transition" />
+          <label class="block font-semibold ta-text-strong mb-1.5">Keterangan</label>
+          <input id="editKeterangan" type="text" placeholder="Keterangan..." class="w-full px-3 py-2 ta-input rounded-lg transition" />
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Detail Kendala Lapangan</label>
-          <textarea id="editKendala" rows="3" placeholder="Koordinat, kebutuhan tiang, alasan pelanggan, dll..." class="w-full px-3 py-2 ta-input rounded-lg transition"></textarea>
+          <label class="block font-semibold ta-text-strong mb-1.5">Catatan</label>
+          <textarea id="editKendala" rows="3" placeholder="Catatan tambahan..." class="w-full px-3 py-2 ta-input rounded-lg transition"></textarea>
         </div>
       </div>
 
       <div class="px-5 py-3.5 border-t ta-border ta-subtle flex justify-end gap-2">
         <button type="button" onclick="closeEditDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">Tutup</button>
-        <button type="button" onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white transition">Simpan Perubahan</button>
+        <button type="button" onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white transition">Simpan</button>
       </div>
     </div>
   </div>
@@ -751,19 +737,17 @@
     <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeUploadModal()"></div>
     <div class="relative ta-card w-full max-w-md p-6 z-10">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-bold text-sm ta-text-strong">Upload Data BIMA / KPRO / XPRO</h3>
+        <h3 class="font-bold text-sm ta-text-strong">Upload Data</h3>
         <button type="button" onclick="closeUploadModal()" class="ta-text-muted hover:text-[#5d87ff]"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-xs ta-text-muted mb-4 leading-relaxed">
-        Header file dideteksi otomatis. Sinkronisasi hanya memperbarui data sistem dan <strong class="ta-text-strong">tidak menghapus</strong> isian manual (ODP, Teknisi, Kendala, Keterangan).
-      </p>
+
 
       <label class="flex flex-col items-center justify-center border border-dashed ta-border hover:border-[#5d87ff] rounded-xl p-7 cursor-pointer ta-subtle transition">
         <div class="w-10 h-10 rounded-lg tile-green flex items-center justify-center mb-2.5">
           <i class="fa-solid fa-file-excel text-lg text-[#0fa98c]"></i>
         </div>
-        <span class="text-xs font-semibold ta-text-strong">Pilih file .xlsx / .xls / .csv</span>
-        <span id="uploadFileName" class="text-[11px] ta-text-muted mt-1 text-center">DATA BIMA, DATA KPRO, atau DATA XPRO</span>
+        <span class="text-xs font-semibold ta-text-strong">Pilih file Excel / CSV</span>
+        <span id="uploadFileName" class="text-[11px] ta-text-muted mt-1 text-center">BIMA • KPRO • XPRO</span>
         <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelected(event)" />
       </label>
 
@@ -772,13 +756,13 @@
       <div class="mt-5 flex justify-end gap-2">
         <button type="button" onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">Batal</button>
         <button type="button" id="btnExecuteUpload" disabled onclick="executeUpload()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] disabled:opacity-40 text-white transition">
-          Sinkronkan Data
+          Upload
         </button>
       </div>
     </div>
   </div>
 
-  <script src="parser.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="parser.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
