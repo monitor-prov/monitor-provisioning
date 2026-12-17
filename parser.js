@@ -1,5 +1,7 @@
 /**
  * Multi-Source Smart Parser: BIMA, KPRO, XPRO
+ * Fixed: Semua object dalam batch KPRO/XPRO/BIMA memiliki key yang 100% seragam
+ * untuk mencegah error PostgREST PGRST102 ("All object keys must match").
  */
 
 const STATUS_MAP = {
@@ -65,6 +67,12 @@ function toIsoDate(val) {
   return isNaN(parsed) ? null : parsed.toISOString();
 }
 
+function cleanStr(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  return s === '' ? null : s;
+}
+
 function detectSourceType(headers) {
   const h = new Set(headers.map(x => String(x).trim()));
   if (h.has('SC Order No/Track ID/CSRM No') && h.has('Workorder')) return 'BIMA';
@@ -104,9 +112,9 @@ function parseBimaRows(rows) {
 
     const rawStatus = String(r['Status'] || '').trim().toUpperCase();
     const mappedStatus = STATUS_MAP[rawStatus] || rawStatus || 'OPEN';
-    const crmType = String(r['CRM Order Type'] || '').trim();
+    const crmType = cleanStr(r['CRM Order Type']);
     const prodName = inferProductName(r['Product Name'], scNorm);
-    const serviceNo = r['Service No.'] != null ? String(r['Service No.']).replace(/\.0$/, '') : '';
+    const serviceNo = r['Service No.'] != null ? String(r['Service No.']).replace(/\.0$/, '').trim() : '';
 
     if (!orderMap.has(scNorm)) {
       orderMap.set(scNorm, {
@@ -115,9 +123,9 @@ function parseBimaRows(rows) {
         secondary_ref: secondaryRef,
         customer_name: cust || null,
         service_no: serviceNo || null,
-        workzone: String(r['Workzone'] || '').trim() || null,
+        workzone: cleanStr(r['Workzone']),
         product_name: prodName || null,
-        crm_order_type: crmType || null,
+        crm_order_type: crmType,
         raw_status: rawStatus || null,
         status_mapped: mappedStatus,
         date_created: toIsoDate(r['Date Created']),
@@ -138,7 +146,7 @@ function parseBimaRows(rows) {
       woMap.set(woNum, {
         wo_number: woNum,
         sc_normalized: scNorm,
-        description: String(r['Description'] || '').trim() || '-',
+        description: cleanStr(r['Description']) || '-',
         wo_status: mappedStatus
       });
     }
@@ -150,41 +158,41 @@ function parseBimaRows(rows) {
   };
 }
 
+// FIXED: Key seragam pada seluruh baris KPRO agar tidak memicu PGRST102
 function parseKproRows(rows) {
   const map = new Map();
   rows.forEach(r => {
     const scNorm = normalizeSC(r['SCORDERNO']);
     if (!scNorm) return;
     const memo = compressMemo(r['ENGINEERMEMO']);
-    const payload = { sc_normalized: scNorm };
-    if (r['ODP_NAME']) payload.odp_system = String(r['ODP_NAME']).trim();
-    if (r['PACKAGE_NAME']) payload.package_name = String(r['PACKAGE_NAME']).trim();
-    if (r['ERRORCODE_AKHIR']) payload.kpro_error_code = String(r['ERRORCODE_AKHIR']).trim();
-    if (r['SUBERRORCODE_AKHIR']) payload.kpro_suberror_code = String(r['SUBERRORCODE_AKHIR']).trim();
-    if (memo.short) {
-      payload.engineer_memo_short = memo.short;
-      payload.engineer_memo_full = memo.full;
-    }
-    if (r['CRMORDERTYPE']) payload.crm_order_type = String(r['CRMORDERTYPE']).trim();
-    map.set(scNorm, payload);
+    map.set(scNorm, {
+      sc_normalized: scNorm,
+      odp_system: cleanStr(r['ODP_NAME']),
+      package_name: cleanStr(r['PACKAGE_NAME']),
+      kpro_error_code: cleanStr(r['ERRORCODE_AKHIR']),
+      kpro_suberror_code: cleanStr(r['SUBERRORCODE_AKHIR']),
+      engineer_memo_short: memo.short,
+      engineer_memo_full: memo.full,
+      crm_order_type: cleanStr(r['CRMORDERTYPE'])
+    });
   });
   return Array.from(map.values());
 }
 
+// FIXED: Key seragam pada seluruh baris XPRO agar tidak memicu PGRST102
 function parseXproRows(rows) {
   const map = new Map();
   rows.forEach(r => {
     const rawId = String(r['ORDER_ID'] || '').replace(/\.0$/, '').trim();
     if (!rawId) return;
     const scNorm = rawId.toUpperCase().startsWith('SC') ? rawId.toUpperCase() : 'SC' + rawId;
-    const payload = { sc_normalized: scNorm };
-    if (r['LOC_ID']) payload.odp_system = String(r['LOC_ID']).trim();
-    if (r['PACKAGE_NAME']) payload.package_name = String(r['PACKAGE_NAME']).trim();
-    if (r['ISI_COMMENT']) payload.xpro_comment = String(r['ISI_COMMENT']).trim().slice(0, 600);
-    if (r['TYPE_TRANS'] && String(r['TYPE_TRANS']).toUpperCase().includes('NEW')) {
-      payload.crm_order_type = 'New Install';
-    }
-    map.set(scNorm, payload);
+    const comment = cleanStr(r['ISI_COMMENT']);
+    map.set(scNorm, {
+      sc_normalized: scNorm,
+      odp_system: cleanStr(r['LOC_ID']),
+      package_name: cleanStr(r['PACKAGE_NAME']),
+      xpro_comment: comment ? comment.slice(0, 600) : null
+    });
   });
   return Array.from(map.values());
 }
