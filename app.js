@@ -1,9 +1,9 @@
 /**
  * KONFIGURASI — Wajib diisi sebelum deploy ke GitHub Pages
  */
-const GAS_API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYED_GAS_ID/exec';
-const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co';
-const SUPABASE_ANON_KEY = 'YOUR_PUBLISHABLE_OR_ANON_KEY'; // Gunakan Publishable key (sb_publishable_...) atau anon key
+const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
+const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO'; // Gunakan Publishable key (sb_publishable_...) atau anon key
 
 const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
 const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
