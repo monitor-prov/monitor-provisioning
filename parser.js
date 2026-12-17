@@ -6,7 +6,10 @@
  * - SA PEMALANG   : KDW, KJE, PML, RDD, CMA
  * - Booking Date HSI diambil dari kolom TANGGAL_MANJA (bukan TGL_MANJA yang bisa berisi 1970-01-01)
  * - Mendukung fallback status KPRO (STATUS) & XPRO (STATUS_BIMA / KELOMPOK_STATUS)
- * - Menyimpan raw wo_status (mis. STARTWORK, COMPWORK, WORKFAIL, VALSTART, CANCLWORK, WAPPR) pada order_workorders
+ * - Menyimpan raw wo_status murni (tanpa fallback ke status ter-normalisasi OPEN/PS/dll.)
+ * - Status global BIMA multi-WO dihitung berdasarkan status terbanyak (majority rule)
+ * - Jika salah satu WO ber-description "Delivery_Orbit", product_name diset ke 'ORBIT'
+ * - Menghapus label dummy "KPRO Order" / "XPRO Order" pada description WO
  * - Mendukung insert sementara order baru dari KPRO & XPRO dengan object keys seragam
  */
 
@@ -179,6 +182,71 @@ function detectSourceType(headers) {
   return 'UNKNOWN';
 }
 
+const STATUS_TIE_PRIORITY = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
+
+function resolveMajorityOrderStatus(woEntries) {
+  if (!woEntries || woEntries.length === 0) {
+    return { status_mapped: 'OPEN', raw_status: null, status_date: null };
+  }
+
+  const bucket = new Map();
+  let overallLatestDate = null;
+
+  woEntries.forEach(entry => {
+    const mapped = entry.mappedStatus || 'OPEN';
+    if (entry.statusDate && (!overallLatestDate || entry.statusDate > overallLatestDate)) {
+      overallLatestDate = entry.statusDate;
+    }
+    if (!bucket.has(mapped)) {
+      bucket.set(mapped, { count: 0, latestDate: null, rawCounts: new Map(), latestRaw: null, latestRawDate: null });
+    }
+    const b = bucket.get(mapped);
+    b.count++;
+    if (entry.statusDate && (!b.latestDate || entry.statusDate > b.latestDate)) {
+      b.latestDate = entry.statusDate;
+    }
+    if (entry.rawStatus) {
+      b.rawCounts.set(entry.rawStatus, (b.rawCounts.get(entry.rawStatus) || 0) + 1);
+      if (!b.latestRaw || (entry.statusDate && (!b.latestRawDate || entry.statusDate > b.latestRawDate))) {
+        b.latestRaw = entry.rawStatus;
+        b.latestRawDate = entry.statusDate;
+      }
+    }
+  });
+
+  const sorted = Array.from(bucket.entries()).sort((a, b) => {
+    const [stA, infoA] = a;
+    const [stB, infoB] = b;
+    // 1. Jumlah WO terbanyak
+    if (infoB.count !== infoA.count) return infoB.count - infoA.count;
+    // 2. Jika seri, status dengan Status Date terbaru
+    if (infoA.latestDate && infoB.latestDate && infoA.latestDate !== infoB.latestDate) {
+      return infoB.latestDate.localeCompare(infoA.latestDate);
+    }
+    if (infoB.latestDate && !infoA.latestDate) return 1;
+    if (infoA.latestDate && !infoB.latestDate) return -1;
+    // 3. Fallback prioritas tetap
+    const pA = STATUS_TIE_PRIORITY.indexOf(stA);
+    const pB = STATUS_TIE_PRIORITY.indexOf(stB);
+    return (pA === -1 ? 99 : pA) - (pB === -1 ? 99 : pB);
+  });
+
+  const [winnerStatus, winnerInfo] = sorted[0];
+  let winnerRaw = winnerInfo.latestRaw || null;
+  if (winnerInfo.rawCounts.size > 0) {
+    const rawSorted = Array.from(winnerInfo.rawCounts.entries()).sort((a, b) => b[1] - a[1]);
+    if (rawSorted.length === 1 || rawSorted[0][1] > rawSorted[1][1]) {
+      winnerRaw = rawSorted[0][0];
+    }
+  }
+
+  return {
+    status_mapped: winnerStatus,
+    raw_status: winnerRaw,
+    status_date: winnerInfo.latestDate || overallLatestDate || null
+  };
+}
+
 function parseBimaRows(rows, opts = { onlyValidSA: true }) {
   const onlyValidSA = opts ? (opts.onlyValidSA !== false && opts.onlyBts !== false) : true;
   const custToPrimarySC = new Map();
@@ -197,8 +265,9 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
 
   const orderMap = new Map();
   const woMap = new Map();
+  const scWoBuckets = new Map(); // scNorm -> Map(woKey -> { rawStatus, mappedStatus, statusDate, description })
 
-  rows.forEach(r => {
+  rows.forEach((r, rowIdx) => {
     const rawSc = String(r['SC Order No/Track ID/CSRM No'] || '').trim();
     const woNum = String(r['Workorder'] || '').trim();
     if (!rawSc) return;
@@ -219,11 +288,15 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
       scNorm = custToPrimarySC.get(custKey);
     }
 
-    const rawStatus = String(r['Status'] || '').trim().toUpperCase();
-    const mappedStatus = STATUS_MAP[rawStatus] || rawStatus || 'OPEN';
+    const rawStatus = cleanStr(r['Status']) ? cleanStr(r['Status']).toUpperCase() : null;
+    const mappedStatus = rawStatus ? (STATUS_MAP[rawStatus] || rawStatus) : 'OPEN';
     const crmType = cleanStr(r['CRM Order Type']);
     const prodName = inferProductName(r['Product Name'], scNorm);
     const serviceNo = cleanNumStr(r['Service No.']);
+    const woDesc = cleanStr(r['Description']) || '';
+    const rowStatusDate = toIsoDate(r['Status Date']);
+    const rowDateCreated = toIsoDate(r['Date Created']);
+    const rowBookingDate = toIsoDate(r['Booking Date']);
 
     if (!orderMap.has(scNorm)) {
       orderMap.set(scNorm, {
@@ -235,34 +308,60 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
         workzone: wz ? wz.toUpperCase() : null,
         product_name: prodName || null,
         crm_order_type: crmType,
-        raw_status: rawStatus || null,
+        raw_status: rawStatus,
         status_mapped: mappedStatus,
-        date_created: toIsoDate(r['Date Created']),
-        booking_date: toIsoDate(r['Booking Date']),
-        status_date: toIsoDate(r['Status Date'])
+        date_created: rowDateCreated,
+        booking_date: rowBookingDate,
+        status_date: rowStatusDate
       });
     } else {
       const existing = orderMap.get(scNorm);
       if (secondaryRef && !existing.secondary_ref) existing.secondary_ref = secondaryRef;
+      if (!existing.customer_name && cust) existing.customer_name = cust;
+      if (!existing.service_no && serviceNo) existing.service_no = serviceNo;
+      if (!existing.product_name && prodName) existing.product_name = prodName;
       if (!existing.crm_order_type && crmType) existing.crm_order_type = crmType;
-      if (!existing.booking_date && r['Booking Date']) existing.booking_date = toIsoDate(r['Booking Date']);
-      const rowStatusDate = toIsoDate(r['Status Date']);
-      if (rowStatusDate && (!existing.status_date || rowStatusDate > existing.status_date)) {
-        existing.status_date = rowStatusDate;
-      }
-      if (existing.status_mapped === 'PS' && mappedStatus !== 'PS') {
-        existing.status_mapped = mappedStatus;
-        existing.raw_status = rawStatus;
-      }
+      if (!existing.date_created && rowDateCreated) existing.date_created = rowDateCreated;
+      if (!existing.booking_date && rowBookingDate) existing.booking_date = rowBookingDate;
+    }
+
+    if (!scWoBuckets.has(scNorm)) scWoBuckets.set(scNorm, new Map());
+    const bucket = scWoBuckets.get(scNorm);
+    const woKey = woNum || `__row_${rowIdx}`;
+    const prevEntry = bucket.get(woKey);
+    if (!prevEntry || (rowStatusDate && (!prevEntry.statusDate || rowStatusDate >= prevEntry.statusDate))) {
+      bucket.set(woKey, {
+        rawStatus,
+        mappedStatus,
+        statusDate: rowStatusDate,
+        description: woDesc || (prevEntry ? prevEntry.description : '')
+      });
     }
 
     if (woNum) {
-      woMap.set(woNum, {
-        wo_number: woNum,
-        sc_normalized: scNorm,
-        description: cleanStr(r['Description']) || '-',
-        wo_status: rawStatus || mappedStatus || null
-      });
+      const prevWo = woMap.get(woNum);
+      if (!prevWo || !prevEntry || (rowStatusDate && (!prevEntry.statusDate || rowStatusDate >= prevEntry.statusDate))) {
+        woMap.set(woNum, {
+          wo_number: woNum,
+          sc_normalized: scNorm,
+          description: woDesc || (prevWo ? prevWo.description : ''),
+          wo_status: rawStatus || (prevWo ? prevWo.wo_status : null) // status asli (COMPWORK, STARTWORK, CANCLWORK, WORKFAIL, VALSTART, dll.), bukan hasil normalisasi
+        });
+      }
+    }
+  });
+
+  // Finalisasi status global per SC (majority rule) & deteksi produk ORBIT dari WO description
+  orderMap.forEach((order, scNorm) => {
+    const entries = scWoBuckets.has(scNorm) ? Array.from(scWoBuckets.get(scNorm).values()) : [];
+    const maj = resolveMajorityOrderStatus(entries);
+    order.status_mapped = maj.status_mapped;
+    order.raw_status = maj.raw_status;
+    order.status_date = maj.status_date;
+
+    const hasOrbitWo = entries.some(e => String(e.description || '').toLowerCase().includes('delivery_orbit'));
+    if (hasOrbitWo) {
+      order.product_name = 'ORBIT';
     }
   });
 
@@ -322,7 +421,7 @@ function parseKproRows(rows, opts = { onlyValidSA: true }) {
       customer_name: cleanStr(r['CUSTOMER_NAME']),
       service_no: cleanNumStr(r['SERVICENUM']),
       workzone: sto ? sto.toUpperCase() : null,
-      product_name: inferProductName(r['PRODUCT'], scNorm) || 'INDIHOME',
+      product_name: String(r['DESC_TASK'] || '').toLowerCase().includes('delivery_orbit') ? 'ORBIT' : (inferProductName(r['PRODUCT'], scNorm) || 'INDIHOME'),
       crm_order_type: cleanStr(r['CRMORDERTYPE']) || 'CREATE',
       raw_status: upperStatus,
       status_mapped: mappedStatus,
@@ -345,8 +444,8 @@ function parseKproRows(rows, opts = { onlyValidSA: true }) {
       woMap.set(woNum, {
         wo_number: woNum,
         sc_normalized: scNorm,
-        description: cleanStr(r['DESC_TASK']) || 'KPRO Order',
-        wo_status: upperStatus || mappedStatus || null
+        description: cleanStr(r['DESC_TASK']) || '',
+        wo_status: upperStatus || null // status asli KPRO (COMPWORK, STARTWORK, dll.), bukan hasil normalisasi
       });
     }
   });
@@ -447,8 +546,8 @@ function parseXproRows(rows, opts = { onlyValidSA: true }) {
       woMap.set(woNum, {
         wo_number: woNum,
         sc_normalized: scNorm,
-        description: typeTrans || 'XPRO Order',
-        wo_status: upperStatusBima || upperKelompok || mappedStatus || null
+        description: cleanStr(typeTrans) || '',
+        wo_status: upperStatusBima || null // status asli BIMA di XPRO (COMPWORK, STARTWORK, dll.), bukan hasil normalisasi
       });
     }
   });
