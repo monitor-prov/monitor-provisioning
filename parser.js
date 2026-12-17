@@ -1,7 +1,6 @@
 /**
  * Multi-Source Smart Parser: BIMA, KPRO, XPRO
- * Fixed: Semua object dalam batch KPRO/XPRO/BIMA memiliki key yang 100% seragam
- * untuk mencegah error PostgREST PGRST102 ("All object keys must match").
+ * Uniform object keys per source to avoid PostgREST PGRST102.
  */
 
 const STATUS_MAP = {
@@ -57,14 +56,51 @@ function compressMemo(rawMemo) {
 }
 
 function toIsoDate(val) {
-  if (!val) return null;
+  if (val === null || val === undefined || val === '') return null;
   if (val instanceof Date && !isNaN(val)) return val.toISOString();
   if (typeof val === 'number') {
+    // Handle YYYYMMDD numeric dates safely (e.g. 20261217)
+    if (val >= 19000101 && val <= 21001231 && Number.isInteger(val)) {
+      const s = String(val);
+      const d = new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)), 0, 0, 0);
+      return isNaN(d) ? null : d.toISOString();
+    }
     const d = XLSX.SSF.parse_date_code(val);
     if (d) return new Date(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, d.S || 0).toISOString();
   }
-  const parsed = new Date(String(val).replace(' ', 'T'));
+  const s = String(val).trim();
+  if (!s) return null;
+  if (/^\d{8}(?:\.0+)?$/.test(s)) {
+    const clean = s.slice(0, 8);
+    const d = new Date(Number(clean.slice(0, 4)), Number(clean.slice(4, 6)) - 1, Number(clean.slice(6, 8)), 0, 0, 0);
+    return isNaN(d) ? null : d.toISOString();
+  }
+  const parsed = new Date(s.replace(' ', 'T'));
   return isNaN(parsed) ? null : parsed.toISOString();
+}
+
+function parseXproPsDate(rawTglPs, rawLastUpdated) {
+  if (rawTglPs === null || rawTglPs === undefined || String(rawTglPs).trim() === '') return null;
+  const s = String(rawTglPs).replace(/\.0+$/, '').trim();
+  const lastIso = toIsoDate(rawLastUpdated);
+
+  if (/^(\d{4})(\d{2})(\d{2})$/.test(s)) {
+    const y = s.slice(0, 4);
+    const m = s.slice(4, 6);
+    const d = s.slice(6, 8);
+    const ymd = `${y}-${m}-${d}`;
+    // Preserve HH:mm:ss from LAST_UPDATED_DATE when it falls on the exact same date
+    if (lastIso) {
+      const ld = new Date(lastIso);
+      if (!isNaN(ld)) {
+        const lYmd = `${ld.getFullYear()}-${String(ld.getMonth() + 1).padStart(2, '0')}-${String(ld.getDate()).padStart(2, '0')}`;
+        if (lYmd === ymd) return lastIso;
+      }
+    }
+    const fallback = new Date(Number(y), Number(m) - 1, Number(d), 0, 0, 0);
+    return isNaN(fallback) ? null : fallback.toISOString();
+  }
+  return toIsoDate(rawTglPs) || lastIso;
 }
 
 function cleanStr(val) {
@@ -163,13 +199,14 @@ function parseBimaRows(rows) {
   };
 }
 
-// FIXED: Key seragam pada seluruh baris KPRO agar tidak memicu PGRST102
+// KPRO: Tambah status_kpro (STATUS) & status_date_kpro (STATUSDATE) untuk backup saat kuota BIMA 5x/hari habis
 function parseKproRows(rows) {
   const map = new Map();
   rows.forEach(r => {
     const scNorm = normalizeSC(r['SCORDERNO']);
     if (!scNorm) return;
     const memo = compressMemo(r['ENGINEERMEMO']);
+    const rawStatus = cleanStr(r['STATUS']);
     map.set(scNorm, {
       sc_normalized: scNorm,
       odp_system: cleanStr(r['ODP_NAME']),
@@ -179,25 +216,43 @@ function parseKproRows(rows) {
       engineer_memo_short: memo.short,
       engineer_memo_full: memo.full,
       crm_order_type: cleanStr(r['CRMORDERTYPE']),
-      ps_date_kpro: toIsoDate(r['COMP_DATE_TESTING_BROADBAND'])
+      ps_date_kpro: toIsoDate(r['COMP_DATE_TESTING_BROADBAND']),
+      status_kpro: rawStatus ? rawStatus.toUpperCase() : null,
+      status_date_kpro: toIsoDate(r['STATUSDATE'])
     });
   });
   return Array.from(map.values());
 }
 
-// FIXED: Key seragam pada seluruh baris XPRO agar tidak memicu PGRST102
+// XPRO Baru (format report_report_DDMMYYYY — 60 kolom):
+// Membaca STATUS_BIMA, KELOMPOK_STATUS, TGL_PS (YYYYMMDD), LAST_UPDATED_DATE,
+// SUBERRORCODE_WOA, ENGINEERMEMO_WOA, LOC_ID, PACKAGE_NAME, ISI_COMMENT.
 function parseXproRows(rows) {
   const map = new Map();
   rows.forEach(r => {
     const rawId = String(r['ORDER_ID'] || '').replace(/\.0$/, '').trim();
     if (!rawId) return;
     const scNorm = rawId.toUpperCase().startsWith('SC') ? rawId.toUpperCase() : 'SC' + rawId;
+
+    const rawStatusBima = cleanStr(r['STATUS_BIMA']);
+    const kelompokStatus = cleanStr(r['KELOMPOK_STATUS']);
     const comment = cleanStr(r['ISI_COMMENT']);
+    const xproMemo = cleanStr(r['ENGINEERMEMO_WOA']);
+    const pkg = cleanStr(r['PACKAGE_NAME']);
+    const groupPaket = cleanStr(r['GROUP_PAKET']);
+    const effectivePkg = pkg || (groupPaket && groupPaket.toUpperCase() !== 'OTHER' ? groupPaket : null);
+
     map.set(scNorm, {
       sc_normalized: scNorm,
       odp_system: cleanStr(r['LOC_ID']),
-      package_name: cleanStr(r['PACKAGE_NAME']),
-      xpro_comment: comment ? comment.slice(0, 600) : null
+      package_name: effectivePkg,
+      xpro_comment: comment ? comment.slice(0, 600) : null,
+      status_xpro: rawStatusBima ? rawStatusBima.toUpperCase() : null,
+      xpro_kelompok_status: kelompokStatus ? kelompokStatus.toUpperCase() : null,
+      ps_date_xpro: parseXproPsDate(r['TGL_PS'], r['LAST_UPDATED_DATE']),
+      last_updated_xpro: toIsoDate(r['LAST_UPDATED_DATE']),
+      xpro_suberror: cleanStr(r['SUBERRORCODE_WOA']),
+      xpro_memo: xproMemo ? xproMemo.slice(0, 600) : null
     });
   });
   return Array.from(map.values());
