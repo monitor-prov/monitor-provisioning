@@ -5,7 +5,6 @@ const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sN
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO';
 
-
 const CRM_TYPES = ['CREATE', 'New Install', 'MODIFY', 'MIGRATE', 'DISCONNECT', 'Suspend'];
 
 const MONTH_NAMES = [
@@ -70,12 +69,112 @@ function isoToLocalYMD(isoStr) {
   return isNaN(d) ? '' : toLocalYMD(d);
 }
 
-// Prioritas Tanggal PS: 1) KPRO COMP_DATE_TESTING_BROADBAND, 2) BIMA Status Date
+const FE_STATUS_MAP = {
+  'COMPWORK': 'PS',
+  'COMPLETE': 'PS',
+  'STARTWORK': 'OPEN',
+  'CANCLWORK': 'CANCELED',
+  'WAPPR': 'BELUM PI',
+  'WORKFAIL': 'KENDALA',
+  'VALSTART': 'OPEN',
+  'CONTWORK': 'OPEN',
+  'ACTCOMP': 'OPEN'
+};
+
+const FE_XPRO_KELOMPOK_MAP = {
+  'PS': 'PS',
+  'REJECT_FCC': 'CANCELED',
+  'CANCEL': 'CANCELED',
+  'REVOKE': 'CANCELED',
+  'FO_WFM': 'KENDALA',
+  'PI': 'OPEN',
+  'PRE_PI': 'BELUM PI',
+  'SURVEY_NEW_MANJA': 'BELUM PI',
+  'UNSC': 'BELUM PI',
+  'INPROGRESS_SC': 'BELUM PI'
+};
+
+function toTimeMs(isoStr) {
+  if (!isoStr) return 0;
+  const t = new Date(isoStr).getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+// Resolusi Status Efektif + Sumbernya: Manual > KPRO (STATUS) / XPRO (STATUS_BIMA atau KELOMPOK_STATUS) terbaru > BIMA
+function getEffectiveStatusInfo(order) {
+  if (order.status_manual) {
+    return { status: String(order.status_manual).toUpperCase(), source: 'Manual' };
+  }
+
+  const bimaStatus = order.status_mapped || 'OPEN';
+  const bimaMs = toTimeMs(order.status_date);
+
+  const xproRaw = String(order.status_xpro || '').toUpperCase();
+  const xproKelompok = String(order.xpro_kelompok_status || '').toUpperCase();
+  const xproMapped = xproRaw
+    ? (FE_STATUS_MAP[xproRaw] || xproRaw)
+    : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
+  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || Boolean(order.ps_date_xpro);
+  const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
+
+  const kproRaw = String(order.status_kpro || '').toUpperCase();
+  const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
+  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
+  const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
+
+  // Order baru sementara (status_date BIMA belum ada)
+  if (!order.status_date) {
+    if (kproMapped && kproMs >= xproMs) return { status: kproIsPs ? 'PS' : kproMapped, source: 'KPRO' };
+    if (xproMapped) return { status: xproIsPs ? 'PS' : xproMapped, source: 'XPRO' };
+  }
+
+  // Jika BIMA sudah PS, pertahankan PS
+  if (bimaStatus === 'PS') {
+    return { status: 'PS', source: 'BIMA' };
+  }
+
+  // Jika KPRO atau XPRO sudah PS sementara BIMA belum PS
+  if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) {
+    return { status: 'PS', source: 'KPRO' };
+  }
+  if (xproIsPs) {
+    return { status: 'PS', source: 'XPRO' };
+  }
+
+  // Jika KPRO (STATUS) atau XPRO (STATUS_BIMA/KELOMPOK_STATUS) punya update lebih baru dari Status Date BIMA
+  const xproNewer = xproMapped && xproMs > bimaMs;
+  const kproNewer = kproMapped && kproMs > bimaMs;
+  if (xproNewer && (!kproNewer || xproMs >= kproMs)) {
+    return { status: xproMapped, source: 'XPRO' };
+  }
+  if (kproNewer) {
+    return { status: kproMapped, source: 'KPRO' };
+  }
+
+  return { status: bimaStatus, source: 'BIMA' };
+}
+
+function getEffectiveStatus(order) {
+  return getEffectiveStatusInfo(order).status;
+}
+
+// Prioritas Tanggal PS: 1) Manual PS, 2) KPRO COMP_DATE_TESTING_BROADBAND, 3) XPRO TGL_PS, 4) BIMA Status Date
 function getEffectivePsDate(order) {
-  if (order.ps_date) return order.ps_date;
+  if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
   if (order.ps_date_kpro) return order.ps_date_kpro;
-  if (order.status_mapped === 'PS') return order.status_date || null;
+  if (order.ps_date_xpro) return order.ps_date_xpro;
+  if (order.ps_date) return order.ps_date;
+  if (getEffectiveStatus(order) === 'PS') {
+    return order.status_date || order.last_updated_xpro || order.status_date_kpro || order.ps_date_manual || null;
+  }
   return null;
+}
+
+function getEffectiveStatusDate(order) {
+  const candidates = [order.status_date, order.last_updated_xpro, order.status_date_kpro].filter(Boolean);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => toTimeMs(b) - toTimeMs(a));
+  return candidates[0];
 }
 
 // Klasifikasi Skala Prioritas SLA (5 Bucket: LATE > 3 Hari, LATE > 2 Hari, LATE > 1 Hari, ORDER HI, ORDER H+)
@@ -102,9 +201,14 @@ function getSlaPriority(order) {
 
 // Atensi Khusus: Ada update kendala manual tetapi status BIMA belum WORKFAIL (belum lurus di sistem)
 function needsWorkfailAttention(order) {
+  const effStatus = getEffectiveStatus(order);
   const hasManualKendala = Boolean(order.kendala_sub || order.detail_kendala_manual);
-  const isSystemWorkfail = String(order.raw_status || '').toUpperCase() === 'WORKFAIL' || order.status_mapped === 'KENDALA';
-  const isClosed = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
+  const isSystemWorkfail =
+    String(order.raw_status || '').toUpperCase() === 'WORKFAIL' ||
+    String(order.status_xpro || '').toUpperCase() === 'WORKFAIL' ||
+    String(order.status_kpro || '').toUpperCase() === 'WORKFAIL' ||
+    effStatus === 'KENDALA';
+  const isClosed = effStatus === 'PS' || effStatus === 'CANCELED';
   return hasManualKendala && !isSystemWorkfail && !isClosed;
 }
 
@@ -126,14 +230,15 @@ const PAGE_SIZE = 50;
 let activeEditSC = null;
 let parsedUpload = null;
 let isUploading = false;
+let suppressFilterEvents = false;
 let realtimeDebounceTimer = null;
 
 // Main Filters (All Multi-Select) + Overview Independent Filters + Drawer Selects
 let filterAtensiOnly = false;
 let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
 let tsOvYear, tsOvMonth;
-let tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
-let fpDateRange = null;
+let tsEditStatusManual, tsEditCrm, tsEditTeknisi, tsEditKendalaSub;
+let fpDateRange = null, fpPsDateManual = null;
 let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -216,6 +321,96 @@ function toggleMobileSidebar(show) {
   bd.classList.toggle('hidden', !show);
 }
 
+
+// ==================== SAFE DROPDOWN SYNC & FILTER PRESERVATION ====================
+function syncTomSelectOptionsSafe(ts, newOptions, keepSelected = true) {
+  if (!ts) return;
+  const prevSuppress = suppressFilterEvents;
+  suppressFilterEvents = true;
+  try {
+    const rawVal = ts.getValue();
+    const selectedArr = Array.isArray(rawVal) ? rawVal.map(String) : (rawVal ? [String(rawVal)] : []);
+    const selectedSet = new Set(selectedArr);
+    const nextMap = new Map(newOptions.map(o => [String(o.value), o]));
+
+    let changed = false;
+    Object.keys(ts.options).forEach(existingKey => {
+      if (!nextMap.has(existingKey) && !(keepSelected && selectedSet.has(existingKey))) {
+        ts.removeOption(existingKey);
+        changed = true;
+      }
+    });
+    nextMap.forEach((opt, key) => {
+      if (!ts.options[key]) {
+        ts.addOption(opt);
+        changed = true;
+      } else if (ts.options[key].text !== opt.text) {
+        ts.updateOption(key, opt);
+        changed = true;
+      }
+    });
+
+    if (changed && !ts.isOpen) {
+      ts.refreshOptions(false);
+    }
+  } finally {
+    suppressFilterEvents = prevSuppress;
+  }
+}
+
+function snapshotFilters() {
+  return {
+    dateField: tsDateField ? tsDateField.getValue() : 'any',
+    years: tsYear ? [...(Array.isArray(tsYear.getValue()) ? tsYear.getValue() : [])] : [],
+    months: tsMonth ? [...(Array.isArray(tsMonth.getValue()) ? tsMonth.getValue() : [])] : [],
+    dateRange: selectedDateRange.map(d => new Date(d.getTime())),
+    sas: tsSA ? [...(Array.isArray(tsSA.getValue()) ? tsSA.getValue() : [])] : [],
+    wzs: tsWz ? [...(Array.isArray(tsWz.getValue()) ? tsWz.getValue() : [])] : [],
+    statuses: tsStatus ? [...(Array.isArray(tsStatus.getValue()) ? tsStatus.getValue() : [])] : [],
+    slas: tsSlaPriority ? [...(Array.isArray(tsSlaPriority.getValue()) ? tsSlaPriority.getValue() : [])] : [],
+    kendalas: tsKendalaFilter ? [...(Array.isArray(tsKendalaFilter.getValue()) ? tsKendalaFilter.getValue() : [])] : [],
+    products: tsProduct ? [...(Array.isArray(tsProduct.getValue()) ? tsProduct.getValue() : [])] : [],
+    search: document.getElementById('searchInput')?.value || '',
+    atensi: filterAtensiOnly,
+    category: currentCategory,
+    page: currentPage
+  };
+}
+
+function restoreFilters(snap) {
+  if (!snap) return;
+  const prevSuppress = suppressFilterEvents;
+  suppressFilterEvents = true;
+  try {
+    if (tsDateField && snap.dateField) tsDateField.setValue(snap.dateField, true);
+    if (tsYear) tsYear.setValue(snap.years, true);
+    if (tsMonth) tsMonth.setValue(snap.months, true);
+    if (tsSA) tsSA.setValue(snap.sas, true);
+    syncWorkzoneOptionsBySA(true);
+    if (tsWz) tsWz.setValue(snap.wzs, true);
+    if (tsStatus) tsStatus.setValue(snap.statuses, true);
+    if (tsSlaPriority) tsSlaPriority.setValue(snap.slas, true);
+    if (tsKendalaFilter) tsKendalaFilter.setValue(snap.kendalas, true);
+    if (tsProduct) tsProduct.setValue(snap.products, true);
+
+    selectedDateRange = snap.dateRange;
+    if (fpDateRange && snap.dateRange.length > 0) {
+      fpDateRange.setDate(snap.dateRange, false);
+    }
+    const clearBtn = document.getElementById('btnClearDateRange');
+    if (clearBtn) clearBtn.classList.toggle('hidden', snap.dateRange.length === 0);
+
+    const searchEl = document.getElementById('searchInput');
+    if (searchEl) searchEl.value = snap.search;
+
+    filterAtensiOnly = snap.atensi;
+    currentCategory = snap.category;
+    currentPage = snap.page;
+  } finally {
+    suppressFilterEvents = prevSuppress;
+  }
+}
+
 // ==================== MULTI-SELECT FILTERS & FLATPICKR ====================
 function initDateRangePicker() {
   if (typeof flatpickr === 'undefined') return;
@@ -224,12 +419,38 @@ function initDateRangePicker() {
     dateFormat: 'd M Y',
     allowInput: false,
     onChange: (selectedDates) => {
+      if (suppressFilterEvents) return;
       selectedDateRange = selectedDates;
       document.getElementById('btnClearDateRange').classList.toggle('hidden', selectedDates.length === 0);
-      // Langsung filter baik saat memilih 1 tanggal saja (klik 1x) maupun rentang 2 tanggal
       onFilterChanged();
     }
   });
+  fpPsDateManual = flatpickr('#editPsDateManual', {
+    enableTime: true,
+    time_24hr: true,
+    dateFormat: 'd M Y H:i',
+    allowInput: false,
+    onChange: (selectedDates) => {
+      document.getElementById('btnClearPsDateManual')?.classList.toggle('hidden', selectedDates.length === 0);
+    }
+  });
+}
+
+function clearPsDateManual() {
+  if (fpPsDateManual) fpPsDateManual.clear();
+  document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
+}
+
+function syncManualPsDateVisibility(statusVal, autoFillToday = false) {
+  const wrap = document.getElementById('editPsDateManualWrap');
+  const isPs = statusVal === 'PS';
+  if (wrap) wrap.classList.toggle('hidden', !isPs);
+  if (isPs && autoFillToday && fpPsDateManual && fpPsDateManual.selectedDates.length === 0) {
+    fpPsDateManual.setDate(new Date(), true);
+  } else if (!isPs && fpPsDateManual) {
+    fpPsDateManual.clear();
+    document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
+  }
 }
 
 function clearDateRange() {
@@ -267,6 +488,7 @@ function resetAllFilters() {
 }
 
 function onFilterChanged() {
+  if (suppressFilterEvents) return;
   currentPage = 1;
   syncWorkzoneOptionsBySA();
   updateSummaryAndTabCounts();
@@ -314,23 +536,23 @@ function initTomSelects() {
   });
   tsWz = new TomSelect('#filterWz', {
     ...multiCfg, options: [], placeholder: 'Workzone',
-    onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
+    onChange: () => { if (suppressFilterEvents) return; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
     ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
-    placeholder: 'Status', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'Status', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
   });
   tsSlaPriority = new TomSelect('#filterSlaPriority', {
     ...multiCfg, options: SLA_BUCKETS.map(v => ({ value: v, text: v })),
-    placeholder: 'SLA', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'SLA', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
   });
   tsKendalaFilter = new TomSelect('#filterKendala', {
     ...multiCfg, options: KENDALA_OPTIONS, optgroups: KENDALA_OPTGROUPS, optgroupField: 'group',
-    placeholder: 'Sub-Kendala', onChange: () => { currentPage = 1; renderTable(); }
+    placeholder: 'Sub-Kendala', onChange: () => { if (suppressFilterEvents) return; currentPage = 1; renderTable(); }
   });
   tsProduct = new TomSelect('#filterProduct', {
     ...multiCfg, options: [], placeholder: 'Produk',
-    onChange: () => { currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
+    onChange: () => { if (suppressFilterEvents) return; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
 
   // Independent Overview Period Filters
@@ -345,6 +567,18 @@ function initTomSelects() {
   });
 
   // Edit Drawer Selects
+  tsEditStatusManual = new TomSelect('#editStatusManual', {
+    options: [
+      { value: '', text: 'Ikuti Sistem' },
+      { value: 'PS', text: 'PS' },
+      { value: 'OPEN', text: 'OPEN' },
+      { value: 'KENDALA', text: 'KENDALA' },
+      { value: 'CANCELED', text: 'CANCELED' }
+    ],
+    items: [''],
+    allowEmptyOption: true,
+    onChange: (val) => syncManualPsDateVisibility(val, true)
+  });
   tsEditCrm = new TomSelect('#editCrmType', {
     options: CRM_TYPES.map(v => ({ value: v, text: v })),
     allowEmptyOption: true, placeholder: 'Pilih Order Type'
@@ -452,7 +686,9 @@ async function gasPost(payloadObj, timeoutMs = 45000) {
   }
 }
 
-async function loadInitialData() {
+async function loadInitialData(options = {}) {
+  const preserveView = options.preserveView !== false && periodeInitialized;
+  const snap = preserveView ? snapshotFilters() : null;
   try {
     const data = await gasGet('dashboard');
     currentUserRole = data.user?.role || 'viewer';
@@ -468,6 +704,7 @@ async function loadInitialData() {
     allOrders = data.orders || [];
     allTeknisi = data.teknisi || [];
     refreshDropdownOptions();
+    if (snap) restoreFilters(snap);
     updateSummaryAndTabCounts();
     renderTable();
     renderTeknisiTable();
@@ -482,7 +719,7 @@ async function loadInitialData() {
 function scheduleRealtimeRefresh() {
   if (isUploading) return;
   clearTimeout(realtimeDebounceTimer);
-  realtimeDebounceTimer = setTimeout(() => loadInitialData(), 1500);
+  realtimeDebounceTimer = setTimeout(() => loadInitialData({ preserveView: true }), 1500);
 }
 
 function initSupabaseRealtime() {
@@ -494,19 +731,14 @@ function initSupabaseRealtime() {
 }
 
 // ==================== DROPDOWN OPTIONS ====================
-function syncWorkzoneOptionsBySA() {
+function syncWorkzoneOptionsBySA(keepSelectedEvenIfFiltered = false) {
   const selectedSAs = tsSA ? tsSA.getValue() : [];
-  const currentWzs = tsWz ? tsWz.getValue() : [];
-
   let wzList = [...new Set(allOrders.map(o => o.workzone).filter(Boolean))];
   if (selectedSAs.length > 0) {
     wzList = wzList.filter(wz => selectedSAs.includes(getOrderSA({ workzone: wz })));
   }
   wzList.sort();
-
-  tsWz.clearOptions();
-  wzList.forEach(w => tsWz.addOption({ value: w, text: w }));
-  tsWz.setValue(currentWzs.filter(w => wzList.includes(w)), true);
+  syncTomSelectOptionsSafe(tsWz, wzList.map(w => ({ value: w, text: w })), keepSelectedEvenIfFiltered);
 }
 
 function refreshDropdownOptions() {
@@ -518,60 +750,58 @@ function refreshDropdownOptions() {
       return isNaN(d) ? null : d.getFullYear();
     }).filter(Boolean)
   ])].sort((a, b) => b - a);
+  const yearOpts = years.map(y => ({ value: String(y), text: String(y) }));
 
-  // Main Year Multi-Select
-  const prevYears = tsYear.getValue();
-  tsYear.clearOptions();
-  years.forEach(y => tsYear.addOption({ value: String(y), text: String(y) }));
-
+  syncTomSelectOptionsSafe(tsYear, yearOpts, true);
   if (!periodeInitialized && allOrders.length > 0) {
     periodeInitialized = true;
-    tsYear.setValue([String(now.getFullYear())], true);
-    tsMonth.setValue([String(now.getMonth() + 1)], true);
-  } else if (prevYears.length > 0) {
-    tsYear.setValue(prevYears, true);
+    suppressFilterEvents = true;
+    try {
+      tsYear.setValue([String(now.getFullYear())], true);
+      tsMonth.setValue([String(now.getMonth() + 1)], true);
+    } finally {
+      suppressFilterEvents = false;
+    }
   }
 
-  // Overview Independent Year/Month Select
-  const prevOvYear = tsOvYear.getValue();
-  tsOvYear.clearOptions();
-  years.forEach(y => tsOvYear.addOption({ value: String(y), text: String(y) }));
+  syncTomSelectOptionsSafe(tsOvYear, yearOpts, true);
   if (!ovPeriodeInitialized) {
     ovPeriodeInitialized = true;
-    tsOvYear.setValue(String(now.getFullYear()), true);
-    tsOvMonth.setValue(String(now.getMonth() + 1), true);
-  } else if (prevOvYear) {
-    tsOvYear.setValue(prevOvYear, true);
+    suppressFilterEvents = true;
+    try {
+      tsOvYear.setValue(String(now.getFullYear()), true);
+      tsOvMonth.setValue(String(now.getMonth() + 1), true);
+    } finally {
+      suppressFilterEvents = false;
+    }
   }
 
-  syncWorkzoneOptionsBySA();
+  syncWorkzoneOptionsBySA(true);
 
   const prods = [...new Set(allOrders.map(o => o.product_name).filter(Boolean))].sort();
-  const prevProds = tsProduct.getValue();
-  tsProduct.clearOptions();
-  prods.forEach(p => tsProduct.addOption({ value: p, text: p }));
-  if (prevProds.length > 0) tsProduct.setValue(prevProds, true);
+  syncTomSelectOptionsSafe(tsProduct, prods.map(p => ({ value: p, text: p })), true);
 
-  tsEditTeknisi.clearOptions();
-  allTeknisi.filter(t => t.is_active).forEach(t => {
-    tsEditTeknisi.addOption({ value: t.id, text: `${t.nama}${t.nik ? ' (' + t.nik + ')' : ''}` });
-  });
+  const tekOpts = allTeknisi.filter(t => t.is_active).map(t => ({
+    value: t.id,
+    text: `${t.nama}${t.nik ? ' (' + t.nik + ')' : ''}`
+  }));
+  syncTomSelectOptionsSafe(tsEditTeknisi, tekOpts, true);
 }
 
 // ==================== SUMMARY BARU (STRICT HARI INI + PS 4 ITEM) ====================
 function getOrderCandidateDates(order) {
   const mode = tsDateField ? (tsDateField.getValue() || 'any') : 'any';
+  const effStDate = getEffectiveStatusDate(order);
   const rawList = [];
   if (mode === 'status_date') {
-    if (order.status_date) rawList.push(order.status_date);
+    if (effStDate) rawList.push(effStDate);
   } else if (mode === 'date_created') {
     if (order.date_created) rawList.push(order.date_created);
   } else if (mode === 'ps_date') {
     const ps = getEffectivePsDate(order);
     if (ps) rawList.push(ps);
   } else {
-    // Mode 'any': cocok jika salah satu dari Status Date, Date Created, atau Tanggal PS masuk periode
-    if (order.status_date) rawList.push(order.status_date);
+    if (effStDate) rawList.push(effStDate);
     if (order.date_created) rawList.push(order.date_created);
     const ps = getEffectivePsDate(order);
     if (ps) rawList.push(ps);
@@ -652,11 +882,12 @@ function updateSummaryAndTabCounts() {
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
     if (selectedProds.length > 0 && !selectedProds.includes(o.product_name)) return;
 
+    const effStatus = getEffectiveStatus(o);
     const psYMD = isoToLocalYMD(getEffectivePsDate(o));
-    const statusYMD = isoToLocalYMD(o.status_date);
+    const statusYMD = isoToLocalYMD(getEffectiveStatusDate(o));
 
-    // PS Hari Berjalan (Strict Hari Ini — berdasarkan COMP_DATE_TESTING_BROADBAND KPRO / Status Date BIMA)
-    if (o.status_mapped === 'PS' && psYMD === todayYMD) {
+    // PS Hari Berjalan (Strict Hari Ini — Manual PS / KPRO COMP_DATE_TESTING_BROADBAND / XPRO TGL_PS / BIMA Status Date)
+    if (effStatus === 'PS' && psYMD === todayYMD) {
       const prod = String(o.product_name || '').toUpperCase();
       const sc = String(o.sc_normalized || '').toUpperCase();
       if (o.order_category === 'PDA') {
@@ -676,14 +907,13 @@ function updateSummaryAndTabCounts() {
     const createdDate = new Date(o.date_created || o.booking_date);
     const isCurrentMonth = !isNaN(createdDate) && createdDate.getFullYear() === curYear && createdDate.getMonth() === curMonth;
 
-    if (o.status_mapped === 'OPEN' && isCurrentMonth) {
+    if (effStatus === 'OPEN' && isCurrentMonth) {
       openBulanBerjalan++;
     }
 
-    // Hitung Atensi Belum WORKFAIL & Skala Prioritas SLA untuk order belum selesai (aktif)
     if (needsWorkfailAttention(o)) atensiCount++;
 
-    if (o.status_mapped !== 'PS' && o.status_mapped !== 'CANCELED') {
+    if (effStatus !== 'PS' && effStatus !== 'CANCELED') {
       const { bucket } = getSlaPriority(o);
       if (bucket === 'LATE > 3 Hari') cLate3++;
       else if (bucket === 'LATE > 2 Hari') cLate2++;
@@ -692,14 +922,11 @@ function updateSummaryAndTabCounts() {
       else if (bucket === 'ORDER H+') cHPlus++;
     }
 
-    // Tanggal Kendala hari berjalan:
-    // - Dari sistem BIMA/KPRO: status_date === hari ini
-    // - Atau jika KPRO belum ada errorcode & diupdate manual hari ini: updated_at === hari ini
     const updYMD = isoToLocalYMD(o.updated_at);
     const isKendalaToday = (statusYMD === todayYMD) || (needsWorkfailAttention(o) && updYMD === todayYMD);
-    if ((o.status_mapped === 'KENDALA' || o.kendala_sub) && isKendalaToday) {
+    if ((effStatus === 'KENDALA' || (o.kendala_sub && effStatus !== 'PS' && effStatus !== 'CANCELED')) && isKendalaToday) {
       kendalaHariIni++;
-      const subLabel = o.kpro_suberror_code || o.kendala_sub || 'BELUM DIISI';
+      const subLabel = o.kpro_suberror_code || o.xpro_suberror || o.kendala_sub || 'BELUM DIISI';
       subKendalaTodayMap[subLabel] = (subKendalaTodayMap[subLabel] || 0) + 1;
     }
   });
@@ -769,16 +996,16 @@ function renderOverviewAnalytics() {
 
   const ovOrders = allOrders.filter(o => {
     if (!isKproIndihome(o)) return false;
-    const baseStr = (o.status_mapped === 'PS' && getEffectivePsDate(o))
+    const baseStr = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
       ? getEffectivePsDate(o)
-      : (o.date_created || o.status_date || o.updated_at);
+      : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
     if (!baseStr) return false;
     const d = new Date(baseStr);
     return !isNaN(d) && d >= startDate && d <= endDate;
   });
 
-  const psTotal = ovOrders.filter(o => o.status_mapped === 'PS').length;
-  const kendalaTotal = ovOrders.filter(o => o.status_mapped === 'KENDALA' || o.kpro_error_code).length;
+  const psTotal = ovOrders.filter(o => getEffectiveStatus(o) === 'PS').length;
+  const kendalaTotal = ovOrders.filter(o => getEffectiveStatus(o) === 'KENDALA' || o.kpro_error_code).length;
 
   document.getElementById('ovTotalBadge').textContent = ovOrders.length;
   document.getElementById('ovPsBadge').textContent = psTotal;
@@ -798,9 +1025,9 @@ function renderOverviewAnalytics() {
   try {
     // 1. Per Service Area Bar Chart
     const saNames = ['SA TEGAL', 'SA BREBES', 'SA PEMALANG', 'SA PEKALONGAN'];
-    const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'PS').length);
-    const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'OPEN').length);
-    const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && o.status_mapped === 'KENDALA').length);
+    const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'PS').length);
+    const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'OPEN').length);
+    const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'KENDALA').length);
 
     if (chartSaBar) { chartSaBar.destroy(); chartSaBar = null; }
     chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
@@ -823,7 +1050,7 @@ function renderOverviewAnalytics() {
 
     // 2. Status Breakup Donut
     const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
-    const statusSeries = statusLabels.map(st => ovOrders.filter(o => o.status_mapped === st).length);
+    const statusSeries = statusLabels.map(st => ovOrders.filter(o => getEffectiveStatus(o) === st).length);
 
     if (chartStatusDonut) { chartStatusDonut.destroy(); chartStatusDonut = null; }
     chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
@@ -884,7 +1111,7 @@ function renderOverviewAnalytics() {
 
 // ==================== FORMATTERS & RENDER TABEL ====================
 function formatSLA(order) {
-  const isDone = order.status_mapped === 'PS' || order.status_mapped === 'CANCELED';
+  const effSt = getEffectiveStatus(order); const isDone = effSt === 'PS' || effSt === 'CANCELED';
   const { bucket, diffDays } = getSlaPriority(order);
   if (!bucket) return `<span class="ta-text-muted">-</span>`;
 
@@ -957,7 +1184,7 @@ function getFilteredOrders() {
     if (currentCategory !== 'ALL' && o.order_category !== currentCategory) return false;
     if (sas.length > 0 && !sas.includes(sa)) return false;
     if (wzs.length > 0 && !wzs.includes(o.workzone)) return false;
-    if (sts.length > 0 && !sts.includes(o.status_mapped)) return false;
+    if (sts.length > 0 && !sts.includes(getEffectiveStatus(o))) return false;
     if (slas.length > 0) {
       const { bucket } = getSlaPriority(o);
       if (!slas.includes(bucket)) return false;
@@ -1010,21 +1237,33 @@ function renderTable() {
              </span>
            </div>` : '';
 
+      const stInfo = getEffectiveStatusInfo(o);
+      const effStDate = getEffectiveStatusDate(o);
+      const srcPill = stInfo.source !== 'BIMA'
+        ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${stInfo.source}</span>`
+        : '';
+
       const kproErrChip = o.kpro_suberror_code
         ? `<div class="mb-1">
              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${o.kpro_suberror_code}</span>
              <span class="text-[9px] ta-text-muted ml-1">${o.kpro_error_code || ''}</span>
            </div>` : '';
 
-      const kendalaChip = atensiBadge + kproErrChip + (o.kendala_sub
+      const xproErrChip = !o.kpro_suberror_code && o.xpro_suberror
+        ? `<div class="mb-1">
+             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-cyan text-[#0e88c2]">XPRO: ${o.xpro_suberror}</span>
+           </div>` : '';
+
+      const kendalaChip = atensiBadge + kproErrChip + xproErrChip + (o.kendala_sub
         ? `<div class="mb-1">
              <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${o.kendala_sub}</span>
              <span class="text-[9px] ta-text-muted ml-1">${o.kendala_kategori || ''}</span>
            </div>` : '');
 
-      const memoPreview = o.engineer_memo_short || o.xpro_comment
-        ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${(o.engineer_memo_short || o.xpro_comment).replace(/"/g, '&quot;')}">
-             <i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${o.engineer_memo_short || o.xpro_comment}
+      const previewTxt = o.engineer_memo_short || o.xpro_memo || o.xpro_comment || '';
+      const memoPreview = previewTxt
+        ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${previewTxt.replace(/"/g, '&quot;')}">
+             <i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${previewTxt}
            </div>` : '';
 
       return `<tr class="ta-row align-top transition-colors">
@@ -1041,10 +1280,10 @@ function renderTable() {
         <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display || '<span class="ta-text-muted opacity-50">-</span>'}</td>
         <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${o.service_no || '-'}</td>
         <td class="py-3 px-3">
-          ${statusBadge(o.status_mapped)}
-          ${o.status_mapped === 'PS' && getEffectivePsDate(o)
+          <div class="flex items-center flex-wrap gap-y-1">${statusBadge(stInfo.status)}${srcPill}</div>
+          ${stInfo.status === 'PS' && getEffectivePsDate(o)
             ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">PS: ${fmtDate(getEffectivePsDate(o))}</div>`
-            : (o.status_date ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">St: ${fmtDate(o.status_date)}</div>` : '')}
+            : (effStDate ? `<div class="text-[10px] ta-text-muted font-mono mt-1 tabular-nums">St: ${fmtDate(effStDate)}</div>` : '')}
         </td>
         <td class="py-3 px-3">
           <div class="font-semibold ta-text-strong">${o.product_name || '-'}</div>
@@ -1091,9 +1330,28 @@ function openEditDrawer(sc) {
   const notes = [];
   if (o.kpro_error_code) notes.push(`<div><span class="font-semibold ta-text-strong">KPRO Error:</span> ${o.kpro_error_code} / ${o.kpro_suberror_code || '-'}</div>`);
   if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Engineer Memo:</span> ${o.engineer_memo_full}</div>`);
+  if (o.xpro_kelompok_status || o.status_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Status:</span> ${o.xpro_kelompok_status || '-'} / ${o.status_xpro || '-'}</div>`);
+  if (o.xpro_suberror) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Sub-Error:</span> ${o.xpro_suberror}</div>`);
+  if (o.xpro_memo) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Memo:</span> ${o.xpro_memo}</div>`);
   if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${o.xpro_comment}</div>`);
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
+
+  const curManualSt = o.status_manual || '';
+  tsEditStatusManual.setValue(curManualSt, true);
+  if (fpPsDateManual) {
+    if (curManualSt === 'PS' && o.ps_date_manual) {
+      fpPsDateManual.setDate(new Date(o.ps_date_manual), false);
+      document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
+    } else if (curManualSt === 'PS') {
+      fpPsDateManual.setDate(new Date(), false);
+      document.getElementById('btnClearPsDateManual')?.classList.remove('hidden');
+    } else {
+      fpPsDateManual.clear();
+      document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
+    }
+  }
+  syncManualPsDateVisibility(curManualSt, false);
 
   tsEditCrm.setValue(o.effective_crm_type || '');
   document.getElementById('editOdp').value = o.odp_manual || o.odp_system || '';
@@ -1104,7 +1362,8 @@ function openEditDrawer(sc) {
   document.getElementById('editKendala').value = o.detail_kendala_manual || '';
 
   const readOnly = currentUserRole !== 'admin';
-  ['editOdp', 'editKeterangan', 'editKendala'].forEach(id => document.getElementById(id).disabled = readOnly);
+  ['editOdp', 'editKeterangan', 'editKendala', 'editPsDateManual'].forEach(id => document.getElementById(id).disabled = readOnly);
+  readOnly ? tsEditStatusManual.disable() : tsEditStatusManual.enable();
   readOnly ? tsEditCrm.disable() : tsEditCrm.enable();
   readOnly ? tsEditTeknisi.disable() : tsEditTeknisi.enable();
   readOnly ? tsEditKendalaSub.disable() : tsEditKendalaSub.enable();
@@ -1119,8 +1378,16 @@ async function saveManualUpdate() {
   const tekObj = allTeknisi.find(t => t.id === tekId);
   const kendalaSub = tsEditKendalaSub.getValue() || null;
   const kendalaKat = getKendalaCategory(kendalaSub);
+  const statusManual = tsEditStatusManual.getValue() || null;
+  let psDateManual = null;
+  if (statusManual === 'PS') {
+    const picked = fpPsDateManual && fpPsDateManual.selectedDates[0];
+    psDateManual = picked ? picked.toISOString() : new Date().toISOString();
+  }
 
   const payload = {
+    status_manual: statusManual,
+    ps_date_manual: psDateManual,
     crm_order_type_manual: tsEditCrm.getValue() || null,
     odp_manual: document.getElementById('editOdp').value.trim() || null,
     teknisi_id: tekId,
@@ -1131,12 +1398,29 @@ async function saveManualUpdate() {
     detail_kendala_manual: document.getElementById('editKendala').value.trim() || null
   };
 
+  const snap = snapshotFilters();
   Swal.fire({ title: 'Menyimpan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
     await gasPost({ action: 'update_manual', sc_normalized: activeEditSC, payload });
+
+    // Merge lokal langsung agar tidak ada reset filter / reset halaman / flicker
+    const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
+    if (idx !== -1) {
+      allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
+        effective_crm_type: payload.crm_order_type_manual || allOrders[idx].crm_order_type || '',
+        odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
+        updated_at: new Date().toISOString()
+      });
+    }
+
     closeEditDrawer();
-    await loadInitialData();
-    Swal.fire({ icon: 'success', title: 'Perubahan Tersimpan', timer: 1100, showConfirmButton: false });
+    restoreFilters(snap);
+    updateSummaryAndTabCounts();
+    renderTable();
+    if (!document.getElementById('viewOverview').classList.contains('hidden')) {
+      renderOverviewAnalytics();
+    }
+    Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 950, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Error', err.message, 'error');
   }
@@ -1172,14 +1456,13 @@ function handleFileSelected(evt) {
       const parsed = parseBimaRows(rows);
       parsedUpload = { source, data: parsed };
       box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO</div>`;
-    } else if (source === 'KPRO') {
-      const parsed = parseKproRows(rows);
+    } else if (source === 'KPRO' || source === 'XPRO') {
+      const parsed = source === 'KPRO' ? parseKproRows(rows) : parseXproRows(rows);
+      const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
+      const matchedCnt = parsed.enrich.filter(r => existingScSet.has(r.sc_normalized)).length;
+      const newCnt = parsed.enrich.length - matchedCnt;
       parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">KPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC</div>`;
-    } else if (source === 'XPRO') {
-      const parsed = parseXproRows(rows);
-      parsedUpload = { source, data: parsed };
-      box.innerHTML = `<div class="font-semibold">XPRO</div><div class="ta-text-muted mt-0.5">${parsed.length} SC</div>`;
+      box.innerHTML = `<div class="font-semibold">${source}</div><div class="ta-text-muted mt-0.5">${parsed.enrich.length} SC • ${matchedCnt} update • ${newCnt} baru</div>`;
     } else {
       parsedUpload = null;
       box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format file tidak dikenali.</span>`;
@@ -1236,34 +1519,58 @@ async function executeUpload() {
 
       closeUploadModal();
       setProgress('Memuat ulang dashboard...');
-      await loadInitialData();
+      await loadInitialData({ preserveView: true });
       Swal.fire('Sinkronisasi Berhasil', `${parsedUpload.data.orders.length} SC & ${parsedUpload.data.workorders.length} WO berhasil disinkronkan.`, 'success');
     } else {
-      const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
-      const allRows = parsedUpload.data;
-      const rowsToSend = existingScSet.size > 0
-        ? allRows.filter(r => existingScSet.has(r.sc_normalized))
-        : allRows;
-      const skippedLocal = allRows.length - rowsToSend.length;
-
-      if (rowsToSend.length === 0) {
+      const { enrich, inserts, workorders } = parsedUpload.data;
+      const total = enrich.length;
+      if (total === 0) {
         closeUploadModal();
-        return Swal.fire('Tidak Ada SC Cocok', `Dari ${allRows.length} baris ${parsedUpload.source}, tidak ada SC yang cocok dengan data BIMA saat ini.`, 'info');
+        return Swal.fire('File Kosong', `Tidak ada baris valid pada file ${parsedUpload.source}.`, 'info');
       }
 
-      const chunks = chunkList(rowsToSend, CHUNK_SIZE);
-      let totalMatched = 0;
+      // Petakan workorder per SC agar hanya dikirim untuk batch yang relevan
+      const woBySc = new Map();
+      (workorders || []).forEach(w => {
+        if (!woBySc.has(w.sc_normalized)) woBySc.set(w.sc_normalized, []);
+        woBySc.get(w.sc_normalized).push(w);
+      });
 
-      for (let i = 0; i < chunks.length; i++) {
-        setProgress(`Sinkronisasi ${parsedUpload.source}: Batch ${i + 1} / ${chunks.length} (${rowsToSend.length} SC cocok)...`);
-        const out = await gasPost({ action: 'enrich_orders', rows: chunks[i] });
+      const BATCH = 100;
+      const enrichChunks = chunkList(enrich, BATCH);
+      const insertChunks = chunkList(inserts, BATCH);
+      let totalMatched = 0;
+      let totalInserted = 0;
+
+      for (let i = 0; i < enrichChunks.length; i++) {
+        const eChunk = enrichChunks[i];
+        const iChunk = insertChunks[i];
+        const wChunk = [];
+        eChunk.forEach(r => {
+          const list = woBySc.get(r.sc_normalized);
+          if (list) list.forEach(w => wChunk.push(w));
+        });
+
+        setProgress(`Sinkronisasi ${parsedUpload.source}: Batch ${i + 1} / ${enrichChunks.length}...`);
+        const out = await gasPost({
+          action: 'enrich_orders',
+          insert_new: true,
+          rows: eChunk,
+          inserts: iChunk,
+          workorders: wChunk
+        });
         totalMatched += (out.matched || 0);
+        totalInserted += (out.inserted || 0);
       }
 
       closeUploadModal();
       setProgress('Memuat ulang dashboard...');
-      await loadInitialData();
-      Swal.fire('Sinkronisasi Berhasil', `${totalMatched} SC berhasil diperkaya (${skippedLocal} SC di luar BIMA dilewati).`, 'success');
+      await loadInitialData({ preserveView: true });
+      Swal.fire(
+        'Sinkronisasi Berhasil',
+        `${totalMatched} SC diperkaya • ${totalInserted} order baru sementara ditambahkan dari ${parsedUpload.source}.`,
+        'success'
+      );
     }
   } catch (err) {
     Swal.fire('Gagal Upload', err.message, 'error');
@@ -1358,7 +1665,7 @@ async function openTeknisiModal(editId = null) {
       ? { action: 'update_teknisi', id: editId, payload: formValues }
       : { action: 'add_teknisi', payload: formValues };
     await gasPost(body);
-    await loadInitialData();
+    await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Data Teknisi Diperbarui', timer: 1100, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
@@ -1378,7 +1685,7 @@ async function deleteTeknisi(id, nama) {
 
   try {
     await gasPost({ action: 'delete_teknisi', id });
-    await loadInitialData();
+    await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1000, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
