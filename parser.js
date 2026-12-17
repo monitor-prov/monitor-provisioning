@@ -129,13 +129,18 @@ function parseBimaRows(rows) {
         raw_status: rawStatus || null,
         status_mapped: mappedStatus,
         date_created: toIsoDate(r['Date Created']),
-        booking_date: toIsoDate(r['Booking Date'])
+        booking_date: toIsoDate(r['Booking Date']),
+        status_date: toIsoDate(r['Status Date'])
       });
     } else {
       const existing = orderMap.get(scNorm);
       if (secondaryRef && !existing.secondary_ref) existing.secondary_ref = secondaryRef;
       if (!existing.crm_order_type && crmType) existing.crm_order_type = crmType;
       if (!existing.booking_date && r['Booking Date']) existing.booking_date = toIsoDate(r['Booking Date']);
+      const rowStatusDate = toIsoDate(r['Status Date']);
+      if (rowStatusDate && (!existing.status_date || rowStatusDate > existing.status_date)) {
+        existing.status_date = rowStatusDate;
+      }
       if (existing.status_mapped === 'PS' && mappedStatus !== 'PS') {
         existing.status_mapped = mappedStatus;
         existing.raw_status = rawStatus;
@@ -173,7 +178,8 @@ function parseKproRows(rows) {
       kpro_suberror_code: cleanStr(r['SUBERRORCODE_AKHIR']),
       engineer_memo_short: memo.short,
       engineer_memo_full: memo.full,
-      crm_order_type: cleanStr(r['CRMORDERTYPE'])
+      crm_order_type: cleanStr(r['CRMORDERTYPE']),
+      ps_date_kpro: toIsoDate(r['COMP_DATE_TESTING_BROADBAND'])
     });
   });
   return Array.from(map.values());
