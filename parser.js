@@ -1,6 +1,8 @@
 /**
  * Multi-Source Smart Parser: BIMA, KPRO, XPRO
- * Uniform object keys per source to avoid PostgREST PGRST102.
+ * - Mendukung fallback status dari KPRO (STATUS) dan XPRO (STATUS_BIMA / KELOMPOK_STATUS)
+ * - Mendukung pembuatan order baru sementara dari KPRO & XPRO saat kuota BIMA habis
+ * - Uniform object keys per batch untuk menghindari PostgREST PGRST102
  */
 
 const STATUS_MAP = {
@@ -11,7 +13,30 @@ const STATUS_MAP = {
   'WAPPR': 'BELUM PI',
   'WORKFAIL': 'KENDALA',
   'VALSTART': 'OPEN',
-  'CONTWORK': 'OPEN'
+  'CONTWORK': 'OPEN',
+  'ACTCOMP': 'OPEN'
+};
+
+const XPRO_KELOMPOK_MAP = {
+  'PS': 'PS',
+  'REJECT_FCC': 'CANCELED',
+  'CANCEL': 'CANCELED',
+  'REVOKE': 'CANCELED',
+  'FO_WFM': 'KENDALA',
+  'PI': 'OPEN',
+  'PRE_PI': 'BELUM PI',
+  'SURVEY_NEW_MANJA': 'BELUM PI',
+  'UNSC': 'BELUM PI',
+  'INPROGRESS_SC': 'BELUM PI'
+};
+
+const XPRO_TYPE_TRANS_MAP = {
+  'NEW SALES': 'New Install',
+  'MODIFICATION': 'MODIFY',
+  'PDA': 'MIGRATE',
+  'DO': 'DISCONNECT',
+  'SO': 'Suspend',
+  'RO': 'Resume'
 };
 
 function normalizeSC(raw) {
@@ -89,7 +114,6 @@ function parseXproPsDate(rawTglPs, rawLastUpdated) {
     const m = s.slice(4, 6);
     const d = s.slice(6, 8);
     const ymd = `${y}-${m}-${d}`;
-    // Preserve HH:mm:ss from LAST_UPDATED_DATE when it falls on the exact same date
     if (lastIso) {
       const ld = new Date(lastIso);
       if (!isNaN(ld)) {
@@ -107,6 +131,20 @@ function cleanStr(val) {
   if (val === null || val === undefined) return null;
   const s = String(val).trim();
   return s === '' ? null : s;
+}
+
+function cleanNumStr(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const s = String(val).replace(/\.0+$/, '').trim();
+  return s === '' ? null : s;
+}
+
+function mapXproStatus(rawStatusBima, kelompokStatus) {
+  const sb = rawStatusBima ? rawStatusBima.toUpperCase() : '';
+  if (sb && STATUS_MAP[sb]) return STATUS_MAP[sb];
+  const ks = kelompokStatus ? kelompokStatus.toUpperCase() : '';
+  if (ks && XPRO_KELOMPOK_MAP[ks]) return XPRO_KELOMPOK_MAP[ks];
+  return 'OPEN';
 }
 
 function detectSourceType(headers) {
@@ -150,7 +188,7 @@ function parseBimaRows(rows) {
     const mappedStatus = STATUS_MAP[rawStatus] || rawStatus || 'OPEN';
     const crmType = cleanStr(r['CRM Order Type']);
     const prodName = inferProductName(r['Product Name'], scNorm);
-    const serviceNo = r['Service No.'] != null ? String(r['Service No.']).replace(/\.0$/, '').trim() : '';
+    const serviceNo = cleanNumStr(r['Service No.']);
 
     if (!orderMap.has(scNorm)) {
       orderMap.set(scNorm, {
@@ -158,7 +196,7 @@ function parseBimaRows(rows) {
         sc_raw_bima: rawSc,
         secondary_ref: secondaryRef,
         customer_name: cust || null,
-        service_no: serviceNo || null,
+        service_no: serviceNo,
         workzone: cleanStr(r['Workzone']),
         product_name: prodName || null,
         crm_order_type: crmType,
@@ -199,61 +237,180 @@ function parseBimaRows(rows) {
   };
 }
 
-// KPRO: Tambah status_kpro (STATUS) & status_date_kpro (STATUSDATE) untuk backup saat kuota BIMA 5x/hari habis
+/**
+ * KPRO Parser: menghasilkan 3 daftar terpisah (enrich, inserts, workorders)
+ * - enrich: hanya kolom KPRO (aman untuk order BIMA yang sudah ada)
+ * - inserts: row order lengkap sementara (hanya dipakai jika SC belum ada di DB)
+ * - workorders: data WO sementara dari kolom WONUM (hanya dipakai untuk SC baru)
+ */
 function parseKproRows(rows) {
-  const map = new Map();
+  const enrichMap = new Map();
+  const insertMap = new Map();
+  const woMap = new Map();
+
   rows.forEach(r => {
-    const scNorm = normalizeSC(r['SCORDERNO']);
+    const rawSc = cleanStr(r['SCORDERNO']);
+    const scNorm = normalizeSC(rawSc);
     if (!scNorm) return;
+
     const memo = compressMemo(r['ENGINEERMEMO']);
     const rawStatus = cleanStr(r['STATUS']);
-    map.set(scNorm, {
+    const upperStatus = rawStatus ? rawStatus.toUpperCase() : null;
+    const mappedStatus = upperStatus ? (STATUS_MAP[upperStatus] || 'OPEN') : 'OPEN';
+    const psDateKpro = toIsoDate(r['COMP_DATE_TESTING_BROADBAND']);
+    const statusDateKpro = toIsoDate(r['STATUSDATE']);
+    const odp = cleanStr(r['ODP_NAME']);
+    const pkg = cleanStr(r['PACKAGE_NAME']);
+    const errCode = cleanStr(r['ERRORCODE_AKHIR']);
+    const subErrCode = cleanStr(r['SUBERRORCODE_AKHIR']);
+
+    const enrichObj = {
       sc_normalized: scNorm,
-      odp_system: cleanStr(r['ODP_NAME']),
-      package_name: cleanStr(r['PACKAGE_NAME']),
-      kpro_error_code: cleanStr(r['ERRORCODE_AKHIR']),
-      kpro_suberror_code: cleanStr(r['SUBERRORCODE_AKHIR']),
+      odp_system: odp,
+      package_name: pkg,
+      kpro_error_code: errCode,
+      kpro_suberror_code: subErrCode,
       engineer_memo_short: memo.short,
       engineer_memo_full: memo.full,
-      crm_order_type: cleanStr(r['CRMORDERTYPE']),
-      ps_date_kpro: toIsoDate(r['COMP_DATE_TESTING_BROADBAND']),
-      status_kpro: rawStatus ? rawStatus.toUpperCase() : null,
-      status_date_kpro: toIsoDate(r['STATUSDATE'])
+      ps_date_kpro: psDateKpro,
+      status_kpro: upperStatus,
+      status_date_kpro: statusDateKpro
+    };
+    enrichMap.set(scNorm, enrichObj);
+
+    // status_date sengaja NULL agar resolusi status mengenali sumber = KPRO sampai BIMA masuk
+    insertMap.set(scNorm, {
+      sc_normalized: scNorm,
+      sc_raw_bima: rawSc,
+      secondary_ref: null,
+      customer_name: cleanStr(r['CUSTOMER_NAME']),
+      service_no: cleanNumStr(r['SERVICENUM']),
+      workzone: cleanStr(r['STO']),
+      product_name: inferProductName(r['PRODUCT'], scNorm) || 'INDIHOME',
+      crm_order_type: cleanStr(r['CRMORDERTYPE']) || 'CREATE',
+      raw_status: upperStatus,
+      status_mapped: mappedStatus,
+      date_created: toIsoDate(r['DATECREATED']),
+      booking_date: toIsoDate(r['TGL_MANJA']),
+      status_date: null,
+      odp_system: odp,
+      package_name: pkg,
+      kpro_error_code: errCode,
+      kpro_suberror_code: subErrCode,
+      engineer_memo_short: memo.short,
+      engineer_memo_full: memo.full,
+      ps_date_kpro: psDateKpro,
+      status_kpro: upperStatus,
+      status_date_kpro: statusDateKpro
     });
+
+    const woNum = cleanStr(r['WONUM']);
+    if (woNum) {
+      woMap.set(woNum, {
+        wo_number: woNum,
+        sc_normalized: scNorm,
+        description: cleanStr(r['DESC_TASK']) || 'KPRO Order',
+        wo_status: mappedStatus
+      });
+    }
   });
-  return Array.from(map.values());
+
+  return {
+    enrich: Array.from(enrichMap.values()),
+    inserts: Array.from(insertMap.values()),
+    workorders: Array.from(woMap.values())
+  };
 }
 
-// XPRO Baru (format report_report_DDMMYYYY — 60 kolom):
-// Membaca STATUS_BIMA, KELOMPOK_STATUS, TGL_PS (YYYYMMDD), LAST_UPDATED_DATE,
-// SUBERRORCODE_WOA, ENGINEERMEMO_WOA, LOC_ID, PACKAGE_NAME, ISI_COMMENT.
+/**
+ * XPRO Baru Parser (report_report_DDMMYYYY — 60 kolom):
+ * - enrich: hanya kolom XPRO (aman untuk order BIMA yang sudah ada)
+ * - inserts: row order lengkap sementara (hanya dipakai jika SC belum ada di DB)
+ * - workorders: data WO sementara dari kolom WONUM (hanya dipakai untuk SC baru)
+ */
 function parseXproRows(rows) {
-  const map = new Map();
+  const enrichMap = new Map();
+  const insertMap = new Map();
+  const woMap = new Map();
+
   rows.forEach(r => {
-    const rawId = String(r['ORDER_ID'] || '').replace(/\.0$/, '').trim();
+    const rawId = cleanNumStr(r['ORDER_ID']);
     if (!rawId) return;
     const scNorm = rawId.toUpperCase().startsWith('SC') ? rawId.toUpperCase() : 'SC' + rawId;
 
     const rawStatusBima = cleanStr(r['STATUS_BIMA']);
+    const upperStatusBima = rawStatusBima ? rawStatusBima.toUpperCase() : null;
     const kelompokStatus = cleanStr(r['KELOMPOK_STATUS']);
+    const upperKelompok = kelompokStatus ? kelompokStatus.toUpperCase() : null;
+    const mappedStatus = mapXproStatus(upperStatusBima, upperKelompok);
+
     const comment = cleanStr(r['ISI_COMMENT']);
     const xproMemo = cleanStr(r['ENGINEERMEMO_WOA']);
     const pkg = cleanStr(r['PACKAGE_NAME']);
     const groupPaket = cleanStr(r['GROUP_PAKET']);
     const effectivePkg = pkg || (groupPaket && groupPaket.toUpperCase() !== 'OTHER' ? groupPaket : null);
+    const odp = cleanStr(r['LOC_ID']);
+    const psDateXpro = parseXproPsDate(r['TGL_PS'], r['LAST_UPDATED_DATE']);
+    const lastUpdatedXpro = toIsoDate(r['LAST_UPDATED_DATE']);
+    const subErr = cleanStr(r['SUBERRORCODE_WOA']);
+    const typeTrans = cleanStr(r['TYPE_TRANS']);
+    const upperType = typeTrans ? typeTrans.toUpperCase() : '';
+    const crmType = XPRO_TYPE_TRANS_MAP[upperType] || typeTrans || 'New Install';
 
-    map.set(scNorm, {
+    const enrichObj = {
       sc_normalized: scNorm,
-      odp_system: cleanStr(r['LOC_ID']),
+      odp_system: odp,
       package_name: effectivePkg,
       xpro_comment: comment ? comment.slice(0, 600) : null,
-      status_xpro: rawStatusBima ? rawStatusBima.toUpperCase() : null,
-      xpro_kelompok_status: kelompokStatus ? kelompokStatus.toUpperCase() : null,
-      ps_date_xpro: parseXproPsDate(r['TGL_PS'], r['LAST_UPDATED_DATE']),
-      last_updated_xpro: toIsoDate(r['LAST_UPDATED_DATE']),
-      xpro_suberror: cleanStr(r['SUBERRORCODE_WOA']),
+      status_xpro: upperStatusBima,
+      xpro_kelompok_status: upperKelompok,
+      ps_date_xpro: psDateXpro,
+      last_updated_xpro: lastUpdatedXpro,
+      xpro_suberror: subErr,
+      xpro_memo: xproMemo ? xproMemo.slice(0, 600) : null
+    };
+    enrichMap.set(scNorm, enrichObj);
+
+    // status_date sengaja NULL agar resolusi status mengenali sumber = XPRO sampai BIMA masuk
+    insertMap.set(scNorm, {
+      sc_normalized: scNorm,
+      sc_raw_bima: scNorm,
+      secondary_ref: null,
+      customer_name: cleanStr(r['CUSTOMER_NAME']),
+      service_no: cleanNumStr(r['SPEEDY']) || cleanNumStr(r['POTS']),
+      workzone: cleanStr(r['STO']),
+      product_name: 'HSI',
+      crm_order_type: crmType,
+      raw_status: upperStatusBima || upperKelompok,
+      status_mapped: mappedStatus,
+      date_created: toIsoDate(r['ORDER_DATE']),
+      booking_date: toIsoDate(r['TGL_MANJA']) || toIsoDate(r['TANGGAL_MANJA']),
+      status_date: null,
+      odp_system: odp,
+      package_name: effectivePkg,
+      xpro_comment: comment ? comment.slice(0, 600) : null,
+      status_xpro: upperStatusBima,
+      xpro_kelompok_status: upperKelompok,
+      ps_date_xpro: psDateXpro,
+      last_updated_xpro: lastUpdatedXpro,
+      xpro_suberror: subErr,
       xpro_memo: xproMemo ? xproMemo.slice(0, 600) : null
     });
+
+    const woNum = cleanStr(r['WONUM']);
+    if (woNum) {
+      woMap.set(woNum, {
+        wo_number: woNum,
+        sc_normalized: scNorm,
+        description: typeTrans || 'XPRO Order',
+        wo_status: mappedStatus
+      });
+    }
   });
-  return Array.from(map.values());
+
+  return {
+    enrich: Array.from(enrichMap.values()),
+    inserts: Array.from(insertMap.values()),
+    workorders: Array.from(woMap.values())
+  };
 }
