@@ -6,8 +6,13 @@
   <title>Order Monitor — SA Tegal</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- TomSelect (Zero Native Select) -->
   <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+  <!-- Flatpickr (Zero Native Date Picker) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <!-- SweetAlert2, SheetJS, ApexCharts, Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
@@ -77,6 +82,25 @@
     .ts-dropdown .option { padding: 7px 12px !important; color: #1e293b !important; }
     .ts-dropdown .option.active { background: #fef2f2 !important; color: #dc2626 !important; font-weight: 600; }
 
+    /* Flatpickr Shadcn Override */
+    .flatpickr-calendar {
+      border-radius: 0.75rem !important;
+      border: 1px solid #e2e8f0 !important;
+      box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.12) !important;
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
+      font-size: 0.78rem !important;
+    }
+    .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
+      background: #dc2626 !important;
+      border-color: #dc2626 !important;
+    }
+    .flatpickr-day.inRange {
+      background: #fee2e2 !important;
+      border-color: #fee2e2 !important;
+      box-shadow: -5px 0 0 #fee2e2, 5px 0 0 #fee2e2 !important;
+      color: #991b1b !important;
+    }
+
     /* SweetAlert2 Shadcn Override */
     .swal2-popup { border-radius: 0.75rem !important; border: 1px solid #e2e8f0 !important; font-family: 'Plus Jakarta Sans', sans-serif !important; }
     .swal2-confirm { background-color: #dc2626 !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.1rem !important; }
@@ -133,7 +157,7 @@
     <!-- Mobile Backdrop -->
     <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-40 hidden lg:hidden"></div>
 
-    <!-- LEFT COLLAPSIBLE SIDEBAR (TAILWINDADMIN STYLE) -->
+    <!-- LEFT COLLAPSIBLE SIDEBAR -->
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen bg-white border-r border-slate-200 flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
       <!-- Brand Header -->
       <div class="h-16 px-4 border-b border-slate-200 flex items-center justify-between sidebar-brand-wrap relative">
@@ -146,12 +170,11 @@
             <div class="text-[10px] text-slate-500 font-medium">SA Tegal Operations</div>
           </div>
         </div>
-        <!-- Desktop Collapse Toggle -->
-        <button onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
+        <button type="button" onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
           class="hidden lg:flex w-6 h-6 rounded-full bg-white border border-slate-200 shadow-xs text-slate-500 hover:text-red-600 hover:border-red-200 items-center justify-center absolute -right-3 top-5 z-50 transition">
           <i id="collapseIcon" class="fa-solid fa-chevron-left text-[10px] transition-transform duration-200"></i>
         </button>
-        <button onclick="toggleMobileSidebar(false)" class="lg:hidden text-slate-400 hover:text-slate-700 p-1">
+        <button type="button" onclick="toggleMobileSidebar(false)" class="lg:hidden text-slate-400 hover:text-slate-700 p-1">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
@@ -159,35 +182,35 @@
       <!-- Navigation Sections -->
       <nav class="p-3.5 flex-1 space-y-1 overflow-y-auto">
         <div class="nav-section-title px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Home</div>
-        <button id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
-          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition">
+        <button type="button" id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 transition cursor-pointer">
           <i class="fa-solid fa-table-list w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
-        <button id="navOverview" onclick="switchView('overview')" title="Analytics Overview"
-          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+        <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics Overview"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer">
           <i class="fa-solid fa-chart-pie w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Analytics Overview</span>
         </button>
 
         <div class="nav-section-title px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Management</div>
-        <button id="navTeknisi" onclick="switchView('teknisi')" title="List Teknisi"
-          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+        <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="List Teknisi"
+          class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer">
           <i class="fa-solid fa-users-gear w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">List Teknisi</span>
         </button>
 
         <div class="admin-only pt-4">
           <div class="nav-section-title px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Data Sync</div>
-          <button onclick="openUploadModal()" title="Upload BIMA / KPRO / XPRO"
-            class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">
+          <button type="button" onclick="openUploadModal()" title="Upload BIMA / KPRO / XPRO"
+            class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition cursor-pointer">
             <i class="fa-solid fa-cloud-arrow-up w-4 text-center text-sm shrink-0"></i>
             <span class="nav-label truncate">Upload Excel</span>
           </button>
         </div>
       </nav>
 
-      <!-- Bottom User Card (TailwindAdmin Signature) -->
+      <!-- Bottom User Card -->
       <div class="p-3 border-t border-slate-200 space-y-2">
         <div class="flex items-center justify-center lg:justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-[11px]" title="Supabase Realtime Connected">
           <span class="sidebar-sync-text text-slate-500 font-medium">Realtime Sync</span>
@@ -204,7 +227,7 @@
               <div id="userBadgeRole" class="text-[10px] text-slate-500 uppercase font-semibold">VIEWER</div>
             </div>
           </div>
-          <button onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-7 h-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition">
+          <button type="button" onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-7 h-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center transition">
             <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
@@ -216,7 +239,7 @@
       <!-- Top Header Bar -->
       <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <button onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center">
+          <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center">
             <i class="fa-solid fa-bars text-sm"></i>
           </button>
           <div class="min-w-0">
@@ -226,15 +249,15 @@
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick="loadInitialData()" title="Muat Ulang Data" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition">
+          <button type="button" onclick="loadInitialData()" title="Muat Ulang Data" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition">
             <i class="fa-solid fa-rotate text-[11px] text-slate-500"></i>
             <span class="hidden sm:inline">Refresh</span>
           </button>
-          <button onclick="openUploadModal()" class="admin-only px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
+          <button type="button" onclick="openUploadModal()" class="admin-only px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5 transition">
             <i class="fa-solid fa-file-arrow-up text-[11px]"></i>
             <span class="hidden sm:inline">Upload Excel</span>
           </button>
-          <button onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 flex items-center justify-center">
+          <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 flex items-center justify-center">
             <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
@@ -298,24 +321,25 @@
 
           <!-- FILTER & CATEGORY TOOLBAR -->
           <div class="ta-card p-4 space-y-3.5">
+            <!-- Row 1: Category Tabs + Search -->
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
               <div class="inline-flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg">
-                <button data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs transition">
+                <button type="button" data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-slate-900 shadow-xs transition">
                   Pasang Baru <span id="cntPSB" class="ml-1 text-[10px] font-mono text-slate-500">0</span>
                 </button>
-                <button data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                <button type="button" data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Modifikasi <span id="cntMO" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                <button type="button" data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Pindah Alamat <span id="cntPDA" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                <button type="button" data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
-                <button data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                <button type="button" data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Blank Type <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-amber-600">0</span>
                 </button>
-                <button data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
+                <button type="button" data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 transition">
                   Semua <span id="cntALL" class="ml-1 text-[10px] font-mono text-slate-400">0</span>
                 </button>
               </div>
@@ -328,7 +352,29 @@
               </div>
             </div>
 
-            <!-- 5-COLUMN FILTER GRID (Zero Native Components) -->
+            <!-- Row 2: PERIODE FILTER (Tahun, Bulan, Rentang Tanggal Flatpickr) -->
+            <div class="flex flex-wrap items-center gap-2.5 pb-3 border-b border-slate-100">
+              <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                <i class="fa-regular fa-calendar text-slate-400"></i>
+                <span>Periode:</span>
+              </div>
+              <div class="w-36"><select id="filterYear" placeholder="Tahun: Semua"></select></div>
+              <div class="w-40"><select id="filterMonth" placeholder="Bulan: Semua"></select></div>
+              <div class="relative w-full sm:w-60">
+                <i class="fa-regular fa-calendar-days absolute left-3 top-2.5 text-slate-400 text-xs pointer-events-none"></i>
+                <input id="filterDateRange" type="text" readonly placeholder="Rentang Tanggal (Opsional)"
+                  class="w-full h-[38px] pl-8 pr-8 text-xs bg-white border border-slate-200 hover:border-slate-300 rounded-lg cursor-pointer focus:outline-none focus:border-red-600 transition" />
+                <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Rentang Tanggal"
+                  class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-red-600 text-xs">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+              <button type="button" onclick="resetPeriodeFilter()" class="px-2.5 py-2 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition">
+                Semua Periode
+              </button>
+            </div>
+
+            <!-- Row 3: 5-COLUMN OPERATIONAL FILTER GRID -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <!-- CUSTOM MULTI-SELECT: SERVICE AREA -->
               <div class="relative" id="saDropdownWrap">
@@ -383,9 +429,9 @@
             <div class="px-4 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
               <span id="tableInfo" class="tabular-nums">Menampilkan 0 data</span>
               <div class="inline-flex items-center gap-1.5">
-                <button onclick="changePage(-1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Prev</button>
+                <button type="button" onclick="changePage(-1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Prev</button>
                 <span id="pageIndicator" class="px-2.5 py-1 font-mono font-semibold text-slate-800 tabular-nums">1 / 1</span>
-                <button onclick="changePage(1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Next</button>
+                <button type="button" onclick="changePage(1)" class="px-2.5 py-1 bg-white border border-slate-200 rounded-md hover:bg-slate-100 text-slate-700 font-medium transition">Next</button>
               </div>
             </div>
           </div>
@@ -393,14 +439,20 @@
 
         <!-- ==================== VIEW 2: ANALYTICS OVERVIEW (APEXCHARTS) ==================== -->
         <section id="viewOverview" class="hidden space-y-5">
+          <div class="ta-card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 text-slate-600">
+              <i class="fa-solid fa-filter text-red-600"></i>
+              <span>Scope Grafik Aktif: <strong id="analyticsScopeLabel" class="text-slate-900">Semua Periode • Semua SA</strong></span>
+            </div>
+            <button type="button" onclick="switchView('orders')" class="text-red-600 hover:underline font-semibold">Ubah Filter di Monitoring Order →</button>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <!-- Bar Chart: Order per Service Area -->
             <div class="ta-card p-5 lg:col-span-2">
-              <div class="flex items-center justify-between mb-2">
-                <div>
-                  <h3 class="text-sm font-bold text-slate-900">Distribusi Order per Service Area</h3>
-                  <p class="text-xs text-slate-500">Perbandingan PS vs Open / Kendala</p>
-                </div>
+              <div class="mb-2">
+                <h3 class="text-sm font-bold text-slate-900">Distribusi Order per Service Area</h3>
+                <p class="text-xs text-slate-500">Perbandingan PS (Complete) vs Open / Kendala</p>
               </div>
               <div id="chartSaBar" class="w-full min-h-[300px]"></div>
             </div>
@@ -409,7 +461,7 @@
             <div class="ta-card p-5">
               <div class="mb-2">
                 <h3 class="text-sm font-bold text-slate-900">Status Breakup</h3>
-                <p class="text-xs text-slate-500">Komposisi status seluruh order aktif</p>
+                <p class="text-xs text-slate-500">Komposisi status order sesuai periode aktif</p>
               </div>
               <div id="chartStatusDonut" class="w-full min-h-[300px] flex items-center justify-center"></div>
             </div>
@@ -432,7 +484,7 @@
                 <h3 class="text-sm font-bold text-slate-900">Master List Teknisi SA Tegal</h3>
                 <p class="text-xs text-slate-500 mt-0.5">Kelola penambahan, pembaruan NIK, atau penghapusan teknisi (turnover).</p>
               </div>
-              <button onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white flex items-center gap-1.5 transition">
+              <button type="button" onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-plus text-[10px]"></i> Tambah Teknisi
               </button>
             </div>
@@ -466,7 +518,7 @@
           <h3 class="font-bold text-sm text-slate-900 font-mono truncate" id="drawerScTitle">Detail Order</h3>
           <p class="text-xs text-slate-500 truncate mt-0.5" id="drawerSubTitle">Customer</p>
         </div>
-        <button onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">
+        <button type="button" onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
@@ -512,8 +564,8 @@
       </div>
 
       <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
-        <button onclick="closeEditDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">Tutup</button>
-        <button onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition">Simpan Perubahan</button>
+        <button type="button" onclick="closeEditDrawer()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition">Tutup</button>
+        <button type="button" onclick="saveManualUpdate()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 text-white transition">Simpan Perubahan</button>
       </div>
     </div>
   </div>
@@ -524,7 +576,7 @@
     <div class="relative bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6 z-10">
       <div class="flex items-center justify-between mb-3">
         <h3 class="font-bold text-sm text-slate-900">Upload Data BIMA / KPRO / XPRO</h3>
-        <button onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" onclick="closeUploadModal()" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="text-xs text-slate-500 mb-4 leading-relaxed">
         Header file dideteksi otomatis. Sinkronisasi hanya memperbarui data sistem dan <strong>tidak menghapus</strong> isian manual (ODP, Teknisi, Kendala, Keterangan).
@@ -542,8 +594,8 @@
       <div id="uploadPreviewBox" class="hidden mt-4 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800"></div>
 
       <div class="mt-5 flex justify-end gap-2">
-        <button onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Batal</button>
-        <button id="btnExecuteUpload" disabled onclick="executeUpload()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white transition">
+        <button type="button" onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition">Batal</button>
+        <button type="button" id="btnExecuteUpload" disabled onclick="executeUpload()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white transition">
           Sinkronkan Data
         </button>
       </div>
