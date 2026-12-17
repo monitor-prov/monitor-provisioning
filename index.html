@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OrderAdmin — SA Tegal</title>
+  <title>OrderAdmin — SA BTS</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- TomSelect (Zero Native Select) -->
@@ -37,7 +37,6 @@
       --text-faint: #94a3b8;
       --shadow-card: 0 2px 12px rgba(42, 53, 71, 0.05);
 
-      /* Pastel Metric Tiles (TailwindAdmin Light) */
       --tile-blue-bg: #ecf2ff;   --tile-blue-border: #d8e5ff;   --tile-blue-text: #5d87ff;
       --tile-green-bg: #e6fffa;  --tile-green-border: #c2f5ea;  --tile-green-text: #13deb9;
       --tile-amber-bg: #fef5e5;  --tile-amber-border: #fde2b8;  --tile-amber-text: #ffae1f;
@@ -61,7 +60,6 @@
       --text-faint: #526380;
       --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.22);
 
-      /* Dark Tinted Metric Tiles (TailwindAdmin Dark) */
       --tile-blue-bg: #222d4a;   --tile-blue-border: #32436e;   --tile-blue-text: #5d87ff;
       --tile-green-bg: #1b3438;  --tile-green-border: #265257;  --tile-green-text: #13deb9;
       --tile-amber-bg: #362c22;  --tile-amber-border: #59442d;  --tile-amber-text: #ffae1f;
@@ -102,6 +100,7 @@
     .tile-blue { background-color: var(--tile-blue-bg); border: 1px solid var(--tile-blue-border); }
     .tile-green { background-color: var(--tile-green-bg); border: 1px solid var(--tile-green-border); }
     .tile-amber { background-color: var(--tile-amber-bg); border: 1px solid var(--tile-amber-border); }
+    .tile-red { background-color: var(--tile-red-bg); border: 1px solid var(--tile-red-border); }
     .tile-cyan { background-color: var(--tile-cyan-bg); border: 1px solid var(--tile-cyan-border); }
 
     /* Collapsible Sidebar */
@@ -115,8 +114,7 @@
     #sidebar.sidebar-collapsed .nav-label,
     #sidebar.sidebar-collapsed .nav-section-title,
     #sidebar.sidebar-collapsed .sidebar-brand-text,
-    #sidebar.sidebar-collapsed .sidebar-user-meta,
-    #sidebar.sidebar-collapsed .sidebar-sync-text { display: none; }
+    #sidebar.sidebar-collapsed .sidebar-user-meta { display: none; }
     #sidebar.sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
     #sidebar.sidebar-collapsed .sidebar-brand-wrap { justify-content: center; }
     #sidebar.sidebar-collapsed .sidebar-footer-user { justify-content: center; }
@@ -161,11 +159,11 @@
       border: 1px solid var(--border-input) !important;
       background-color: var(--bg-card) !important;
       color: var(--text-main) !important;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.15) !important;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18) !important;
       font-size: 0.76rem !important;
       margin-top: 4px !important;
       overflow: hidden;
-      z-index: 95 !important;
+      z-index: 1200 !important;
     }
     .ts-dropdown .optgroup-header {
       background: var(--bg-subtle) !important;
@@ -227,11 +225,36 @@
       border-radius: 0.85rem !important;
       border: 1px solid var(--border-input) !important;
       font-family: 'Plus Jakarta Sans', sans-serif !important;
+      overflow: visible !important;
     }
+    .swal2-html-container { color: var(--text-muted) !important; overflow: visible !important; }
     .swal2-title { color: var(--text-strong) !important; font-size: 1.05rem !important; }
-    .swal2-html-container { color: var(--text-muted) !important; }
     .swal2-confirm { background-color: #5d87ff !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
     .swal2-cancel { background-color: var(--bg-subtle) !important; color: var(--text-main) !important; border-radius: 0.5rem !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
+
+    /* Attendance pill toggle */
+    .att-btn {
+      padding: 4px 8px;
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 6px;
+      border: 1px solid var(--border-input);
+      background: var(--bg-input);
+      color: var(--text-muted);
+      transition: all 120ms ease;
+      cursor: pointer;
+    }
+    .att-btn:hover { border-color: #5d87ff; color: var(--text-strong); }
+    .att-btn.active-HADIR  { background: #13deb9; border-color: #13deb9; color: #0b2e28; }
+    .att-btn.active-BACKUP { background: #5d87ff; border-color: #5d87ff; color: #ffffff; }
+    .att-btn.active-IZIN   { background: #ffae1f; border-color: #ffae1f; color: #2b1d00; }
+    .att-btn.active-SAKIT  { background: #fa896b; border-color: #fa896b; color: #2e0f07; }
+    .att-btn.active-CUTI   { background: #a855f7; border-color: #a855f7; color: #ffffff; }
+    .att-btn.active-OFF    { background: #64748b; border-color: #64748b; color: #ffffff; }
+
+    /* Sortable header */
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #5d87ff; }
 
     /* Scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -250,11 +273,11 @@
             <i class="fa-solid fa-tower-broadcast"></i>
           </div>
           <div>
-            <h1 class="font-bold text-base ta-text-strong tracking-tight">OrderAdmin SA Tegal</h1>
-            <p class="text-xs ta-text-muted">SA Tegal</p>
+            <h1 class="font-bold text-base ta-text-strong tracking-tight">OrderAdmin</h1>
+            <p class="text-xs ta-text-muted">SA BTS • Brebes, Tegal, Slawi</p>
           </div>
         </div>
-        <button type="button" onclick="toggleTheme()" title="Ganti Tema Light/Dark"
+        <button type="button" onclick="toggleTheme()" title="Tema"
           class="w-8 h-8 rounded-lg ta-subtle border ta-border flex items-center justify-center ta-text-muted hover:text-[#5d87ff] transition">
           <i class="theme-icon fa-solid fa-moon text-xs"></i>
         </button>
@@ -276,11 +299,10 @@
           Masuk
         </button>
       </form>
-
     </div>
   </div>
 
-  <!-- ==================== TAILWINDADMIN APP SHELL ==================== -->
+  <!-- ==================== APP SHELL ==================== -->
   <div id="appShell" class="hidden min-h-screen flex">
 
     <!-- Mobile Backdrop -->
@@ -288,7 +310,6 @@
 
     <!-- LEFT COLLAPSIBLE SIDEBAR -->
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
-      <!-- Brand -->
       <div class="h-16 px-5 border-b ta-border flex items-center justify-between sidebar-brand-wrap relative">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-8 h-8 rounded-lg bg-[#5d87ff] text-white flex items-center justify-center text-xs shrink-0 shadow-md shadow-[#5d87ff]/25">
@@ -296,10 +317,10 @@
           </div>
           <div class="leading-tight sidebar-brand-text truncate">
             <div class="font-extrabold text-sm ta-text-strong tracking-tight">Order<span class="text-[#5d87ff]">Admin</span></div>
-            <div class="text-[10px] ta-text-muted font-medium">SA Tegal</div>
+            <div class="text-[10px] ta-text-muted font-medium">SA BTS</div>
           </div>
         </div>
-        <button type="button" onclick="toggleSidebarCollapse()" title="Expand / Collapse Sidebar"
+        <button type="button" onclick="toggleSidebarCollapse()" title="Sidebar"
           class="hidden lg:flex w-6 h-6 rounded-full ta-card ta-text-muted hover:text-white hover:bg-[#5d87ff] hover:border-[#5d87ff] items-center justify-center absolute -right-3 top-5 z-50 transition">
           <i id="collapseIcon" class="fa-solid fa-chevron-left text-[10px] transition-transform duration-200"></i>
         </button>
@@ -316,6 +337,11 @@
           <i class="fa-solid fa-table-list w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
+        <button type="button" id="navTeamAnalysis" onclick="switchView('teamAnalysis')" title="Analisa Tim"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
+          <i class="fa-solid fa-chart-bar w-4 text-center text-sm shrink-0"></i>
+          <span class="nav-label truncate">Analisa Tim</span>
+        </button>
         <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics"
           class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
           <i class="fa-solid fa-chart-pie w-4 text-center text-sm shrink-0"></i>
@@ -323,15 +349,19 @@
         </button>
 
         <div class="nav-section-title px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider ta-text-muted">Master</div>
-        <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="List Teknisi"
+        <button type="button" id="navTeamRoster" onclick="switchView('teamRoster')" title="Tim & Roster"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
+          <i class="fa-solid fa-clipboard-user w-4 text-center text-sm shrink-0"></i>
+          <span class="nav-label truncate">Tim &amp; Roster</span>
+        </button>
+        <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="Teknisi"
           class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
           <i class="fa-solid fa-users-gear w-4 text-center text-sm shrink-0"></i>
           <span class="nav-label truncate">Teknisi</span>
         </button>
 
         <div class="admin-only pt-4">
-          
-          <button type="button" onclick="openUploadModal()" title="Upload BIMA / KPRO / XPRO"
+          <button type="button" onclick="openUploadModal()" title="Upload"
             class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition cursor-pointer">
             <i class="fa-solid fa-cloud-arrow-up w-4 text-center text-sm shrink-0"></i>
             <span class="nav-label truncate">Upload</span>
@@ -341,7 +371,6 @@
 
       <!-- Bottom User Card -->
       <div class="p-3 border-t ta-border space-y-2.5">
-
         <div class="p-2.5 rounded-xl tile-blue flex items-center justify-between gap-2 sidebar-footer-user">
           <div class="flex items-center gap-2.5 min-w-0">
             <div id="userAvatar" class="w-8 h-8 rounded-full bg-[#5d87ff] text-white flex items-center justify-center text-xs font-bold shrink-0">U</div>
@@ -365,9 +394,9 @@
           <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border ta-border ta-subtle ta-text-strong flex items-center justify-center">
             <i class="fa-solid fa-bars text-sm"></i>
           </button>
-          <div class="min-w-0">
+          <div class="min-w-0 flex items-center gap-2.5">
             <h2 id="pageTitle" class="text-sm font-bold ta-text-strong leading-none truncate">Monitoring Order</h2>
-            
+            <span class="hidden sm:inline-flex px-2 py-0.5 rounded-md tile-blue text-[#5d87ff] text-[10px] font-bold tracking-wide">SA BTS</span>
           </div>
         </div>
 
@@ -376,12 +405,12 @@
             <i class="fa-regular fa-calendar text-[#5d87ff]"></i>
             <span>-</span>
           </div>
-          <!-- LIGHT / DARK MODE TOGGLE -->
-          <button type="button" onclick="toggleTheme()" title="Ganti Tema Light / Dark"
+          <button type="button" onclick="toggleTheme()" title="Tema"
             class="w-9 h-9 rounded-lg border ta-border ta-subtle ta-text-strong hover:text-[#5d87ff] flex items-center justify-center transition">
             <i class="theme-icon fa-solid fa-moon text-xs"></i>
           </button>
-          <button type="button" onclick="loadInitialData()" title="Muat Ulang Data" class="px-3 py-2 rounded-lg border ta-border ta-subtle ta-text-strong hover:border-[#5d87ff] text-xs font-semibold flex items-center gap-1.5 transition">
+          <button type="button" onclick="loadInitialData({ preserveView: true })" title="Refresh"
+            class="px-3 py-2 rounded-lg border ta-border ta-subtle ta-text-strong hover:border-[#5d87ff] text-xs font-semibold flex items-center gap-1.5 transition">
             <i class="fa-solid fa-rotate text-[11px] text-[#5d87ff]"></i>
             <span class="hidden sm:inline">Refresh</span>
           </button>
@@ -400,9 +429,8 @@
         <!-- ==================== VIEW 1: MONITORING ORDERS ==================== -->
         <section id="viewOrders" class="space-y-5">
 
-          <!-- SUMMARY BARU: OPEN (Bulan Berjalan) + PS HARI INI (4 Item: INDIHOME, HSI, PDA, MODIFIKASI) + KENDALA HARI INI -->
+          <!-- SUMMARY STRIP -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <!-- 1. OPEN (Bulan Berjalan — Ikut Tab Aktif) -->
             <div class="lg:col-span-3 rounded-xl p-5 tile-blue flex flex-col justify-between">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -416,7 +444,6 @@
               <div id="sumOpenMeta" class="text-[11px] ta-text-muted mt-3 pt-2.5 border-t ta-border font-medium">Pasang Baru</div>
             </div>
 
-            <!-- 2. PS HARI BERJALAN (Strict Hari Ini — Breakdown 4 Item: INDIHOME, HSI, PDA, MODIFIKASI) -->
             <div class="lg:col-span-4 rounded-xl p-5 tile-green flex flex-col justify-between">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -447,7 +474,6 @@
               </div>
             </div>
 
-            <!-- 3. KENDALA HARI BERJALAN (Strict Hari Ini — Ikut Tab Aktif + Sub-Kendala) -->
             <div class="lg:col-span-5 rounded-xl p-5 tile-amber flex flex-col justify-between">
               <div class="flex items-start justify-between gap-3">
                 <div>
@@ -469,7 +495,6 @@
 
           <!-- FILTER & CATEGORY TOOLBAR -->
           <div class="ta-card p-4 space-y-3.5">
-            <!-- Row 1: Tab Jenis Pekerjaan + Global Search -->
             <div class="flex flex-wrap items-center justify-between gap-3 border-b ta-border pb-3.5">
               <div class="inline-flex flex-wrap gap-1 ta-subtle p-1 rounded-lg border">
                 <button type="button" data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition">
@@ -485,7 +510,7 @@
                   Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                 </button>
                 <button type="button" data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
-                  Lainnya / Blank <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
+                  Lainnya <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
                 </button>
                 <button type="button" data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                   Semua <span id="cntALL" class="ml-1 text-[10px] font-mono opacity-75">0</span>
@@ -494,13 +519,13 @@
 
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs"></i>
-                <input id="searchInput" type="text" placeholder="Cari SC, WO, ODP..." oninput="currentPage=1; renderTable()"
+                <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="currentPage=1; renderTable()"
                   class="w-full pl-8 pr-8 py-1.5 text-xs ta-input rounded-lg transition" />
                 <kbd class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 text-[10px] font-mono ta-text-muted ta-subtle border rounded">/</kbd>
               </div>
             </div>
 
-            <!-- Row 2: PERIODE FILTER (Acuan Tanggal, Multi-Select Tahun/Bulan, Flatpickr Single/Range) -->
+            <!-- Row 2: PERIODE FILTER -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pb-3 border-b ta-border items-start">
               <div><select id="filterDateField" placeholder="Acuan Tanggal"></select></div>
               <div><select id="filterYear" multiple placeholder="Tahun"></select></div>
@@ -521,17 +546,18 @@
               </div>
             </div>
 
-            <!-- Row 3: 6-COLUMN MULTI-SELECT OPERATIONAL FILTERS (Termasuk Prioritas SLA) -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-              <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
+            <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
+              <div><select id="filterSA" multiple placeholder="Area"></select></div>
               <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
+              <div><select id="filterTim" multiple placeholder="Tim"></select></div>
               <div><select id="filterStatus" multiple placeholder="Status"></select></div>
               <div><select id="filterSlaPriority" multiple placeholder="SLA"></select></div>
               <div><select id="filterKendala" multiple placeholder="Sub-Kendala"></select></div>
               <div><select id="filterProduct" multiple placeholder="Produk"></select></div>
             </div>
 
-            <!-- Row 4: Quick Filter Atensi Sinkronisasi Sistem (Manual Kendala != WORKFAIL) -->
+            <!-- Row 4: Quick Filter & SLA Bucket Counters -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t ta-border text-xs">
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="btnToggleAtensi" onclick="toggleAtensiFilter()"
@@ -539,7 +565,6 @@
                   <i class="fa-solid fa-triangle-exclamation"></i>
                   <span>Belum WORKFAIL <strong id="atensiCountBadge" class="font-mono ml-1">0</strong></span>
                 </button>
-                
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
                 <span class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30">&gt;3H: <b id="cntLate3">0</b></span>
@@ -558,16 +583,16 @@
                 <thead>
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3.5 px-3 w-10 text-center">No</th>
-                    <th class="py-3.5 px-3 min-w-[230px]">SC & Workorder</th>
-                    <th class="py-3.5 px-3 min-w-[115px]">SA / Workzone</th>
-                    <th class="py-3.5 px-3 min-w-[145px]">ODP</th>
+                    <th class="py-3.5 px-3 min-w-[230px]">SC &amp; Workorder</th>
+                    <th class="py-3.5 px-3 min-w-[105px]">Area / STO</th>
+                    <th class="py-3.5 px-3 min-w-[140px]">ODP</th>
                     <th class="py-3.5 px-3">Service No.</th>
                     <th class="py-3.5 px-3">Status</th>
-                    <th class="py-3.5 px-3 min-w-[155px]">Product & Package</th>
-                    <th class="py-3.5 px-3 min-w-[140px]">Created / Booking</th>
-                    <th class="py-3.5 px-3 min-w-[130px]">Prioritas SLA</th>
-                    <th class="py-3.5 px-3 min-w-[155px]">Teknisi / Tim</th>
-                    <th class="py-3.5 px-3 min-w-[210px]">Kendala & Keterangan</th>
+                    <th class="py-3.5 px-3 min-w-[150px]">Product &amp; Package</th>
+                    <th class="py-3.5 px-3 min-w-[145px]">Created / Booking</th>
+                    <th class="py-3.5 px-3 min-w-[125px]">Prioritas SLA</th>
+                    <th class="py-3.5 px-3 min-w-[165px]">Tim / Teknisi</th>
+                    <th class="py-3.5 px-3 min-w-[210px]">Kendala &amp; Keterangan</th>
                     <th class="py-3.5 px-3 text-center w-14">Aksi</th>
                   </tr>
                 </thead>
@@ -577,7 +602,6 @@
               </table>
             </div>
 
-            <!-- Pagination Footer -->
             <div class="px-4 py-3 ta-subtle border-t ta-border flex flex-wrap items-center justify-between gap-2 text-xs ta-text-muted">
               <span id="tableInfo" class="tabular-nums">Menampilkan 0 data</span>
               <div class="inline-flex items-center gap-1.5">
@@ -589,9 +613,98 @@
           </div>
         </section>
 
-        <!-- ==================== VIEW 2: ANALYTICS OVERVIEW (INDEPENDENT PERIOD + MTD H-1 KPRO INDIHOME) ==================== -->
+        <!-- ==================== VIEW 2: ANALISA TIM ==================== -->
+        <section id="viewTeamAnalysis" class="hidden space-y-5">
+          <!-- KPI Row -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="rounded-xl p-4 tile-blue">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Tim Aktif</div>
+              <div id="taKpiTeams" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
+              <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1">FULL 0 • SOLO 0 • ABSEN 0</div>
+            </div>
+            <div class="rounded-xl p-4 tile-cyan">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned</div>
+              <div id="taKpiAssigned" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
+              <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1">Unassigned: 0</div>
+            </div>
+            <div class="rounded-xl p-4 tile-amber">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Open Aktif</div>
+              <div id="taKpiOpen" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
+              <div id="taKpiAgingMeta" class="text-[11px] ta-text-muted mt-1">&gt;1H: 0 • &gt;2H: 0 • &gt;3H: 0</div>
+            </div>
+            <div class="rounded-xl p-4 tile-green">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS / Kendala</div>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span id="taKpiPs" class="text-2xl font-extrabold ta-text-strong tabular-nums">0</span>
+                <span class="ta-text-muted text-sm">/</span>
+                <span id="taKpiKendala" class="text-xl font-bold text-[#d98a00] tabular-nums">0</span>
+              </div>
+              <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1">CR: 0%</div>
+            </div>
+          </div>
+
+          <!-- Filter Toolbar -->
+          <div class="ta-card p-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center">
+              <div><select id="taPeriodMode" placeholder="Periode"></select></div>
+              <div id="taDateRangeWrap" class="hidden relative">
+                <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
+                <input id="taDateRange" type="text" readonly placeholder="Rentang"
+                  class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer transition" />
+              </div>
+              <div><select id="taFilterSA" multiple placeholder="Area"></select></div>
+              <div><select id="taFilterCategory" placeholder="Jenis"></select></div>
+              <div><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
+                <input id="taSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderTeamAnalysis()"
+                  class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg transition" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Team Performance Table -->
+          <div class="ta-card overflow-hidden">
+            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold ta-text-strong">Performa Tim</h3>
+              <span id="taPeriodLabel" class="text-[11px] font-semibold text-[#5d87ff] font-mono">-</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-3 w-10 text-center">No</th>
+                    <th class="py-3 px-3 min-w-[210px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
+                    <th class="py-3 px-3 min-w-[100px]">Area / STO</th>
+                    <th class="py-3 px-3 min-w-[105px]">Roster</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('total')">Total</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('open')">Open</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ps')">PS</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('kendala')">Kendala</th>
+                    <th class="py-3 px-3 text-center">PI / Batal</th>
+                    <th class="py-3 px-3 text-center min-w-[115px] sortable" onclick="sortTeamAnalysis('late3')">&gt;1H / &gt;2H / &gt;3H</th>
+                    <th class="py-3 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('load')">Rasio</th>
+                  </tr>
+                </thead>
+                <tbody id="teamAnalysisBody" class="divide-y ta-border"></tbody>
+                <tfoot id="teamAnalysisFoot" class="ta-subtle border-t-2 ta-border font-bold"></tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- Chart -->
+          <div class="ta-card p-5">
+            <div class="mb-2 flex items-center justify-between">
+              <h3 class="text-sm font-bold ta-text-strong">Distribusi Order per Tim</h3>
+              <span class="text-[11px] ta-text-muted">Top 15</span>
+            </div>
+            <div id="chartTeamBar" class="w-full min-h-[320px]"></div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1) ==================== -->
         <section id="viewOverview" class="hidden space-y-5">
-          <!-- Independent Filter Bar (Tidak mengikuti filter halaman utama) -->
           <div class="ta-card p-4 flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
@@ -603,7 +716,6 @@
               </div>
             </div>
 
-            <!-- Independent Month & Year Filter for Overview -->
             <div class="flex flex-wrap items-center gap-2.5">
               <div class="w-32"><select id="ovFilterYear" placeholder="Tahun"></select></div>
               <div class="w-40"><select id="ovFilterMonth" placeholder="Bulan"></select></div>
@@ -616,15 +728,13 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <!-- Bar Chart: KPRO INDIHOME per Service Area -->
             <div class="ta-card p-5 lg:col-span-2">
               <div class="mb-2">
-                <h3 class="text-sm font-bold ta-text-strong">Performa per Service Area</h3>
+                <h3 class="text-sm font-bold ta-text-strong">Performa per Area</h3>
               </div>
               <div id="chartSaBar" class="w-full min-h-[310px]"></div>
             </div>
 
-            <!-- Donut Chart: Status Breakup -->
             <div class="ta-card p-5">
               <div class="mb-2">
                 <h3 class="text-sm font-bold ta-text-strong">Status</h3>
@@ -633,7 +743,6 @@
             </div>
           </div>
 
-          <!-- Pareto Kendala: ERRORCODE_AKHIR & SUBERRORCODE_AKHIR (Tanpa Engineer Memo) -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div class="ta-card p-5">
               <div class="mb-2">
@@ -651,13 +760,117 @@
           </div>
         </section>
 
-        <!-- ==================== VIEW 3: MASTER TEKNISI ==================== -->
-        <section id="viewTeknisi" class="hidden max-w-4xl">
+        <!-- ==================== VIEW 4: TIM & ROSTER ==================== -->
+        <section id="viewTeamRoster" class="hidden space-y-4">
+          <!-- Sub-Tabs -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex gap-1 ta-subtle p-1 rounded-lg border">
+              <button type="button" id="tabRosterDaily" onclick="switchTeamTab('roster')"
+                class="px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition">
+                Roster Harian
+              </button>
+              <button type="button" id="tabTeamMapping" onclick="switchTeamTab('mapping')"
+                class="px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                Mapping Tim
+              </button>
+            </div>
+            <div id="rosterSummaryChips" class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold"></div>
+          </div>
+
+          <!-- SUB-TAB A: ROSTER HARIAN -->
+          <div id="panelRosterDaily" class="space-y-4">
+            <div class="ta-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
+                <div class="relative w-44">
+                  <i class="fa-regular fa-calendar absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
+                  <input id="rosterDateInput" type="text" readonly placeholder="Tanggal"
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer font-semibold" />
+                </div>
+                <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Area"></select></div>
+                <div class="relative w-48">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
+                  <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderRosterTable()"
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg" />
+                </div>
+              </div>
+              <div class="admin-only flex flex-wrap items-center gap-2">
+                <button type="button" onclick="copyRosterFromPrevDay()"
+                  class="px-3 py-2 rounded-lg text-xs font-semibold ta-subtle border ta-text-strong hover:border-[#5d87ff] transition flex items-center gap-1.5">
+                  <i class="fa-regular fa-copy text-[#5d87ff]"></i> Salin H-1
+                </button>
+                <button type="button" onclick="markAllRosterPresent()"
+                  class="px-3 py-2 rounded-lg text-xs font-semibold tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-check-double"></i> Semua Hadir
+                </button>
+                <button type="button" onclick="saveRosterChanges()"
+                  class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white shadow-md shadow-[#5d87ff]/20 transition flex items-center gap-1.5">
+                  <i class="fa-solid fa-floppy-disk"></i> Simpan Roster
+                </button>
+              </div>
+            </div>
+
+            <div class="ta-card overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
+                      <th class="py-3 px-3 min-w-[165px]">Tim &amp; Status</th>
+                      <th class="py-3 px-3 min-w-[95px]">Area / STO</th>
+                      <th class="py-3 px-3 min-w-[180px]">Teknisi</th>
+                      <th class="py-3 px-3 min-w-[330px]">Kehadiran</th>
+                      <th class="py-3 px-3 min-w-[180px]">Catatan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rosterTableBody" class="divide-y ta-border"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB B: MAPPING TIM -->
+          <div id="panelTeamMapping" class="hidden space-y-4">
+            <div class="ta-card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2.5 flex-1">
+                <div class="w-48"><select id="mapFilterSA" multiple placeholder="Area"></select></div>
+                <div class="relative w-52">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
+                  <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderTeamMappingTable()"
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg" />
+                </div>
+              </div>
+              <button type="button" onclick="openTeamModal()" class="admin-only px-4 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-plus text-[10px]"></i> Tambah Tim
+              </button>
+            </div>
+
+            <div class="ta-card overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
+                      <th class="py-3 px-3 w-10 text-center">No</th>
+                      <th class="py-3 px-3 min-w-[150px]">Nama Tim</th>
+                      <th class="py-3 px-3 min-w-[105px]">Area / STO</th>
+                      <th class="py-3 px-3 min-w-[115px]">Mitra</th>
+                      <th class="py-3 px-3 w-20 text-center">Tipe</th>
+                      <th class="py-3 px-3 min-w-[170px]">Teknisi 1 (Leader)</th>
+                      <th class="py-3 px-3 min-w-[170px]">Teknisi 2</th>
+                      <th class="py-3 px-3 w-24">Status</th>
+                      <th class="py-3 px-3 text-right admin-only min-w-[90px]">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="teamMappingBody" class="divide-y ta-border"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 5: MASTER TEKNISI ==================== -->
+        <section id="viewTeknisi" class="hidden max-w-5xl">
           <div class="ta-card overflow-hidden">
             <div class="p-4 sm:p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold ta-text-strong">Teknisi</h3>
-              </div>
+              <h3 class="text-sm font-bold ta-text-strong">Teknisi</h3>
               <button type="button" onclick="openTeknisiModal()" class="admin-only px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#5d87ff] hover:bg-[#4973eb] text-white flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-plus text-[10px]"></i> Tambah Teknisi
               </button>
@@ -669,6 +882,7 @@
                     <th class="py-3 px-4 w-12 text-center">No</th>
                     <th class="py-3 px-4">NIK</th>
                     <th class="py-3 px-4">Nama Teknisi</th>
+                    <th class="py-3 px-4">Tim</th>
                     <th class="py-3 px-4">Status</th>
                     <th class="py-3 px-4 text-right admin-only">Aksi</th>
                   </tr>
@@ -683,7 +897,7 @@
     </div>
   </div>
 
-  <!-- ==================== SLIDE-OVER DRAWER: EDIT MANUAL & KENDALA ==================== -->
+  <!-- ==================== SLIDE-OVER DRAWER: EDIT MANUAL ==================== -->
   <div id="editDrawer" class="fixed inset-0 z-50 hidden">
     <div class="absolute inset-0 bg-black/50 backdrop-blur-[1px]" onclick="closeEditDrawer()"></div>
     <div style="background-color: var(--bg-card);" class="absolute right-0 top-0 h-full w-full max-w-md border-l ta-border shadow-2xl flex flex-col">
@@ -729,9 +943,19 @@
           <input id="editOdp" type="text" placeholder="ODP-..." class="w-full px-3 py-2 ta-input rounded-lg transition" />
         </div>
 
-        <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
-          <select id="editTeknisi"></select>
+        <div class="space-y-2.5">
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Tim</label>
+            <select id="editTim"></select>
+            <div id="editTeamRosterWarn" class="hidden mt-1.5 px-2.5 py-1.5 rounded-md tile-amber text-[#d98a00] text-[11px] font-semibold flex items-center gap-1.5">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+              <span></span>
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
+            <select id="editTeknisi"></select>
+          </div>
         </div>
 
         <div class="pt-2 border-t ta-border">
@@ -769,7 +993,6 @@
         <button type="button" onclick="closeUploadModal()" class="ta-text-muted hover:text-[#5d87ff]"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-
       <label class="flex flex-col items-center justify-center border border-dashed ta-border hover:border-[#5d87ff] rounded-xl p-7 cursor-pointer ta-subtle transition">
         <div class="w-10 h-10 rounded-lg tile-green flex items-center justify-center mb-2.5">
           <i class="fa-solid fa-file-excel text-lg text-[#0fa98c]"></i>
@@ -779,7 +1002,12 @@
         <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelected(event)" />
       </label>
 
-      <div id="uploadPreviewBox" class="hidden mt-4 p-3 rounded-lg ta-subtle border text-xs ta-text-strong"></div>
+      <label class="mt-3 flex items-center gap-2 text-xs ta-text-strong cursor-pointer select-none">
+        <input id="chkOnlyBts" type="checkbox" checked onchange="reparseSelectedUpload()" class="w-4 h-4 accent-[#5d87ff] rounded" />
+        <span>Hanya SA BTS (Brebes, Tegal, Slawi)</span>
+      </label>
+
+      <div id="uploadPreviewBox" class="hidden mt-3 p-3 rounded-lg ta-subtle border text-xs ta-text-strong"></div>
 
       <div class="mt-5 flex justify-end gap-2">
         <button type="button" onclick="closeUploadModal()" class="px-3.5 py-2 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">Batal</button>
@@ -790,7 +1018,7 @@
     </div>
   </div>
 
-  <script src="parser.js?v=14"></script>
-  <script src="app.js?v=14"></script>
+  <script src="parser.js?v=15"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
