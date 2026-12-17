@@ -386,44 +386,115 @@ async function gasGet(action) {
   return data;
 }
 
-async function gasPost(payloadObj) {
+async function gasPost(payloadObj, timeoutMs = 45000) {
   const token = currentSession?.access_token || '';
-  const res = await fetch(GAS_API_URL, {
-    method: 'POST',
-    body: JSON.stringify(Object.assign({}, payloadObj, { token }))
-  });
-  const data = await res.json();
-  if (data.status !== 'ok') {
-    if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
-    throw new Error(data.message);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(GAS_API_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      body: JSON.stringify(Object.assign({}, payloadObj, { token }))
+    });
+    const data = await res.json();
+    if (data.status !== 'ok') {
+      if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
+      throw new Error(data.message);
+    }
+    return data;
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('Request timeout (>45 detik). Coba ulangi upload.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }
 
-async function loadInitialData() {
+async function executeUpload() {
+  if (!parsedUpload) return;
+
+  const CHUNK_SIZE = 150;
+  const chunkList = (arr, size) => {
+    const res = [];
+    for (let i = 0; i < arr.length; i += size) res.push(arr.slice(i, i + size));
+    return res;
+  };
+
+  Swal.fire({
+    title: `Mengunggah ${parsedUpload.source}...`,
+    html: '<div id="uploadProgressText" class="text-xs text-slate-600 mt-1">Menyiapkan data...</div>',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading()
+  });
+
+  const setProgress = (msg) => {
+    const el = document.getElementById('uploadProgressText');
+    if (el) el.textContent = msg;
+  };
+
   try {
-    const data = await gasGet('dashboard');
-    currentUserRole = data.user?.role || 'viewer';
-    const fullName = data.user?.full_name || 'User';
-    document.getElementById('userBadgeName').textContent = fullName;
-    document.getElementById('userBadgeRole').textContent = currentUserRole;
-    document.getElementById('userAvatar').textContent = fullName.charAt(0).toUpperCase();
+    if (parsedUpload.source === 'BIMA') {
+      const orderChunks = chunkList(parsedUpload.data.orders, CHUNK_SIZE);
+      const woChunks = chunkList(parsedUpload.data.workorders, 250);
+      const totalSteps = orderChunks.length + woChunks.length;
+      let step = 0;
 
-    document.querySelectorAll('.admin-only').forEach(el => {
-      el.classList.toggle('hidden', currentUserRole !== 'admin');
-    });
+      for (const chunk of orderChunks) {
+        step++;
+        setProgress(`Sinkronisasi Orders BIMA: Batch ${step} / ${totalSteps}...`);
+        await gasPost({ action: 'upsert_bima', orders: chunk, workorders: [] });
+      }
+      for (const chunk of woChunks) {
+        step++;
+        setProgress(`Sinkronisasi Workorders BIMA: Batch ${step} / ${totalSteps}...`);
+        await gasPost({ action: 'upsert_bima', orders: [], workorders: chunk });
+      }
 
-    allOrders = data.orders || [];
-    allTeknisi = data.teknisi || [];
-    refreshDropdownOptions();
-    updateKPIsAndCounts();
-    renderTable();
-    renderTeknisiTable();
-    if (!document.getElementById('viewOverview').classList.contains('hidden')) {
-      renderCharts();
+      closeUploadModal();
+      setProgress('Memuat ulang dashboard...');
+      await loadInitialData();
+      Swal.fire(
+        'Sinkronisasi Berhasil',
+        `${parsedUpload.data.orders.length} SC & ${parsedUpload.data.workorders.length} WO berhasil disinkronkan.`,
+        'success'
+      );
+    } else {
+      // KPRO / XPRO: Pre-filter di browser berdasarkan SC yang sudah ada di BIMA
+      const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
+      const allRows = parsedUpload.data;
+      const rowsToSend = existingScSet.size > 0
+        ? allRows.filter(r => existingScSet.has(r.sc_normalized))
+        : allRows;
+      const skippedLocal = allRows.length - rowsToSend.length;
+
+      if (rowsToSend.length === 0) {
+        closeUploadModal();
+        return Swal.fire('Tidak Ada SC Cocok', `Dari ${allRows.length} baris ${parsedUpload.source}, tidak ada SC yang cocok dengan data BIMA saat ini.`, 'info');
+      }
+
+      const chunks = chunkList(rowsToSend, CHUNK_SIZE);
+      let totalMatched = 0;
+
+      for (let i = 0; i < chunks.length; i++) {
+        setProgress(`Sinkronisasi ${parsedUpload.source}: Batch ${i + 1} / ${chunks.length} (${rowsToSend.length} SC cocok)...`);
+        const out = await gasPost({ action: 'enrich_orders', rows: chunks[i] });
+        totalMatched += (out.matched || 0);
+      }
+
+      closeUploadModal();
+      setProgress('Memuat ulang dashboard...');
+      await loadInitialData();
+      Swal.fire(
+        'Sinkronisasi Berhasil',
+        `${totalMatched} SC berhasil diperkaya (${skippedLocal} SC di luar BIMA dilewati).`,
+        'success'
+      );
     }
   } catch (err) {
-    Swal.fire('Gagal Memuat Data', err.message, 'error');
+    Swal.fire('Gagal Upload', err.message, 'error');
   }
 }
 
