@@ -8,7 +8,7 @@
  * - Mendukung fallback status KPRO (STATUS) & XPRO (STATUS_BIMA / KELOMPOK_STATUS)
  * - Menyimpan raw wo_status murni (tanpa fallback ke status ter-normalisasi OPEN/PS/dll.)
  * - Status global BIMA multi-WO mengikuti WO terbesar non-canceled (Latest Non-Canceled WO)
- * - Jika salah satu WO ber-description "Delivery_Orbit", product_name diset ke 'ORBIT'
+ * - Jika salah satu WO ber-description mengandung "Orbit", product_name diset ke 'ORBIT'
  * - Menghapus label dummy "KPRO Order" / "XPRO Order" pada description WO
  * - Mendukung insert sementara order baru dari KPRO & XPRO dengan object keys seragam
  */
@@ -348,7 +348,7 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
     order.raw_status = latest.raw_status;
     order.status_date = latest.status_date;
 
-    const hasOrbitWo = entries.some(e => String(e.description || '').toLowerCase().includes('delivery_orbit'));
+    const hasOrbitWo = entries.some(e => String(e.description || '').toLowerCase().includes('orbit')) || String(order.product_name || '').toLowerCase().includes('orbit');
     if (hasOrbitWo) {
       order.product_name = 'ORBIT';
     }
@@ -410,7 +410,7 @@ function parseKproRows(rows, opts = { onlyValidSA: true }) {
       customer_name: cleanStr(r['CUSTOMER_NAME']),
       service_no: cleanNumStr(r['SERVICENUM']),
       workzone: sto ? sto.toUpperCase() : null,
-      product_name: String(r['DESC_TASK'] || '').toLowerCase().includes('delivery_orbit') ? 'ORBIT' : (inferProductName(r['PRODUCT'], scNorm) || 'INDIHOME'),
+      product_name: String(r['DESC_TASK'] || '').toLowerCase().includes('orbit') ? 'ORBIT' : (inferProductName(r['PRODUCT'], scNorm) || 'INDIHOME'),
       crm_order_type: cleanStr(r['CRMORDERTYPE']) || 'CREATE',
       raw_status: upperStatus,
       status_mapped: mappedStatus,
