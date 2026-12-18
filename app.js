@@ -63,7 +63,7 @@ function isOrbitOrder(order) {
   return wos.some(w => String(w?.description || '').toLowerCase().includes('delivery_orbit'));
 }
 
-const NORMALIZED_STATUS_SET = new Set(['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED']);
+const NORMALIZED_STATUS_SET = new Set(['OPEN', 'OGP', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED']);
 
 function getOrderProductName(order) {
   if (isOrbitOrder(order)) return 'ORBIT';
@@ -335,6 +335,7 @@ function isManualStatusSuperseded(order, sysInfo = getSystemStatusInfo(order)) {
   if (!manualStatus) return false;
   if (sysInfo.status === 'PS') return true;
   if (sysInfo.status === manualStatus) return true;
+  if (manualStatus === 'OGP' && (sysInfo.status === 'KENDALA' || sysInfo.status === 'CANCELED')) return true;
   if (sysInfo.status === 'CANCELED' && manualStatus !== 'PS') return true;
   return false;
 }
@@ -476,6 +477,43 @@ const debouncedTaSearch = debounce(() => renderTeamAnalysis(), 180);
 const debouncedRosterSearch = debounce(() => renderRosterTable(), 180);
 const debouncedMapSearch = debounce(() => renderTeamMappingTable(), 180);
 
+function onSearchInputChanged(inputId, btnId, kbdId = null) {
+  const val = document.getElementById(inputId)?.value || '';
+  const hasText = val.length > 0;
+  document.getElementById(btnId)?.classList.toggle('hidden', !hasText);
+  if (kbdId) {
+    document.getElementById(kbdId)?.classList.toggle('sm:inline-block', !hasText);
+  }
+}
+
+function syncAllSearchClearBtns() {
+  onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint');
+  onSearchInputChanged('taSearch', 'btnClearTaSearch');
+  onSearchInputChanged('rosterSearch', 'btnClearRosterSearch');
+  onSearchInputChanged('mapSearch', 'btnClearMapSearch');
+}
+
+function clearSearchField(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  el.value = '';
+  el.focus();
+  if (inputId === 'searchInput') {
+    onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint');
+    currentPage = 1;
+    renderTable();
+  } else if (inputId === 'taSearch') {
+    onSearchInputChanged('taSearch', 'btnClearTaSearch');
+    renderTeamAnalysis();
+  } else if (inputId === 'rosterSearch') {
+    onSearchInputChanged('rosterSearch', 'btnClearRosterSearch');
+    renderRosterTable();
+  } else if (inputId === 'mapSearch') {
+    onSearchInputChanged('mapSearch', 'btnClearMapSearch');
+    renderTeamMappingTable();
+  }
+}
+
 function rebuildMasterCaches() {
   teamByIdMap = new Map();
   teamByNameMap = new Map();
@@ -515,6 +553,8 @@ function rebuildTodayRosterCache() {
 }
 
 let filterAtensiOnly = false;
+let psCardMode = 'aktual'; // 'aktual' | 'prognosa'
+let lastPrognosaSnapshot = null;
 let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
 let taSortCol = 'total';
 let taSortDir = 'desc';
@@ -767,6 +807,7 @@ function restoreFilters(snap) {
 
     const searchEl = document.getElementById('searchInput');
     if (searchEl) searchEl.value = snap.search;
+    syncAllSearchClearBtns();
 
     filterAtensiOnly = snap.atensi;
     activeCardFilter = snap.cardFilter ? Object.assign({}, snap.cardFilter) : null;
@@ -837,6 +878,85 @@ function syncManualPsDateVisibility(statusVal, autoFillToday = false) {
     fpPsDateManual.clear();
     document.getElementById('btnClearPsDateManual')?.classList.add('hidden');
   }
+  updateOgpTeamWarning();
+}
+
+function updateOgpTeamWarning() {
+  const warn = document.getElementById('editOgpTeamWarn');
+  if (!warn) return;
+  const st = tsEditStatusManual ? tsEditStatusManual.getValue() : '';
+  const hasExecutor = Boolean((tsEditTim && tsEditTim.getValue()) || (tsEditTeknisi && tsEditTeknisi.getValue()));
+  warn.classList.toggle('hidden', !(st === 'OGP' && !hasExecutor));
+}
+
+function setPsCardMode(mode) {
+  psCardMode = mode === 'prognosa' ? 'prognosa' : 'aktual';
+  const bA = document.getElementById('btnPsModeAktual');
+  const bP = document.getElementById('btnPsModePrognosa');
+  if (bA && bP) {
+    bA.className = psCardMode === 'aktual'
+      ? 'px-2 py-1 rounded-md bg-[#13deb9] text-[#0b2e28] transition'
+      : 'px-2 py-1 rounded-md ta-text-muted hover:text-[#0fa98c] transition';
+    bP.className = psCardMode === 'prognosa'
+      ? 'px-2 py-1 rounded-md bg-[#49beff] text-[#082436] transition'
+      : 'px-2 py-1 rounded-md ta-text-muted hover:text-[#0e88c2] transition';
+  }
+  updateSummaryAndTabCounts();
+}
+
+async function copyPrognosaSummary() {
+  const snap = lastPrognosaSnapshot;
+  if (!snap) return;
+  const saFilter = tsSA ? tsSA.getValue() : [];
+  const areaLabel = saFilter.length > 0 ? saFilter.join(', ') : 'All SA';
+  const lines = [
+    `*Prognosa PS (${snap.label}) — ${areaLabel}*`,
+    `Total Prognosa: *${snap.psTotal + snap.ogpTotal}* (PS: ${snap.psTotal} | OGP: +${snap.ogpTotal})`,
+    ''
+  ];
+  const labels = [
+    ['INDIHOME', 'IndiHome'], ['HSI', 'HSI'], ['DATIN', 'DATIN'], ['TIF', 'TIF'],
+    ['ORBIT', 'Orbit'], ['PDA', 'PDA'], ['MO', 'Modif'], ['DO', 'DO'], ['LAINNYA', 'Lainnya']
+  ];
+  labels.forEach(([k, lbl]) => {
+    const ps = snap.ps[k] || 0;
+    const ogp = snap.ogp[k] || 0;
+    if (ps > 0 || ogp > 0) {
+      lines.push(`• ${lbl}: ${ps + ogp} (PS ${ps}${ogp > 0 ? ` + OGP ${ogp}` : ''})`);
+    }
+  });
+  const text = lines.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    Swal.fire({ icon: 'success', title: 'Ringkasan Disalin', timer: 950, showConfirmButton: false });
+  } catch (_err) {
+    Swal.fire({ title: 'Ringkasan Prognosa', html: `<textarea class="w-full h-40 p-2 text-xs font-mono ta-input rounded-lg" readonly>${esc(text)}</textarea>`, confirmButtonText: 'Tutup' });
+  }
+}
+
+async function quickToggleOgp(sc) {
+  if (currentUserRole !== 'admin') return;
+  const idx = allOrders.findIndex(x => x.sc_normalized === sc);
+  if (idx === -1) return;
+  const o = allOrders[idx];
+  const curEff = getEffectiveStatus(o);
+  const nextStatusManual = curEff === 'OGP' ? null : 'OGP';
+
+  const payload = {
+    status_manual: nextStatusManual,
+    ps_date_manual: null
+  };
+
+  try {
+    markLocalWrite_();
+    await gasPost({ action: 'update_manual', sc_normalized: sc, payload });
+    allOrders[idx] = Object.assign({}, o, payload, { updated_at: new Date().toISOString() });
+    updateSummaryAndTabCounts();
+    renderTable();
+    if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  }
 }
 
 function clearDateRange() {
@@ -859,9 +979,10 @@ function getCardFilterLabel(cf) {
   if (cf.type === 'other_today') return 'PI / Batal Hari Ini';
   if (cf.type === 'sisa_open') return 'Sisa Open Bulan';
   if (cf.type === 'ps_today') return 'Semua PS';
-  if (cf.type === 'ps_bucket') {
+  if (cf.type === 'ogp_today') return 'Semua OGP';
+  if (cf.type === 'ps_bucket' || cf.type === 'ogp_bucket') {
     const lblMap = { INDIHOME: 'IndiHome', HSI: 'HSI', DATIN: 'DATIN', TIF: 'TIF', ORBIT: 'Orbit', PDA: 'PDA', MO: 'Modif', DO: 'DO', LAINNYA: 'Lainnya' };
-    return `PS • ${lblMap[cf.value] || cf.value}`;
+    return `${cf.type === 'ogp_bucket' ? 'OGP' : 'PS'} • ${lblMap[cf.value] || cf.value}`;
   }
   if (cf.type === 'kendala_today') return 'Kendala';
   if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
@@ -911,6 +1032,7 @@ function applyCardFilter(type, value = null) {
     // Clear unrelated detail filters so table matches card count identically, keep Area/WZ/Produk
     [tsTim, tsSlaPriority, tsKendalaFilter].forEach(ts => ts && ts.clear(true));
     document.getElementById('searchInput').value = '';
+    syncAllSearchClearBtns();
     if (tsDateField) tsDateField.setValue('auto', true);
 
     if (type === 'sisa_open') {
@@ -930,10 +1052,13 @@ function applyCardFilter(type, value = null) {
       if (type === 'ps_today') {
         setTabUiOnly('ALL');
         if (tsStatus) tsStatus.setValue(['PS'], true);
-      } else if (type === 'ps_bucket') {
+      } else if (type === 'ogp_today') {
+        setTabUiOnly('ALL');
+        if (tsStatus) tsStatus.setValue(['OGP'], true);
+      } else if (type === 'ps_bucket' || type === 'ogp_bucket') {
         const tabMap = { INDIHOME: 'PSB', HSI: 'PSB', DATIN: 'ALL', TIF: 'ALL', ORBIT: 'ORBIT', PDA: 'PDA', MO: 'MO', DO: 'DO', LAINNYA: 'ALL' };
         setTabUiOnly(tabMap[value] || 'ALL');
-        if (tsStatus) tsStatus.setValue(['PS'], true);
+        if (tsStatus) tsStatus.setValue([type === 'ogp_bucket' ? 'OGP' : 'PS'], true);
       } else if (type === 'total_today') {
         if (tsStatus) tsStatus.clear(true);
       } else if (type === 'open_today') {
@@ -980,16 +1105,19 @@ function syncCardFilterUI() {
   setRing('chipOtherToday', cf?.type === 'other_today', 'sum-active');
   setRing('cardSisaOpen', cf?.type === 'sisa_open', 'sum-active');
   setRing('cardPsToday', cf?.type === 'ps_today', 'sum-active-green');
+  setRing('chipOgpToday', cf?.type === 'ogp_today', 'sum-active-cyan');
   setRing('cardKendalaToday', cf?.type === 'kendala_today', 'sum-active-amber');
 
   ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'ORBIT', 'PDA', 'MO', 'DO', 'LAINNYA'].forEach(b => {
     const box = document.getElementById('psBox' + b);
     if (!box) return;
     box.classList.toggle('sum-active-green', cf?.type === 'ps_bucket' && cf?.value === b);
+    box.classList.toggle('sum-active-cyan', cf?.type === 'ogp_bucket' && cf?.value === b);
     const matchTab =
       (currentCategory === 'PSB' && (b === 'INDIHOME' || b === 'HSI')) ||
       (currentCategory === b);
-    box.classList.toggle('ps-box-match', matchTab && !(cf?.type === 'ps_bucket' && cf?.value === b));
+    const isAct = (cf?.type === 'ps_bucket' || cf?.type === 'ogp_bucket') && cf?.value === b;
+    box.classList.toggle('ps-box-match', matchTab && !isAct);
   });
 }
 
@@ -1021,6 +1149,7 @@ function resetAllFilters() {
     selectedDateRange = [];
     document.getElementById('btnClearDateRange').classList.add('hidden');
     document.getElementById('searchInput').value = '';
+    syncAllSearchClearBtns();
   } finally {
     suppressFilterEvents = false;
   }
@@ -1085,7 +1214,7 @@ function initTomSelects() {
     onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsStatus = new TomSelect('#filterStatus', {
-    ...multiCfg, options: ['OPEN', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
+    ...multiCfg, options: ['OPEN', 'OGP', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED'].map(v => ({ value: v, text: v })),
     placeholder: 'Status', onChange: () => { if (suppressFilterEvents) return; activeCardFilter = null; currentPage = 1; updateSummaryAndTabCounts(); renderTable(); }
   });
   tsSlaPriority = new TomSelect('#filterSlaPriority', {
@@ -1164,6 +1293,7 @@ function initTomSelects() {
   tsEditStatusManual = new TomSelect('#editStatusManual', {
     options: [
       { value: '', text: 'Ikuti Sistem' },
+      { value: 'OGP', text: 'OGP (Proses Create)' },
       { value: 'PS', text: 'PS' },
       { value: 'OPEN', text: 'OPEN' },
       { value: 'KENDALA', text: 'KENDALA' },
@@ -1194,6 +1324,7 @@ function initTomSelects() {
 let drawerSyncGuard = false;
 function onDrawerTimChanged(timId) {
   updateDrawerTeamWarning(timId);
+  updateOgpTeamWarning();
   if (drawerSyncGuard || !timId) return;
   const members = getTeamMembersList(timId);
   if (members.length > 0) {
@@ -1207,6 +1338,7 @@ function onDrawerTimChanged(timId) {
 }
 
 function onDrawerTeknisiChanged(tekId) {
+  updateOgpTeamWarning();
   if (drawerSyncGuard || !tekId) return;
   const mappedTeam = getTeamByTeknisiId(tekId);
   if (mappedTeam && tsEditTim.getValue() !== mappedTeam.id) {
@@ -1527,6 +1659,9 @@ function classifyDayBucket(order, start, end) {
   if (effStatus === 'PS' && dateInBounds(psDate, start, end)) {
     return 'PS';
   }
+  if (effStatus === 'OGP' && dateInBounds(order.updated_at || stDate || order.date_created, start, end)) {
+    return 'OGP';
+  }
   if (effStatus === 'KENDALA' && dateInBounds(stDate, start, end)) {
     return 'KENDALA';
   }
@@ -1555,6 +1690,10 @@ function getOrderCandidateDates(order) {
       if (effPsDate) rawList.push(effPsDate);
     } else if (effStatus === 'KENDALA') {
       if (effStDate) rawList.push(effStDate);
+    } else if (effStatus === 'OGP') {
+      if (order.updated_at) rawList.push(order.updated_at);
+      if (order.date_created) rawList.push(order.date_created);
+      if (effBkDate) rawList.push(effBkDate);
     } else if (effStatus === 'OPEN') {
       if (order.date_created) rawList.push(order.date_created);
       if (effBkDate) rawList.push(effBkDate);
@@ -1618,6 +1757,7 @@ function updateSmartAxisBadge() {
   const sts = tsStatus ? tsStatus.getValue() : [];
   let axisTxt = 'Otomatis';
   if (sts.length === 1 && sts[0] === 'PS') axisTxt = 'Acuan: Tgl PS';
+  else if (sts.length === 1 && sts[0] === 'OGP') axisTxt = 'Acuan: Tgl OGP';
   else if (sts.length === 1 && sts[0] === 'KENDALA') axisTxt = 'Acuan: Status Date';
   else if (sts.length === 1 && sts[0] === 'OPEN') axisTxt = 'Acuan: Created / Manja';
   else if (sts.length === 1 && (sts[0] === 'CANCELED' || sts[0] === 'BELUM PI')) axisTxt = 'Acuan: Status Date';
@@ -1659,7 +1799,8 @@ function updateSummaryAndTabCounts() {
   let totalToday = 0, openToday = 0, otherToday = 0;
   let totalMonthOrders = 0;
   let sisaOpenMonth = 0, sisaOpenHI = 0, sisaOpenLate = 0;
-  let psIndihome = 0, psHsi = 0, psDatin = 0, psTif = 0, psOrbit = 0, psPda = 0, psMo = 0, psDo = 0, psLainnya = 0;
+  const psBuckets = { INDIHOME: 0, HSI: 0, DATIN: 0, TIF: 0, ORBIT: 0, PDA: 0, MO: 0, DO: 0, LAINNYA: 0 };
+  const ogpBuckets = { INDIHOME: 0, HSI: 0, DATIN: 0, TIF: 0, ORBIT: 0, PDA: 0, MO: 0, DO: 0, LAINNYA: 0 };
   let kendalaHariIni = 0;
   let atensiCount = 0;
   let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
@@ -1674,18 +1815,13 @@ function updateSummaryAndTabCounts() {
     const cat = getOrderCategory(o);
     const dayBucket = classifyDayBucket(o, bounds.start, bounds.end);
 
-    // PS card breakdown (9 kategori: IndiHome, HSI, DATIN, TIF, Orbit, PDA, Modif, DO, Lainnya)
+    // PS & OGP card breakdown (9 kategori: IndiHome, HSI, DATIN, TIF, Orbit, PDA, Modif, DO, Lainnya)
     if (dayBucket === 'PS') {
       const pb = getPsBucket(o);
-      if (pb === 'INDIHOME') psIndihome++;
-      else if (pb === 'HSI') psHsi++;
-      else if (pb === 'DATIN') psDatin++;
-      else if (pb === 'TIF') psTif++;
-      else if (pb === 'ORBIT') psOrbit++;
-      else if (pb === 'PDA') psPda++;
-      else if (pb === 'MO') psMo++;
-      else if (pb === 'DO') psDo++;
-      else psLainnya++;
+      psBuckets[pb] = (psBuckets[pb] || 0) + 1;
+    } else if (dayBucket === 'OGP') {
+      const pb = getPsBucket(o);
+      ogpBuckets[pb] = (ogpBuckets[pb] || 0) + 1;
     }
 
     // Card Total, Sisa Open, Kendala, Atensi & SLA Counters mengikuti tab aktif
@@ -1742,17 +1878,42 @@ function updateSummaryAndTabCounts() {
   setTxt('sumSisaOpenLate', sisaOpenLate);
   setTxt('sumOpenMeta', `${activeCatName} • ${MONTH_NAMES[curMonth]} ${curYear}`);
 
-  const psTotalAll = psIndihome + psHsi + psDatin + psTif + psOrbit + psPda + psMo + psDo + psLainnya;
-  setTxt('psIndihomeToday', psIndihome);
-  setTxt('psHsiToday', psHsi);
-  setTxt('psDatinToday', psDatin);
-  setTxt('psTifToday', psTif);
-  setTxt('psOrbitToday', psOrbit);
-  setTxt('psPdaToday', psPda);
-  setTxt('psMoToday', psMo);
-  setTxt('psDoToday', psDo);
-  setTxt('psLainnyaToday', psLainnya);
+  const psTotalAll = Object.values(psBuckets).reduce((a, b) => a + b, 0);
+  const ogpTotalAll = Object.values(ogpBuckets).reduce((a, b) => a + b, 0);
+  const prognosaAll = psTotalAll + ogpTotalAll;
+
+  lastPrognosaSnapshot = { label: bounds.label, psTotal: psTotalAll, ogpTotal: ogpTotalAll, ps: { ...psBuckets }, ogp: { ...ogpBuckets } };
+
   setTxt('sumPsTodayTotal', psTotalAll);
+  setTxt('sumOgpTodayTotal', ogpTotalAll);
+  setTxt('sumPrognosaTotal', prognosaAll);
+
+  const psPct = prognosaAll > 0 ? (psTotalAll / prognosaAll) * 100 : 0;
+  const ogpPct = prognosaAll > 0 ? (ogpTotalAll / prognosaAll) * 100 : 0;
+  const barPs = document.getElementById('psProgressBarPs');
+  const barOgp = document.getElementById('psProgressBarOgp');
+  if (barPs) barPs.style.width = psPct.toFixed(1) + '%';
+  if (barOgp) barOgp.style.width = ogpPct.toFixed(1) + '%';
+
+  const bucketIdMap = [
+    ['INDIHOME', 'Indihome'], ['HSI', 'Hsi'], ['DATIN', 'Datin'], ['TIF', 'Tif'],
+    ['ORBIT', 'Orbit'], ['PDA', 'Pda'], ['MO', 'Mo'], ['DO', 'Do'], ['LAINNYA', 'Lainnya']
+  ];
+  bucketIdMap.forEach(([code, camel]) => {
+    const psVal = psBuckets[code] || 0;
+    const ogpVal = ogpBuckets[code] || 0;
+    const numEl = document.getElementById(`ps${camel}Today`);
+    const chipEl = document.getElementById(`ogp${camel}Chip`);
+    if (numEl) {
+      numEl.textContent = psCardMode === 'prognosa' ? (psVal + ogpVal) : psVal;
+      numEl.classList.toggle('text-[#0e88c2]', psCardMode === 'prognosa' && ogpVal > 0);
+      numEl.classList.toggle('ta-text-strong', !(psCardMode === 'prognosa' && ogpVal > 0));
+    }
+    if (chipEl) {
+      chipEl.textContent = `+${ogpVal}`;
+      chipEl.classList.toggle('hidden', ogpVal === 0);
+    }
+  });
 
   setTxt('sumKendalaToday', kendalaHariIni);
   setTxt('sumKendalaMeta', activeCatName);
@@ -1851,12 +2012,12 @@ function renderTeamAnalysis() {
       mitra: t.mitra || '',
       members: members.map(m => m.nama),
       roster: roster,
-      total: 0, open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
+      total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
       late1: 0, late2: 0, late3: 0, cr: 0, load: 0
     });
   });
 
-  const unassigned = { open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0, late1: 0, late2: 0, late3: 0, total: 0 };
+  const unassigned = { open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0, late1: 0, late2: 0, late3: 0, total: 0 };
 
   allOrders.forEach(o => {
     if (selCat !== 'ALL' && getOrderCategory(o) !== selCat) return;
@@ -1864,8 +2025,8 @@ function renderTeamAnalysis() {
 
     const st = getEffectiveStatus(o);
     let include = false;
-    if (st === 'OPEN') {
-      // Open selalu menampilkan backlog aktif (carryover termasuk)
+    if (st === 'OPEN' || st === 'OGP') {
+      // Open & OGP selalu menampilkan backlog aktif
       include = true;
     } else if (st === 'PS') {
       include = inRange(getEffectivePsDate(o) || o.date_created);
@@ -1886,7 +2047,7 @@ function renderTeamAnalysis() {
       bucketObj = {
         id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
         members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
-        total: 0, open: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
+        total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
         late1: 0, late2: 0, late3: 0, cr: 0, load: 0
       };
       statsMap.set(team.id, bucketObj);
@@ -1896,6 +2057,7 @@ function renderTeamAnalysis() {
 
     bucketObj.total++;
     if (st === 'OPEN') bucketObj.open++;
+    else if (st === 'OGP') bucketObj.ogp++;
     else if (st === 'PS') bucketObj.ps++;
     else if (st === 'KENDALA') bucketObj.kendala++;
     else if (st === 'BELUM PI') bucketObj.belumPi++;
@@ -1919,9 +2081,9 @@ function renderTeamAnalysis() {
     }
     return true;
   }).map(r => {
-    const denom = r.ps + r.open + r.kendala;
+    const denom = r.ps + r.open + r.ogp + r.kendala;
     r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : 0;
-    const activeWork = r.open + r.kendala + r.ps;
+    const activeWork = r.open + r.ogp + r.kendala + r.ps;
     r.load = r.roster.present > 0 ? (activeWork / r.roster.present) : activeWork;
     return r;
   });
@@ -1938,6 +2100,7 @@ function renderTeamAnalysis() {
   const absenCnt = rows.filter(r => r.roster.code === 'ABSEN').length;
   const totAssigned = rows.reduce((s, r) => s + r.total, 0);
   const totOpen = rows.reduce((s, r) => s + r.open, 0);
+  const totOgp = rows.reduce((s, r) => s + r.ogp, 0);
   const totPs = rows.reduce((s, r) => s + r.ps, 0);
   const totKendala = rows.reduce((s, r) => s + r.kendala, 0);
   const totPi = rows.reduce((s, r) => s + r.belumPi, 0);
@@ -1945,7 +2108,7 @@ function renderTeamAnalysis() {
   const totL1 = rows.reduce((s, r) => s + r.late1, 0);
   const totL2 = rows.reduce((s, r) => s + r.late2, 0);
   const totL3 = rows.reduce((s, r) => s + r.late3, 0);
-  const totCr = (totPs + totOpen + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totKendala)) * 100) : 0;
+  const totCr = (totPs + totOpen + totOgp + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totOgp + totKendala)) * 100) : 0;
 
   const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   setTxt('taKpiTeams', rows.length);
@@ -1962,7 +2125,7 @@ function renderTeamAnalysis() {
   const tfoot = document.getElementById('teamAnalysisFoot');
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
   } else {
     tbody.innerHTML = rows.map((r, i) => {
       const barColor = r.cr >= 70 ? '#13deb9' : (r.cr >= 40 ? '#ffae1f' : '#fa896b');
@@ -1983,6 +2146,9 @@ function renderTeamAnalysis() {
         </td>
         <td class="py-3 px-3 text-center font-bold tabular-nums">
           <button type="button" onclick="drilldownTeam('${teamArg}', 'OPEN')" class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition">${r.open}</button>
+        </td>
+        <td class="py-3 px-3 text-center font-bold tabular-nums">
+          <button type="button" onclick="drilldownTeam('${teamArg}', 'OGP')" class="px-2 py-0.5 rounded tile-cyan text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition">${r.ogp}</button>
         </td>
         <td class="py-3 px-3 text-center font-bold tabular-nums">
           <button type="button" onclick="drilldownTeam('${teamArg}', 'PS')" class="px-2 py-0.5 rounded tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition">${r.ps}</button>
@@ -2014,6 +2180,7 @@ function renderTeamAnalysis() {
       <td colspan="4" class="py-3 px-3 text-right uppercase text-[11px] tracking-wider">Total Assigned</td>
       <td class="py-3 px-3 text-center tabular-nums">${totAssigned}</td>
       <td class="py-3 px-3 text-center text-[#5d87ff] tabular-nums">${totOpen}</td>
+      <td class="py-3 px-3 text-center text-[#0e88c2] tabular-nums">${totOgp}</td>
       <td class="py-3 px-3 text-center text-[#0fa98c] tabular-nums">${totPs}</td>
       <td class="py-3 px-3 text-center text-[#d98a00] tabular-nums">${totKendala}</td>
       <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totPi} / ${totBatal}</td>
@@ -2025,6 +2192,7 @@ function renderTeamAnalysis() {
       <td colspan="4" class="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider">Unassigned (Tanpa Tim)</td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', '')" class="hover:underline">${unassigned.total}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OPEN')" class="hover:underline">${unassigned.open}</button></td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OGP')" class="hover:underline">${unassigned.ogp}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'PS')" class="hover:underline">${unassigned.ps}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'KENDALA')" class="hover:underline">${unassigned.kendala}</button></td>
       <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.belumPi} / ${unassigned.canceled}</td>
@@ -2044,6 +2212,7 @@ function drilldownTeam(encodedTeam, statusVal) {
     selectedDateRange = [];
     document.getElementById('btnClearDateRange')?.classList.add('hidden');
     document.getElementById('searchInput').value = '';
+    syncAllSearchClearBtns();
     if (tsTim) tsTim.setValue([teamKey], true);
     if (tsStatus) tsStatus.setValue(statusVal ? [statusVal] : [], true);
     const cat = tsTaCategory ? tsTaCategory.getValue() : 'ALL';
@@ -2076,10 +2245,11 @@ function renderTeamChart(topRows) {
     theme: { mode: dark ? 'dark' : 'light' },
     series: [
       { name: 'PS', data: topRows.map(r => r.ps) },
+      { name: 'OGP', data: topRows.map(r => r.ogp) },
       { name: 'Open', data: topRows.map(r => r.open) },
       { name: 'Kendala', data: topRows.map(r => r.kendala) }
     ],
-    colors: ['#13deb9', '#5d87ff', '#ffae1f'],
+    colors: ['#13deb9', '#49beff', '#5d87ff', '#ffae1f'],
     plotOptions: { bar: { horizontal: true, borderRadius: 3, barHeight: '60%' } },
     dataLabels: { enabled: false },
     xaxis: { categories: topRows.map(r => r.nama), axisBorder: { color: gridColor } },
@@ -2699,6 +2869,7 @@ function statusBadge(st) {
   const map = {
     'PS': { bg: 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30', dot: 'bg-[#13deb9]' },
     'OPEN': { bg: 'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30', dot: 'bg-[#5d87ff]' },
+    'OGP': { bg: 'bg-[#49beff]/20 text-[#0e88c2] border-[#49beff]/40', dot: 'bg-[#0e88c2] animate-pulse' },
     'KENDALA': { bg: 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30', dot: 'bg-[#ffae1f]' },
     'BELUM PI': { bg: 'bg-purple-500/15 text-purple-500 border-purple-500/30', dot: 'bg-purple-500' },
     'CANCELED': { bg: 'bg-slate-500/15 text-slate-500 border-slate-500/30', dot: 'bg-slate-400' }
@@ -2777,8 +2948,12 @@ function getFilteredOrders() {
         const db = classifyDayBucket(o, sumBounds.start, sumBounds.end);
         if (cf.type === 'ps_today') {
           if (db !== 'PS') return false;
+        } else if (cf.type === 'ogp_today') {
+          if (db !== 'OGP') return false;
         } else if (cf.type === 'ps_bucket') {
           if (db !== 'PS' || getPsBucket(o) !== cf.value) return false;
+        } else if (cf.type === 'ogp_bucket') {
+          if (db !== 'OGP' || getPsBucket(o) !== cf.value) return false;
         } else {
           if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
           if (cf.type === 'total_today' && db === null) return false;
@@ -2921,9 +3096,14 @@ function renderTable() {
           ${memoPreview}
         </td>
         <td class="py-3 px-3 text-center">
-          <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
-            <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
-          </button>
+          <div class="inline-flex items-center gap-1">
+            ${currentUserRole === 'admin' && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') ? `<button type="button" data-sc="${scSafe}" onclick="quickToggleOgp(this.dataset.sc)" class="w-7 h-7 rounded-md border ${stInfo.status === 'OGP' ? 'border-[#49beff] bg-[#49beff] text-white' : 'ta-border ta-subtle ta-text-muted hover:bg-[#49beff] hover:border-[#49beff] hover:text-white'} inline-flex items-center justify-center transition" title="${stInfo.status === 'OGP' ? 'Batalkan OGP' : 'Tandai OGP (Proses Create)'}">
+              <i class="fa-solid fa-bolt text-[10px]"></i>
+            </button>` : ''}
+            <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
+              <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
+            </button>
+          </div>
         </td>
       </tr>`;
     }).join('');
