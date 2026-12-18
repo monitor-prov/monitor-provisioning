@@ -433,6 +433,18 @@ function needsWorkfailAttention(order) {
   return hasManualKendala && !isSystemWorkfail && !isClosed;
 }
 
+// Status efektif khusus Analisa Tim agar 100% sinkron dengan input manual (kendala, OGP, PS, batal):
+// - PS / CANCELED tetap final
+// - KENDALA resmi maupun kendala manual (kendala_sub / detail_kendala_manual) -> KENDALA
+// - BELUM PI yang sudah tersend dianggap order matang -> OPEN
+function getTeamAnalysisStatus(order) {
+  const rawSt = getEffectiveStatus(order);
+  if (rawSt === 'PS' || rawSt === 'CANCELED') return rawSt;
+  if (rawSt === 'KENDALA' || needsWorkfailAttention(order)) return 'KENDALA';
+  if (rawSt === 'BELUM PI') return 'OPEN';
+  return rawSt; // 'OPEN' atau 'OGP'
+}
+
 // ==================== STATE ====================
 const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -1009,6 +1021,7 @@ function getCardFilterLabel(cf) {
   }
   if (cf.type === 'kendala_today') return 'Kendala';
   if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
+  if (cf.type === 'ta_status') return `Analisa Tim • ${cf.value}`;
   return '';
 }
 
@@ -1954,7 +1967,7 @@ function updateSummaryAndTabCounts() {
   updateSmartAxisBadge();
 }
 
-// ==================== ANALISA TIM (PER JENIS ORDER + BOBOT) ====================
+// ==================== ANALISA TIM (PER JENIS ORDER + BOBOT PS + SEMANTIK WARNA) ====================
 function setTaCategory(cat) {
   taCategory = cat || 'ALL';
   document.querySelectorAll('.ta-cat-tab').forEach(btn => {
@@ -2026,7 +2039,46 @@ function renderCatChipsHtml(byCat) {
       parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${cls} tabular-nums">${lbl} ${cnt}</span>`);
     }
   });
-  return parts.length > 0 ? `<div class="flex flex-wrap gap-1">${parts.join('')}</div>` : '<span class="ta-text-muted opacity-50">—</span>';
+  return parts.length > 0 ? `<div class="flex flex-wrap gap-1">${parts.join('')}</div>` : '<span class="ta-text-muted opacity-40">—</span>';
+}
+
+// Helper badge semantik: nilai 0 tampil polos redup agar tidak membingungkan;
+// nilai > 0 memakai warna status yang tegas (Kritis/Follow-up/OGP/PS/Batal)
+function renderTaCountCell(val, teamArg, statusVal, variant, titleText = '') {
+  if (!val || val <= 0) {
+    return `<span class="ta-text-muted opacity-35 font-mono text-[11px] tabular-nums">0</span>`;
+  }
+  const styles = {
+    critical: 'bg-rose-500/15 text-rose-500 border border-rose-500/35 hover:bg-rose-500 hover:text-white',
+    open:     'tile-blue text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white',
+    ogp:      'tile-cyan text-[#0e88c2] hover:bg-[#49beff] hover:text-white',
+    ps:       'tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white',
+    kendala:  'tile-amber text-[#d98a00] hover:bg-[#ffae1f] hover:text-white',
+    batal:    'bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/30 hover:bg-slate-500 hover:text-white'
+  };
+  const cls = styles[variant] || styles.open;
+  const dot = variant === 'critical'
+    ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block"></span>'
+    : (variant === 'ogp' ? '<span class="w-1.5 h-1.5 rounded-full bg-[#0e88c2] animate-pulse inline-block"></span>' : '');
+  return `<button type="button" onclick="drilldownTeam('${teamArg}', '${statusVal}')" ${titleText ? `title="${esc(titleText)}"` : ''}
+    class="inline-flex items-center justify-center gap-1 min-w-[28px] px-2 py-0.5 rounded-md font-bold tabular-nums transition ${cls}">${dot}${val}</button>`;
+}
+
+function renderTeamStateBadge(r) {
+  if (r.total === 0) return '';
+  if (r.openLate > 0) {
+    return `<span class="ml-1.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30">KRITIS</span>`;
+  }
+  if (r.open > 0 || r.kendala > 0) {
+    return `<span class="ml-1.5 px-1.5 py-0.2 rounded text-[9px] font-bold tile-amber text-[#d98a00]">FOLLOW-UP</span>`;
+  }
+  if (r.ogp > 0) {
+    return `<span class="ml-1.5 px-1.5 py-0.2 rounded text-[9px] font-bold tile-cyan text-[#0e88c2]">OGP</span>`;
+  }
+  if (r.ps > 0) {
+    return `<span class="ml-1.5 px-1.5 py-0.2 rounded text-[9px] font-bold tile-green text-[#0fa98c]">CLEAR</span>`;
+  }
+  return '';
 }
 
 function renderTeamAnalysis() {
@@ -2062,15 +2114,15 @@ function renderTeamAnalysis() {
       members: members.map(m => m.nama),
       roster: roster,
       byCat: makeEmptyCats(),
-      total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
-      late1: 0, late2: 0, late3: 0, cr: 0, bobot: 0, load: 0
+      total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+      cr: 0, bobot: 0, load: 0
     });
   });
 
   const unassigned = {
     byCat: makeEmptyCats(),
-    open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
-    late1: 0, late2: 0, late3: 0, total: 0, bobot: 0
+    open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+    total: 0, bobot: 0
   };
 
   const tabCounts = { ALL: 0, PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
@@ -2078,9 +2130,7 @@ function renderTeamAnalysis() {
   allOrders.forEach(o => {
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
-    const rawSt = getEffectiveStatus(o);
-    // BELUM PI yang sudah tersend dianggap order matang (masuk OPEN)
-    const st = rawSt === 'BELUM PI' ? 'OPEN' : rawSt;
+    const st = getTeamAnalysisStatus(o);
 
     let include = false;
     if (st === 'OPEN' || st === 'OGP') {
@@ -2088,9 +2138,9 @@ function renderTeamAnalysis() {
     } else if (st === 'PS') {
       include = inRange(getEffectivePsDate(o) || o.date_created);
     } else if (st === 'KENDALA') {
-      include = inRange(getEffectiveStatusDate(o) || o.updated_at || o.date_created);
+      include = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
     } else {
-      include = inRange(getEffectiveStatusDate(o) || o.date_created);
+      include = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
     }
     if (!include) return;
 
@@ -2110,8 +2160,8 @@ function renderTeamAnalysis() {
         id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
         members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
         byCat: makeEmptyCats(),
-        total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
-        late1: 0, late2: 0, late3: 0, cr: 0, bobot: 0, load: 0
+        total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+        cr: 0, bobot: 0, load: 0
       };
       statsMap.set(team.id, bucketObj);
     } else {
@@ -2121,22 +2171,19 @@ function renderTeamAnalysis() {
     bucketObj.total++;
     bucketObj.byCat[cat] = (bucketObj.byCat[cat] || 0) + 1;
 
-    if (st === 'OPEN') bucketObj.open++;
-    else if (st === 'OGP') bucketObj.ogp++;
-    else if (st === 'PS') bucketObj.ps++;
-    else if (st === 'KENDALA') bucketObj.kendala++;
-    else if (st === 'CANCELED') bucketObj.canceled++;
-
-    // Hitung bobot untuk order matang non-canceled (PSB & PDA = 1; MO, DO, Orbit = 0.25)
-    if (st !== 'CANCELED') {
+    if (st === 'OPEN') {
+      bucketObj.open++;
+      if (getSlaPriority(o).diffDays > 0) bucketObj.openLate++;
+    } else if (st === 'OGP') {
+      bucketObj.ogp++;
+    } else if (st === 'PS') {
+      bucketObj.ps++;
+      // Bobot HANYA dihitung untuk order yang sudah PS (PSB & PDA = 1; MO, DO, Orbit = 0.25)
       bucketObj.bobot += getOrderWeight(o);
-    }
-
-    if (st !== 'PS' && st !== 'CANCELED') {
-      const { bucket } = getSlaPriority(o);
-      if (bucket === 'LATE > 3 Hari') bucketObj.late3++;
-      else if (bucket === 'LATE > 2 Hari') bucketObj.late2++;
-      else if (bucket === 'LATE > 1 Hari') bucketObj.late1++;
+    } else if (st === 'KENDALA') {
+      bucketObj.kendala++;
+    } else if (st === 'CANCELED') {
+      bucketObj.canceled++;
     }
   });
 
@@ -2146,7 +2193,7 @@ function renderTeamAnalysis() {
     if (el) el.textContent = v;
   });
 
-  // Filter & hitung CR% + Bobot per Orang Hadir
+  // Filter & hitung CR% + Bobot PS per Orang Hadir
   let rows = Array.from(statsMap.values()).filter(r => {
     if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
     if (selRoster.length > 0 && !selRoster.includes(r.roster.code)) return false;
@@ -2157,7 +2204,8 @@ function renderTeamAnalysis() {
     return true;
   }).map(r => {
     const denom = r.ps + r.open + r.ogp + r.kendala;
-    r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : 0;
+    r.denom = denom;
+    r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : -1;
     r.bobot = Math.round(r.bobot * 100) / 100;
     r.load = r.roster.present > 0 ? Math.round((r.bobot / r.roster.present) * 100) / 100 : -1;
     return r;
@@ -2180,9 +2228,6 @@ function renderTeamAnalysis() {
   const totPs = rows.reduce((s, r) => s + r.ps, 0);
   const totKendala = rows.reduce((s, r) => s + r.kendala, 0);
   const totBatal = rows.reduce((s, r) => s + r.canceled, 0);
-  const totL1 = rows.reduce((s, r) => s + r.late1, 0);
-  const totL2 = rows.reduce((s, r) => s + r.late2, 0);
-  const totL3 = rows.reduce((s, r) => s + r.late3, 0);
   const totBobot = Math.round(rows.reduce((s, r) => s + r.bobot, 0) * 100) / 100;
   const totBobotPerOrg = totPresentPeople > 0 ? (totBobot / totPresentPeople) : null;
   const totCr = (totPs + totOpen + totOgp + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totOgp + totKendala)) * 100) : 0;
@@ -2196,32 +2241,49 @@ function renderTeamAnalysis() {
   setTxt('taKpiTeams', rows.length);
   setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt} • ABSEN ${absenCnt} (${totPresentPeople} org)`);
   setTxt('taKpiAssigned', totAssigned);
-  setTxt('taKpiBobotMeta', `${formatBobot(totBobot)} bbt`);
-  setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total} (${formatBobot(unassigned.bobot)} bbt)`);
+  setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total}`);
   setTxt('taKpiOpen', totOpen);
-  setTxt('taKpiAgingMeta', `>1H: ${totL1} • >2H: ${totL2} • >3H: ${totL3}`);
+  setTxt('taKpiActiveMeta', `OGP: ${totOgp} • Kendala: ${totKendala}`);
   setTxt('taKpiPs', totPs);
-  setTxt('taKpiKendala', totKendala);
-  setTxt('taKpiCrMeta', `CR: ${totCr}%`);
+  setTxt('taKpiBobotMeta', `${formatBobot(totBobot)} bbt`);
+  setTxt('taKpiCrMeta', `CR: ${totCr}% • Kendala: ${totKendala}`);
 
   const tbody = document.getElementById('teamAnalysisBody');
   const tfoot = document.getElementById('teamAnalysisFoot');
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="15" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="14" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
   } else {
     tbody.innerHTML = rows.map((r, i) => {
-      const barColor = r.cr >= 70 ? '#13deb9' : (r.cr >= 40 ? '#ffae1f' : '#fa896b');
       const membersStr = r.members.length > 0 ? r.members.map(esc).join(' • ') : '<span class="opacity-50">—</span>';
       const teamArg = encodeURIComponent(r.nama);
       const bobotPerOrgHtml = r.roster.present > 0
-        ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.load)}</div><div class="text-[9px] ta-text-muted">/${r.roster.present} org</div>`
-        : '<span class="ta-text-muted">—</span>';
+        ? (r.bobot > 0
+            ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.load)}</div><div class="text-[9px] ta-text-muted">/${r.roster.present} org</div>`
+            : `<span class="ta-text-muted opacity-40 font-mono text-[11px]">0</span>`)
+        : '<span class="ta-text-muted opacity-40">—</span>';
+
+      const crHtml = r.denom > 0
+        ? (() => {
+            const barColor = r.cr >= 70 ? '#13deb9' : (r.cr >= 40 ? '#ffae1f' : '#fa896b');
+            return `<div class="flex items-center gap-2">
+              <div class="flex-1 h-2 rounded-full ta-subtle overflow-hidden">
+                <div class="h-full rounded-full" style="width:${r.cr}%; background:${barColor}"></div>
+              </div>
+              <span class="font-mono font-bold text-[11px] tabular-nums w-9 text-right">${r.cr}%</span>
+            </div>`;
+          })()
+        : '<span class="ta-text-muted opacity-40 text-[11px]">—</span>';
+
+      const openVariant = r.openLate > 0 ? 'critical' : 'open';
+      const openTitle = r.openLate > 0 ? `${r.openLate} order Open terlambat (prioritas follow-up)` : 'Order Open aktif';
 
       return `<tr class="ta-row transition-colors">
         <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
         <td class="py-3 px-3">
-          <div class="font-bold ta-text-strong">${esc(r.nama)}${r.mitra ? ` <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(r.mitra)}</span>` : ''}</div>
+          <div class="font-bold ta-text-strong flex items-center flex-wrap gap-y-0.5">
+            <span>${esc(r.nama)}</span>${r.mitra ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(r.mitra)}</span>` : ''}${renderTeamStateBadge(r)}
+          </div>
           <div class="text-[11px] ta-text-muted mt-0.5">${membersStr}</div>
         </td>
         <td class="py-3 px-3">
@@ -2229,36 +2291,16 @@ function renderTeamAnalysis() {
         </td>
         <td class="py-3 px-3">${rosterBadgeHtml(r.roster)}</td>
         <td class="py-3 px-3">${renderCatChipsHtml(r.byCat)}</td>
-        <td class="py-3 px-3 text-center font-bold ta-text-strong tabular-nums">
-          <button type="button" onclick="drilldownTeam('${teamArg}', '')" class="hover:text-[#5d87ff] hover:underline">${r.total}</button>
-        </td>
         <td class="py-3 px-3 text-center font-bold tabular-nums">
-          <button type="button" onclick="drilldownTeam('${teamArg}', 'OPEN')" class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition">${r.open}</button>
+          ${r.total > 0 ? `<button type="button" onclick="drilldownTeam('${teamArg}', '')" class="ta-text-strong hover:text-[#5d87ff] hover:underline">${r.total}</button>` : '<span class="ta-text-muted opacity-35 font-mono text-[11px]">0</span>'}
         </td>
-        <td class="py-3 px-3 text-center font-bold tabular-nums">
-          <button type="button" onclick="drilldownTeam('${teamArg}', 'OGP')" class="px-2 py-0.5 rounded tile-cyan text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition">${r.ogp}</button>
-        </td>
-        <td class="py-3 px-3 text-center font-bold tabular-nums">
-          <button type="button" onclick="drilldownTeam('${teamArg}', 'PS')" class="px-2 py-0.5 rounded tile-green text-[#0fa98c] hover:bg-[#13deb9] hover:text-white transition">${r.ps}</button>
-        </td>
-        <td class="py-3 px-3 text-center font-bold tabular-nums">
-          <button type="button" onclick="drilldownTeam('${teamArg}', 'KENDALA')" class="px-2 py-0.5 rounded tile-amber text-[#d98a00] hover:bg-[#ffae1f] hover:text-white transition">${r.kendala}</button>
-        </td>
-        <td class="py-3 px-3 text-center ta-text-muted font-mono text-[11px] tabular-nums">${r.canceled}</td>
-        <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">
-          <span class="text-[#d98a00] font-semibold">${r.late1}</span> /
-          <span class="text-[#fa896b] font-semibold">${r.late2}</span> /
-          <span class="text-rose-500 font-bold">${r.late3}</span>
-        </td>
-        <td class="py-3 px-3">
-          <div class="flex items-center gap-2">
-            <div class="flex-1 h-2 rounded-full ta-subtle overflow-hidden">
-              <div class="h-full rounded-full" style="width:${r.cr}%; background:${barColor}"></div>
-            </div>
-            <span class="font-mono font-bold text-[11px] tabular-nums w-9 text-right">${r.cr}%</span>
-          </div>
-        </td>
-        <td class="py-3 px-3 text-center font-mono font-bold text-[#0e88c2] tabular-nums">${formatBobot(r.bobot)}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.open, teamArg, 'OPEN', openVariant, openTitle)}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.ogp, teamArg, 'OGP', 'ogp', 'Proses create (OGP)')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.ps, teamArg, 'PS', 'ps', 'Sudah PS')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.kendala, teamArg, 'KENDALA', 'kendala', 'Order kendala (resmi / manual)')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.canceled, teamArg, 'CANCELED', 'batal', 'Order batal / cancel')}</td>
+        <td class="py-3 px-3">${crHtml}</td>
+        <td class="py-3 px-3 text-center font-mono font-bold tabular-nums ${r.bobot > 0 ? 'text-[#0fa98c]' : 'ta-text-muted opacity-35'}">${formatBobot(r.bobot)}</td>
         <td class="py-3 px-3 text-center">${bobotPerOrgHtml}</td>
       </tr>`;
     }).join('');
@@ -2273,10 +2315,9 @@ function renderTeamAnalysis() {
       <td class="py-3 px-3 text-center text-[#0e88c2] tabular-nums">${totOgp}</td>
       <td class="py-3 px-3 text-center text-[#0fa98c] tabular-nums">${totPs}</td>
       <td class="py-3 px-3 text-center text-[#d98a00] tabular-nums">${totKendala}</td>
-      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totBatal}</td>
-      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totL1} / ${totL2} / ${totL3}</td>
+      <td class="py-3 px-3 text-center ta-text-muted tabular-nums">${totBatal}</td>
       <td class="py-3 px-3 font-mono text-[11px] text-right">${totCr}%</td>
-      <td class="py-3 px-3 text-center font-mono text-[#0e88c2] tabular-nums">${formatBobot(totBobot)}</td>
+      <td class="py-3 px-3 text-center font-mono text-[#0fa98c] tabular-nums">${formatBobot(totBobot)}</td>
       <td class="py-3 px-3 text-center font-mono tabular-nums">${totBobotPerOrg !== null ? formatBobot(totBobotPerOrg) : '—'}</td>
     </tr>
     <tr class="tile-red text-[#fa896b]">
@@ -2287,8 +2328,7 @@ function renderTeamAnalysis() {
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OGP')" class="hover:underline">${unassigned.ogp}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'PS')" class="hover:underline">${unassigned.ps}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'KENDALA')" class="hover:underline">${unassigned.kendala}</button></td>
-      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.canceled}</td>
-      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.late1} / ${unassigned.late2} / ${unassigned.late3}</td>
+      <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'CANCELED')" class="hover:underline">${unassigned.canceled}</button></td>
       <td class="py-2.5 px-3 text-right text-[11px] font-medium">—</td>
       <td class="py-2.5 px-3 text-center font-mono tabular-nums">${formatBobot(unassigned.bobot)}</td>
       <td class="py-2.5 px-3 text-center">—</td>
@@ -2301,14 +2341,20 @@ function drilldownTeam(encodedTeam, statusVal) {
   const teamKey = decodeURIComponent(encodedTeam);
   suppressFilterEvents = true;
   try {
-    [tsYear, tsMonth, tsSA, tsWz, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+    [tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
     if (fpDateRange) fpDateRange.clear();
     selectedDateRange = [];
     document.getElementById('btnClearDateRange')?.classList.add('hidden');
     document.getElementById('searchInput').value = '';
     syncAllSearchClearBtns();
     if (tsTim) tsTim.setValue([teamKey], true);
-    if (tsStatus) tsStatus.setValue(statusVal ? (statusVal === 'OPEN' ? ['OPEN', 'BELUM PI'] : [statusVal]) : [], true);
+
+    if (statusVal) {
+      activeCardFilter = { type: 'ta_status', value: statusVal };
+    } else {
+      activeCardFilter = null;
+    }
+
     const cat = taCategory || 'ALL';
     currentCategory = cat;
     document.querySelectorAll('.cat-tab').forEach(btn => {
@@ -3033,7 +3079,10 @@ function getFilteredOrders() {
 
     if (activeCardFilter) {
       const cf = activeCardFilter;
-      if (cf.type === 'sisa_open') {
+      if (cf.type === 'ta_status') {
+        if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
+        if (cf.value && getTeamAnalysisStatus(o) !== cf.value) return false;
+      } else if (cf.type === 'sisa_open') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
         const refD = new Date(o.date_created || getEffectiveBookingDate(o));
         if (isNaN(refD) || refD.getFullYear() !== sumMonth.year || refD.getMonth() !== sumMonth.month) return false;
@@ -3147,17 +3196,17 @@ function renderTable() {
             : `<span class="ta-text-muted opacity-60 font-normal">Unassigned</span>`);
 
       return `<tr class="ta-row align-top transition-colors">
-        <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${start + idx + 1}</td>
-        <td class="py-3 px-3">
+        <td class="sticky-col sticky-col-1 py-3 px-2 text-center ta-text-muted font-mono tabular-nums">${start + idx + 1}</td>
+        <td class="sticky-col sticky-col-2 py-3 px-3 break-words">
           <div class="font-mono font-semibold ta-text-strong">${scSafe}</div>
           ${secondaryTag}
           ${woSummary}
         </td>
-        <td class="py-3 px-3">
+        <td class="sticky-col sticky-col-3 py-3 px-3">
           <div class="font-semibold ta-text-strong">${esc(getOrderSA(o))}</div>
           <div class="text-[10px] font-medium font-mono ta-text-muted mt-0.5">${esc(o.workzone || '-')}</div>
         </td>
-        <td class="py-3 px-3 font-mono text-[11px] ta-text-strong">${o.odp_display ? esc(o.odp_display) : '<span class="ta-text-muted opacity-50">-</span>'}</td>
+        <td class="sticky-col sticky-col-4 py-3 px-3 font-mono text-[11px] ta-text-strong break-all">${o.odp_display ? esc(o.odp_display) : '<span class="ta-text-muted opacity-50">-</span>'}</td>
         <td class="py-3 px-3 font-mono text-[11px] ta-text-muted tabular-nums">${esc(o.service_no || '-')}</td>
         <td class="py-3 px-3">
           <div class="flex items-center flex-wrap gap-y-1">${statusBadge(stInfo.status)}${srcPill}</div>
