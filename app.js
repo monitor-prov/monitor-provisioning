@@ -554,6 +554,7 @@ function rebuildTodayRosterCache() {
 
 let filterAtensiOnly = false;
 let psCardMode = 'aktual'; // 'aktual' | 'prognosa'
+const pendingOgpScs = new Set();
 let lastPrognosaSnapshot = null;
 let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
 let taSortCol = 'total';
@@ -936,26 +937,39 @@ async function copyPrognosaSummary() {
 
 async function quickToggleOgp(sc) {
   if (currentUserRole !== 'admin') return;
+  if (pendingOgpScs.has(sc)) return; // Cegah klik ganda saat sinkronisasi berjalan
+
   const idx = allOrders.findIndex(x => x.sc_normalized === sc);
   if (idx === -1) return;
-  const o = allOrders[idx];
-  const curEff = getEffectiveStatus(o);
-  const nextStatusManual = curEff === 'OGP' ? null : 'OGP';
 
+  const prevOrder = Object.assign({}, allOrders[idx]);
+  const curEff = getEffectiveStatus(prevOrder);
+  const nextStatusManual = curEff === 'OGP' ? null : 'OGP';
   const payload = {
     status_manual: nextStatusManual,
     ps_date_manual: null
   };
 
+  // Optimistic UI: ubah status & angka prognosa seketika, kunci tombol sampai server selesai
+  pendingOgpScs.add(sc);
+  markLocalWrite_();
+  allOrders[idx] = Object.assign({}, prevOrder, payload, { updated_at: new Date().toISOString() });
+  updateSummaryAndTabCounts();
+  renderTable();
+  if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
+
   try {
-    markLocalWrite_();
     await gasPost({ action: 'update_manual', sc_normalized: sc, payload });
-    allOrders[idx] = Object.assign({}, o, payload, { updated_at: new Date().toISOString() });
+  } catch (err) {
+    // Rollback otomatis jika request ke server gagal
+    const rollbackIdx = allOrders.findIndex(x => x.sc_normalized === sc);
+    if (rollbackIdx !== -1) allOrders[rollbackIdx] = prevOrder;
+    Swal.fire('Gagal', err.message, 'error');
+  } finally {
+    pendingOgpScs.delete(sc);
     updateSummaryAndTabCounts();
     renderTable();
     if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
-  } catch (err) {
-    Swal.fire('Gagal', err.message, 'error');
   }
 }
 
@@ -3097,9 +3111,18 @@ function renderTable() {
         </td>
         <td class="py-3 px-3 text-center">
           <div class="inline-flex items-center gap-1">
-            ${currentUserRole === 'admin' && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') ? `<button type="button" data-sc="${scSafe}" onclick="quickToggleOgp(this.dataset.sc)" class="w-7 h-7 rounded-md border ${stInfo.status === 'OGP' ? 'border-[#49beff] bg-[#49beff] text-white' : 'ta-border ta-subtle ta-text-muted hover:bg-[#49beff] hover:border-[#49beff] hover:text-white'} inline-flex items-center justify-center transition" title="${stInfo.status === 'OGP' ? 'Batalkan OGP' : 'Tandai OGP (Proses Create)'}">
-              <i class="fa-solid fa-bolt text-[10px]"></i>
-            </button>` : ''}
+            ${currentUserRole === 'admin' && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') ? (() => {
+              const isBusy = pendingOgpScs.has(o.sc_normalized);
+              const isOgp = stInfo.status === 'OGP';
+              const cls = isBusy
+                ? 'border-[#49beff]/60 bg-[#49beff]/20 text-[#0e88c2] opacity-70 cursor-not-allowed'
+                : (isOgp ? 'border-[#49beff] bg-[#49beff] text-white' : 'ta-border ta-subtle ta-text-muted hover:bg-[#49beff] hover:border-[#49beff] hover:text-white');
+              const icon = isBusy ? 'fa-spinner fa-spin' : 'fa-bolt';
+              const tip = isBusy ? 'Menyimpan...' : (isOgp ? 'Batalkan OGP' : 'Tandai OGP (Proses Create)');
+              return `<button type="button" ${isBusy ? 'disabled' : ''} data-sc="${scSafe}" onclick="quickToggleOgp(this.dataset.sc)" class="w-7 h-7 rounded-md border ${cls} inline-flex items-center justify-center transition" title="${tip}">
+                <i class="fa-solid ${icon} text-[10px]"></i>
+              </button>`;
+            })() : ''}
             <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
               <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
             </button>
