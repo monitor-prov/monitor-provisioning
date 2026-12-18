@@ -825,8 +825,11 @@
               <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1">FULL 0 • SOLO 0 • ABSEN 0</div>
             </div>
             <div class="rounded-xl p-4 tile-cyan">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned</div>
-              <div id="taKpiAssigned" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned / Bobot</div>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span id="taKpiAssigned" class="text-2xl font-extrabold ta-text-strong tabular-nums">0</span>
+                <span id="taKpiBobotMeta" class="text-xs font-bold text-[#0e88c2] font-mono tabular-nums">0.00 bbt</span>
+              </div>
               <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1">Unassigned: 0</div>
             </div>
             <div class="rounded-xl p-4 tile-amber">
@@ -845,9 +848,38 @@
             </div>
           </div>
 
-          <!-- Filter Toolbar -->
-          <div class="ta-card p-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+          <!-- Filter & Order Type Tabs Toolbar -->
+          <div class="ta-card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 border-b ta-border pb-3">
+              <div class="inline-flex flex-wrap gap-1 ta-subtle p-1 rounded-lg border">
+                <button type="button" data-tacat="ALL" onclick="setTaCategory('ALL')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition">
+                  Semua <span id="taCntALL" class="ml-1 text-[10px] font-mono opacity-85">0</span>
+                </button>
+                <button type="button" data-tacat="PSB" onclick="setTaCategory('PSB')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Pasang Baru <span id="taCntPSB" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-tacat="PDA" onclick="setTaCategory('PDA')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  PDA <span id="taCntPDA" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-tacat="MO" onclick="setTaCategory('MO')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Modifikasi <span id="taCntMO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-tacat="DO" onclick="setTaCategory('DO')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Cabut / DO <span id="taCntDO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-tacat="ORBIT" onclick="setTaCategory('ORBIT')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Orbit <span id="taCntORBIT" class="ml-1 text-[10px] font-mono opacity-75">0</span>
+                </button>
+                <button type="button" data-tacat="LAINNYA" onclick="setTaCategory('LAINNYA')" class="ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                  Lainnya <span id="taCntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
+                </button>
+              </div>
+              <span class="px-2.5 py-1 rounded-md ta-subtle border ta-text-muted text-[10px] font-semibold">
+                Bobot: PSB &amp; PDA = <b class="ta-text-strong">1</b> • MO, DO, Orbit = <b class="ta-text-strong">0.25</b>
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-center">
               <div><select id="taPeriodMode" placeholder="Periode"></select></div>
               <div id="taDateRangeWrap" class="hidden relative">
                 <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
@@ -855,9 +887,7 @@
                   class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer transition" />
               </div>
               <div><select id="taFilterSA" multiple placeholder="Service Area"></select></div>
-              <div><select id="taFilterCategory" placeholder="Jenis"></select></div>
               <div><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
-
             </div>
           </div>
 
@@ -883,18 +913,20 @@
                 <thead>
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3 px-3 w-10 text-center">No</th>
-                    <th class="py-3 px-3 min-w-[210px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
-                    <th class="py-3 px-3 min-w-[110px]">Service Area</th>
-                    <th class="py-3 px-3 min-w-[105px]">Roster</th>
+                    <th class="py-3 px-3 min-w-[205px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
+                    <th class="py-3 px-3 min-w-[105px]">Service Area</th>
+                    <th class="py-3 px-3 min-w-[100px]">Roster</th>
+                    <th class="py-3 px-3 min-w-[165px]">Jenis Order</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('total')">Total</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('open')">Open</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ogp')">OGP</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ps')">PS</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('kendala')">Kendala</th>
-                    <th class="py-3 px-3 text-center">PI / Batal</th>
-                    <th class="py-3 px-3 text-center min-w-[115px] sortable" onclick="sortTeamAnalysis('late3')">&gt;1H / &gt;2H / &gt;3H</th>
-                    <th class="py-3 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
-                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('load')">Rasio</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('canceled')">Batal</th>
+                    <th class="py-3 px-3 text-center min-w-[110px] sortable" onclick="sortTeamAnalysis('late3')">&gt;1H / &gt;2H / &gt;3H</th>
+                    <th class="py-3 px-3 min-w-[110px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')" title="Total bobot order (PSB &amp; PDA = 1, MO/DO/Orbit = 0.25)">Bobot</th>
+                    <th class="py-3 px-3 text-center sortable min-w-[90px]" onclick="sortTeamAnalysis('load')" title="Total bobot dibagi jumlah orang hadir di tim">Bobot / Org</th>
                   </tr>
                 </thead>
                 <tbody id="teamAnalysisBody" class="divide-y ta-border"></tbody>
@@ -1301,6 +1333,6 @@
   </div>
 
   <script src="parser.js?v=23"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>
