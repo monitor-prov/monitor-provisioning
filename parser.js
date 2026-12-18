@@ -7,7 +7,7 @@
  * - Booking Date HSI diambil dari kolom TANGGAL_MANJA (bukan TGL_MANJA yang bisa berisi 1970-01-01)
  * - Mendukung fallback status KPRO (STATUS) & XPRO (STATUS_BIMA / KELOMPOK_STATUS)
  * - Menyimpan raw wo_status murni (tanpa fallback ke status ter-normalisasi OPEN/PS/dll.)
- * - Status global BIMA multi-WO dihitung berdasarkan status terbanyak (majority rule)
+ * - Status global BIMA multi-WO mengikuti WO terbesar non-canceled (Latest Non-Canceled WO)
  * - Jika salah satu WO ber-description "Delivery_Orbit", product_name diset ke 'ORBIT'
  * - Menghapus label dummy "KPRO Order" / "XPRO Order" pada description WO
  * - Mendukung insert sementara order baru dari KPRO & XPRO dengan object keys seragam
@@ -182,68 +182,55 @@ function detectSourceType(headers) {
   return 'UNKNOWN';
 }
 
-const STATUS_TIE_PRIORITY = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
+function extractWoNumeric(woNum) {
+  const m = String(woNum || '').match(/\d+/g);
+  if (!m) return -1;
+  const n = Number(m.join(''));
+  return isNaN(n) ? -1 : n;
+}
 
-function resolveMajorityOrderStatus(woEntries) {
+function compareWoEntriesDesc(a, b) {
+  const numA = extractWoNumeric(a.woNumber);
+  const numB = extractWoNumeric(b.woNumber);
+  if (numA !== numB) return numB - numA;
+
+  const strCmp = String(b.woNumber || '').localeCompare(String(a.woNumber || ''));
+  if (strCmp !== 0) return strCmp;
+
+  if (a.statusDate && b.statusDate && a.statusDate !== b.statusDate) {
+    return b.statusDate.localeCompare(a.statusDate);
+  }
+  if (b.statusDate && !a.statusDate) return 1;
+  if (a.statusDate && !b.statusDate) return -1;
+
+  return (b.rowIdx || 0) - (a.rowIdx || 0);
+}
+
+// Aturan Latest Non-Canceled WO:
+// 1. Abaikan CANCLWORK (CANCELED) selama masih ada WO non-canceled.
+// 2. Jika 100% WO adalah CANCELED -> Status Global = CANCELED.
+// 3. Dari WO non-canceled, ambil WO dengan Nomor WO terbesar sebagai penentu Status Global.
+function resolveLatestWoOrderStatus(woEntries) {
   if (!woEntries || woEntries.length === 0) {
     return { status_mapped: 'OPEN', raw_status: null, status_date: null };
   }
 
-  const bucket = new Map();
   let overallLatestDate = null;
-
   woEntries.forEach(entry => {
-    const mapped = entry.mappedStatus || 'OPEN';
     if (entry.statusDate && (!overallLatestDate || entry.statusDate > overallLatestDate)) {
       overallLatestDate = entry.statusDate;
     }
-    if (!bucket.has(mapped)) {
-      bucket.set(mapped, { count: 0, latestDate: null, rawCounts: new Map(), latestRaw: null, latestRawDate: null });
-    }
-    const b = bucket.get(mapped);
-    b.count++;
-    if (entry.statusDate && (!b.latestDate || entry.statusDate > b.latestDate)) {
-      b.latestDate = entry.statusDate;
-    }
-    if (entry.rawStatus) {
-      b.rawCounts.set(entry.rawStatus, (b.rawCounts.get(entry.rawStatus) || 0) + 1);
-      if (!b.latestRaw || (entry.statusDate && (!b.latestRawDate || entry.statusDate > b.latestRawDate))) {
-        b.latestRaw = entry.rawStatus;
-        b.latestRawDate = entry.statusDate;
-      }
-    }
   });
 
-  const sorted = Array.from(bucket.entries()).sort((a, b) => {
-    const [stA, infoA] = a;
-    const [stB, infoB] = b;
-    // 1. Jumlah WO terbanyak
-    if (infoB.count !== infoA.count) return infoB.count - infoA.count;
-    // 2. Jika seri, status dengan Status Date terbaru
-    if (infoA.latestDate && infoB.latestDate && infoA.latestDate !== infoB.latestDate) {
-      return infoB.latestDate.localeCompare(infoA.latestDate);
-    }
-    if (infoB.latestDate && !infoA.latestDate) return 1;
-    if (infoA.latestDate && !infoB.latestDate) return -1;
-    // 3. Fallback prioritas tetap
-    const pA = STATUS_TIE_PRIORITY.indexOf(stA);
-    const pB = STATUS_TIE_PRIORITY.indexOf(stB);
-    return (pA === -1 ? 99 : pA) - (pB === -1 ? 99 : pB);
-  });
+  const nonCanceled = woEntries.filter(e => (e.mappedStatus || 'OPEN') !== 'CANCELED');
+  const pool = (nonCanceled.length > 0 ? nonCanceled : woEntries).slice();
+  pool.sort(compareWoEntriesDesc);
 
-  const [winnerStatus, winnerInfo] = sorted[0];
-  let winnerRaw = winnerInfo.latestRaw || null;
-  if (winnerInfo.rawCounts.size > 0) {
-    const rawSorted = Array.from(winnerInfo.rawCounts.entries()).sort((a, b) => b[1] - a[1]);
-    if (rawSorted.length === 1 || rawSorted[0][1] > rawSorted[1][1]) {
-      winnerRaw = rawSorted[0][0];
-    }
-  }
-
+  const winner = pool[0];
   return {
-    status_mapped: winnerStatus,
-    raw_status: winnerRaw,
-    status_date: winnerInfo.latestDate || overallLatestDate || null
+    status_mapped: winner.mappedStatus || 'OPEN',
+    raw_status: winner.rawStatus || null,
+    status_date: winner.statusDate || overallLatestDate || null
   };
 }
 
@@ -331,6 +318,8 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
     const prevEntry = bucket.get(woKey);
     if (!prevEntry || (rowStatusDate && (!prevEntry.statusDate || rowStatusDate >= prevEntry.statusDate))) {
       bucket.set(woKey, {
+        woNumber: woNum || '',
+        rowIdx: rowIdx,
         rawStatus,
         mappedStatus,
         statusDate: rowStatusDate,
@@ -351,13 +340,13 @@ function parseBimaRows(rows, opts = { onlyValidSA: true }) {
     }
   });
 
-  // Finalisasi status global per SC (majority rule) & deteksi produk ORBIT dari WO description
+  // Finalisasi status global per SC (Latest Non-Canceled WO) & deteksi produk ORBIT dari WO description
   orderMap.forEach((order, scNorm) => {
     const entries = scWoBuckets.has(scNorm) ? Array.from(scWoBuckets.get(scNorm).values()) : [];
-    const maj = resolveMajorityOrderStatus(entries);
-    order.status_mapped = maj.status_mapped;
-    order.raw_status = maj.raw_status;
-    order.status_date = maj.status_date;
+    const latest = resolveLatestWoOrderStatus(entries);
+    order.status_mapped = latest.status_mapped;
+    order.raw_status = latest.raw_status;
+    order.status_date = latest.status_date;
 
     const hasOrbitWo = entries.some(e => String(e.description || '').toLowerCase().includes('delivery_orbit'));
     if (hasOrbitWo) {
