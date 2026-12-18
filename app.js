@@ -2193,9 +2193,18 @@ function renderTeamAnalysis() {
     if (el) el.textContent = v;
   });
 
+  // Pada mode 'today' (Hari Ini), sembunyikan tim yang libur/ABSEN kecuali dipilih eksplisit di filter Roster
+  const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
+  const hideOffToday = taMode === 'today' && !selRoster.includes('ABSEN');
+  let hiddenAbsenCnt = 0;
+
   // Filter & hitung CR% + Bobot PS per Orang Hadir
   let rows = Array.from(statsMap.values()).filter(r => {
     if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
+    if (hideOffToday && r.roster.code === 'ABSEN') {
+      hiddenAbsenCnt++;
+      return false;
+    }
     if (selRoster.length > 0 && !selRoster.includes(r.roster.code)) return false;
     if (q) {
       const hay = `${r.nama} ${r.area} ${r.sto} ${r.mitra} ${r.members.join(' ')}`.toLowerCase();
@@ -2239,7 +2248,10 @@ function renderTeamAnalysis() {
 
   const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   setTxt('taKpiTeams', rows.length);
-  setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt} • ABSEN ${absenCnt} (${totPresentPeople} org)`);
+  const offMeta = hideOffToday
+    ? (hiddenAbsenCnt > 0 ? ` • Libur ${hiddenAbsenCnt}` : '')
+    : ` • ABSEN ${absenCnt}`;
+  setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt}${offMeta} (${totPresentPeople} org)`);
   setTxt('taKpiAssigned', totAssigned);
   setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total}`);
   setTxt('taKpiOpen', totOpen);
