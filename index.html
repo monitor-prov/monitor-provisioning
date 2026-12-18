@@ -637,7 +637,7 @@
 
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs"></i>
-                <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="currentPage=1; renderTable()"
+                <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="debouncedOrderSearch()"
                   class="w-full pl-8 pr-8 py-1.5 text-xs ta-input rounded-lg transition" />
                 <kbd class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 text-[10px] font-mono ta-text-muted ta-subtle border rounded">/</kbd>
               </div>
@@ -782,7 +782,7 @@
               <div><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
               <div class="relative">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
-                <input id="taSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderTeamAnalysis()"
+                <input id="taSearch" type="text" placeholder="Cari tim / teknisi..." oninput="debouncedTaSearch()"
                   class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg transition" />
               </div>
             </div>
@@ -914,7 +914,7 @@
                 <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Service Area"></select></div>
                 <div class="relative w-48">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
-                  <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderRosterTable()"
+                  <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="debouncedRosterSearch()"
                     class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg" />
                 </div>
               </div>
@@ -959,7 +959,7 @@
                 <div class="w-48"><select id="mapFilterSA" multiple placeholder="Service Area"></select></div>
                 <div class="relative w-52">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-xs"></i>
-                  <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="renderTeamMappingTable()"
+                  <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="debouncedMapSearch()"
                     class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg" />
                 </div>
               </div>
@@ -1196,6 +1196,6 @@
   </div>
 
   <script src="parser.js?v=23"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
