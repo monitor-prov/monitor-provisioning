@@ -304,6 +304,47 @@
     th.sortable { cursor: pointer; user-select: none; }
     th.sortable:hover { color: #5d87ff; }
 
+    /* Sticky Table Freeze (Daftar Order: No -> ODP) */
+    table.order-sticky-table {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    table.order-sticky-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 15;
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-color);
+    }
+    table.order-sticky-table tbody td {
+      border-bottom: 1px solid var(--border-color);
+    }
+    @media (min-width: 1024px) {
+      table.order-sticky-table .sticky-col {
+        position: sticky;
+        z-index: 10;
+        background-color: var(--bg-card);
+      }
+      table.order-sticky-table thead th.sticky-col {
+        z-index: 25;
+        background-color: var(--bg-subtle);
+      }
+      table.order-sticky-table tbody tr.ta-row:hover td.sticky-col {
+        background-color: var(--bg-hover);
+      }
+      table.order-sticky-table .sticky-col-1 { left: 0px; width: 44px; min-width: 44px; max-width: 44px; }
+      table.order-sticky-table .sticky-col-2 { left: 44px; width: 250px; min-width: 250px; max-width: 250px; }
+      table.order-sticky-table .sticky-col-3 { left: 294px; width: 125px; min-width: 125px; max-width: 125px; }
+      table.order-sticky-table .sticky-col-4 {
+        left: 419px; width: 145px; min-width: 145px; max-width: 145px;
+        border-right: 1px solid var(--border-color);
+        box-shadow: 4px 0 8px -2px rgba(15, 23, 42, 0.08);
+      }
+      html.dark table.order-sticky-table .sticky-col-4 {
+        box-shadow: 4px 0 10px -2px rgba(0, 0, 0, 0.35);
+      }
+    }
+
     /* Scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -780,14 +821,14 @@
                 </button>
               </div>
             </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs">
+            <div class="overflow-auto max-h-[75vh]">
+              <table class="order-sticky-table w-full text-left text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="py-3.5 px-3 w-10 text-center">No</th>
-                    <th class="py-3.5 px-3 min-w-[265px]">SC &amp; Workorder</th>
-                    <th class="py-3.5 px-3 min-w-[115px]">Service Area / STO</th>
-                    <th class="py-3.5 px-3 min-w-[140px]">ODP</th>
+                  <tr class="ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
+                    <th class="sticky-col sticky-col-1 py-3.5 px-2 text-center">No</th>
+                    <th class="sticky-col sticky-col-2 py-3.5 px-3">SC &amp; Workorder</th>
+                    <th class="sticky-col sticky-col-3 py-3.5 px-3">Service Area / STO</th>
+                    <th class="sticky-col sticky-col-4 py-3.5 px-3">ODP</th>
                     <th class="py-3.5 px-3">Service No.</th>
                     <th class="py-3.5 px-3">Status</th>
                     <th class="py-3.5 px-3 min-w-[150px]">Product &amp; Package</th>
@@ -825,26 +866,22 @@
               <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1">FULL 0 • SOLO 0 • ABSEN 0</div>
             </div>
             <div class="rounded-xl p-4 tile-cyan">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned / Bobot</div>
-              <div class="flex items-baseline gap-2 mt-1">
-                <span id="taKpiAssigned" class="text-2xl font-extrabold ta-text-strong tabular-nums">0</span>
-                <span id="taKpiBobotMeta" class="text-xs font-bold text-[#0e88c2] font-mono tabular-nums">0.00 bbt</span>
-              </div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned</div>
+              <div id="taKpiAssigned" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
               <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1">Unassigned: 0</div>
             </div>
             <div class="rounded-xl p-4 tile-amber">
               <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Open Aktif</div>
               <div id="taKpiOpen" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
-              <div id="taKpiAgingMeta" class="text-[11px] ta-text-muted mt-1">&gt;1H: 0 • &gt;2H: 0 • &gt;3H: 0</div>
+              <div id="taKpiActiveMeta" class="text-[11px] ta-text-muted mt-1">OGP: 0 • Kendala: 0</div>
             </div>
             <div class="rounded-xl p-4 tile-green">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS / Kendala</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS &amp; Bobot PS</div>
               <div class="flex items-baseline gap-2 mt-1">
                 <span id="taKpiPs" class="text-2xl font-extrabold ta-text-strong tabular-nums">0</span>
-                <span class="ta-text-muted text-sm">/</span>
-                <span id="taKpiKendala" class="text-xl font-bold text-[#d98a00] tabular-nums">0</span>
+                <span id="taKpiBobotMeta" class="text-xs font-bold text-[#0fa98c] font-mono tabular-nums">0 bbt</span>
               </div>
-              <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1">CR: 0%</div>
+              <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1">CR: 0% • Kendala: 0</div>
             </div>
           </div>
 
@@ -875,7 +912,7 @@
                 </button>
               </div>
               <span class="px-2.5 py-1 rounded-md ta-subtle border ta-text-muted text-[10px] font-semibold">
-                Bobot: PSB &amp; PDA = <b class="ta-text-strong">1</b> • MO, DO, Orbit = <b class="ta-text-strong">0.25</b>
+                Bobot PS: PSB &amp; PDA = <b class="ta-text-strong">1</b> • MO, DO, Orbit = <b class="ta-text-strong">0.25</b>
               </span>
             </div>
 
@@ -894,9 +931,19 @@
           <!-- Team Performance Table -->
           <div class="ta-card overflow-hidden">
             <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5">
-                <h3 class="text-sm font-bold ta-text-strong">Performa Tim</h3>
-                <span id="taPeriodLabel" class="text-[11px] font-semibold text-[#5d87ff] font-mono">-</span>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-bold ta-text-strong">Performa Tim</h3>
+                  <span id="taPeriodLabel" class="text-[11px] font-semibold text-[#5d87ff] font-mono">-</span>
+                </div>
+                <div class="hidden xl:flex items-center gap-2 text-[10px] font-semibold ta-text-muted">
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Kritis</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#5d87ff]"></span>Open HI</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#49beff]"></span>OGP</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#ffae1f]"></span>Kendala</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>Clear / PS</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Batal</span>
+                </div>
               </div>
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
@@ -913,7 +960,7 @@
                 <thead>
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
                     <th class="py-3 px-3 w-10 text-center">No</th>
-                    <th class="py-3 px-3 min-w-[205px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
+                    <th class="py-3 px-3 min-w-[215px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
                     <th class="py-3 px-3 min-w-[105px]">Service Area</th>
                     <th class="py-3 px-3 min-w-[100px]">Roster</th>
                     <th class="py-3 px-3 min-w-[165px]">Jenis Order</th>
@@ -923,10 +970,9 @@
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ps')">PS</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('kendala')">Kendala</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('canceled')">Batal</th>
-                    <th class="py-3 px-3 text-center min-w-[110px] sortable" onclick="sortTeamAnalysis('late3')">&gt;1H / &gt;2H / &gt;3H</th>
-                    <th class="py-3 px-3 min-w-[110px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
-                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')" title="Total bobot order (PSB &amp; PDA = 1, MO/DO/Orbit = 0.25)">Bobot</th>
-                    <th class="py-3 px-3 text-center sortable min-w-[90px]" onclick="sortTeamAnalysis('load')" title="Total bobot dibagi jumlah orang hadir di tim">Bobot / Org</th>
+                    <th class="py-3 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')" title="Total bobot order PS (PSB &amp; PDA = 1, MO/DO/Orbit = 0.25)">Bobot PS</th>
+                    <th class="py-3 px-3 text-center sortable min-w-[95px]" onclick="sortTeamAnalysis('load')" title="Total bobot PS dibagi jumlah orang hadir di tim">Bobot / Org</th>
                   </tr>
                 </thead>
                 <tbody id="teamAnalysisBody" class="divide-y ta-border"></tbody>
@@ -1333,6 +1379,6 @@
   </div>
 
   <script src="parser.js?v=23"></script>
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>
