@@ -237,46 +237,58 @@ function normalizeWoStatus(rawSt) {
   return FE_STATUS_MAP[u] || FE_XPRO_KELOMPOK_MAP[u] || u;
 }
 
-// Hitung status terbanyak (majority rule) untuk SC dengan >1 Workorder
-function getMajorityWoStatus(order) {
+function extractWoNumeric(woNum) {
+  const m = String(woNum || '').match(/\d+/g);
+  if (!m) return -1;
+  const n = Number(m.join(''));
+  return isNaN(n) ? -1 : n;
+}
+
+function compareWoDesc(a, b) {
+  const numA = extractWoNumeric(a?.wo_number);
+  const numB = extractWoNumeric(b?.wo_number);
+  if (numA !== numB) return numB - numA;
+  return String(b?.wo_number || '').localeCompare(String(a?.wo_number || ''));
+}
+
+// Aturan Latest Non-Canceled WO untuk SC multi-WO:
+// 1. Abaikan CANCLWORK (CANCELED) selama masih ada WO non-canceled.
+// 2. Jika 100% WO adalah CANCELED -> Status Global = CANCELED.
+// 3. Dari WO non-canceled, ambil WO dengan Nomor WO terbesar sebagai penentu Status Global.
+function getLatestWoStatus(order) {
   const wos = Array.isArray(order?.workorders) ? order.workorders : [];
   if (wos.length <= 1) return null;
 
-  const counts = {};
-  wos.forEach(w => {
-    const norm = normalizeWoStatus(w?.wo_status);
-    if (!norm) return;
-    counts[norm] = (counts[norm] || 0) + 1;
-  });
+  const parsed = wos
+    .map(w => ({
+      wo_number: w?.wo_number || '',
+      description: getCleanWoDescription(w?.description),
+      raw_status: String(w?.wo_status || '').trim().toUpperCase(),
+      norm_status: normalizeWoStatus(w?.wo_status)
+    }))
+    .filter(w => w.norm_status);
 
-  const entries = Object.entries(counts);
-  if (!entries.length) return null;
+  if (!parsed.length) return null;
 
-  const maxCount = Math.max(...entries.map(([, c]) => c));
-  const tied = entries.filter(([, c]) => c === maxCount).map(([st]) => st);
+  const nonCanceled = parsed.filter(w => w.norm_status !== 'CANCELED');
+  const pool = nonCanceled.length > 0 ? nonCanceled : parsed;
+  pool.sort(compareWoDesc);
 
-  if (tied.length === 1) {
-    return { status: tied[0], count: maxCount, total: wos.length, isTie: false };
-  }
-
-  // Tie-break: pertahankan status_mapped DB jika termasuk seri, jika tidak ikuti prioritas
-  const dbMapped = String(order.status_mapped || '').trim().toUpperCase();
-  if (tied.includes(dbMapped)) {
-    return { status: dbMapped, count: maxCount, total: wos.length, isTie: true };
-  }
-  const prio = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
-  tied.sort((a, b) => {
-    const ia = prio.indexOf(a);
-    const ib = prio.indexOf(b);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
-  return { status: tied[0], count: maxCount, total: wos.length, isTie: true };
+  const winner = pool[0];
+  return {
+    status: winner.norm_status,
+    wo_number: winner.wo_number,
+    raw_status: winner.raw_status,
+    description: winner.description,
+    total: wos.length,
+    ignoredCanceled: nonCanceled.length > 0 ? (parsed.length - nonCanceled.length) : 0
+  };
 }
 
-// Resolusi Status dari File Resmi: BIMA (majority WO jika multi-WO) / KPRO / XPRO
+// Resolusi Status dari File Resmi: BIMA (WO terakhir non-canceled jika multi-WO) / KPRO / XPRO
 function getSystemStatusInfo(order) {
-  const woMaj = getMajorityWoStatus(order);
-  const bimaStatus = (woMaj && !woMaj.isTie) ? woMaj.status : (order.status_mapped || 'OPEN');
+  const woLatest = getLatestWoStatus(order);
+  const bimaStatus = woLatest ? woLatest.status : (order.status_mapped || 'OPEN');
   const bimaMs = toTimeMs(order.status_date);
 
   const xproRaw = String(order.status_xpro || '').toUpperCase();
@@ -350,13 +362,13 @@ function getEffectiveBookingDate(order) {
 }
 
 function getEffectivePsDate(order) {
-  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA termasuk majority WO), Manual hanya fallback
+  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA termasuk WO terakhir non-canceled), Manual hanya fallback
   const sysInfo = getSystemStatusInfo(order);
   if (order.ps_date_kpro) return order.ps_date_kpro;
   if (order.ps_date_xpro) return order.ps_date_xpro;
-  if ((order.status_mapped === 'PS' || sysInfo.status === 'PS') && order.status_date) return order.status_date;
+  if (sysInfo.status === 'PS' && order.status_date) return order.status_date;
   if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
-  if (order.ps_date) return order.ps_date;
+  if (order.ps_date && getEffectiveStatus(order) === 'PS') return order.ps_date;
   if (getEffectiveStatus(order) === 'PS') {
     return order.last_updated_xpro || order.status_date_kpro || order.status_date || order.ps_date_manual || null;
   }
@@ -2865,12 +2877,13 @@ function openEditDrawer(sc) {
   const sysInfo = getSystemStatusInfo(o);
   const manualSuperseded = isManualStatusSuperseded(o, sysInfo);
   const woList = Array.isArray(o.workorders) ? o.workorders : [];
-  const woMaj = getMajorityWoStatus(o);
+  const woLatest = getLatestWoStatus(o);
   if (woList.length > 0) {
     notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => renderWoItemHtml(w, o, woList.length)).join('')}</div></div>`);
   }
-  if (woMaj && !woMaj.isTie) {
-    notes.unshift(`<div><span class="font-semibold ta-text-strong">Mayoritas WO:</span> ${esc(woMaj.status)} (${woMaj.count}/${woMaj.total} WO)</div>`);
+  if (woLatest) {
+    const cancelNote = woLatest.ignoredCanceled > 0 ? ` • ${woLatest.ignoredCanceled} CANCELED diabaikan` : '';
+    notes.unshift(`<div><span class="font-semibold ta-text-strong">WO Acuan:</span> <span class="font-mono">${esc(woLatest.wo_number)}</span> → ${esc(woLatest.status)}${cancelNote}</div>`);
   }
   notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
   if (manualSuperseded) {
