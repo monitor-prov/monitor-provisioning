@@ -59,8 +59,9 @@ function deriveCategoryFromCrm(crmRaw) {
 }
 
 function isOrbitOrder(order) {
+  if (String(order?.product_name || '').toLowerCase().includes('orbit')) return true;
   const wos = Array.isArray(order?.workorders) ? order.workorders : [];
-  return wos.some(w => String(w?.description || '').toLowerCase().includes('delivery_orbit'));
+  return wos.some(w => String(w?.description || '').toLowerCase().includes('orbit'));
 }
 
 const NORMALIZED_STATUS_SET = new Set(['OPEN', 'OGP', 'PS', 'KENDALA', 'BELUM PI', 'CANCELED']);
@@ -95,7 +96,7 @@ function getWoDisplayStatus(wo, order, totalWos) {
 }
 
 function getOrderCategory(order) {
-  // Case khusus: jika salah satu WO memiliki description mengandung "Delivery_Orbit" -> ORBIT
+  // Case khusus: jika salah satu WO memiliki description mengandung "Orbit" -> ORBIT
   if (isOrbitOrder(order)) return 'ORBIT';
   if (order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '') {
     return deriveCategoryFromCrm(order.crm_order_type_manual);
@@ -113,7 +114,7 @@ function getOrderWeight(order) {
 }
 
 // Klasifikasi PS Hari Berjalan per jenis order:
-// - Case khusus WO description mengandung "Delivery_Orbit" -> ORBIT
+// - Case khusus WO description mengandung "Orbit" -> ORBIT
 // - DO, MO, PDA dipisah tersendiri
 // - VULA / BITSTREAM, METRONEXIA -> TIF (dicek SEBELUM DATIN agar METRONEXIA tidak tertangkap 'METRO')
 // - ASTINET, VPN, Metro OLO -> DATIN
