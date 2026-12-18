@@ -3615,7 +3615,7 @@ function switchView(view) {
       : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
 
-  document.getElementById('pageTitle').textContent = titles[view] || 'OrderAdmin';
+  document.getElementById('pageTitle').textContent = titles[view] || 'KAWAL';
   toggleMobileSidebar(false);
 
   if (view === 'orders') { updateSummaryAndTabCounts(); renderTable(); }
