@@ -251,13 +251,13 @@ function compareWoDesc(a, b) {
   return String(b?.wo_number || '').localeCompare(String(a?.wo_number || ''));
 }
 
-// Aturan Latest Non-Canceled WO untuk SC multi-WO:
+// Aturan Latest Non-Canceled WO (berlaku untuk single-WO maupun multi-WO):
 // 1. Abaikan CANCLWORK (CANCELED) selama masih ada WO non-canceled.
 // 2. Jika 100% WO adalah CANCELED -> Status Global = CANCELED.
 // 3. Dari WO non-canceled, ambil WO dengan Nomor WO terbesar sebagai penentu Status Global.
 function getLatestWoStatus(order) {
   const wos = Array.isArray(order?.workorders) ? order.workorders : [];
-  if (wos.length <= 1) return null;
+  if (wos.length === 0) return null;
 
   const parsed = wos
     .map(w => ({
@@ -272,7 +272,7 @@ function getLatestWoStatus(order) {
 
   const nonCanceled = parsed.filter(w => w.norm_status !== 'CANCELED');
   const pool = nonCanceled.length > 0 ? nonCanceled : parsed;
-  pool.sort(compareWoDesc);
+  if (pool.length > 1) pool.sort(compareWoDesc);
 
   const winner = pool[0];
   return {
@@ -285,7 +285,7 @@ function getLatestWoStatus(order) {
   };
 }
 
-// Resolusi Status dari File Resmi: BIMA (WO terakhir non-canceled jika multi-WO) / KPRO / XPRO
+// Resolusi Status dari File Resmi: BIMA (WO terakhir non-canceled) / KPRO / XPRO
 function getSystemStatusInfo(order) {
   const woLatest = getLatestWoStatus(order);
   const bimaStatus = woLatest ? woLatest.status : (order.status_mapped || 'OPEN');
@@ -297,11 +297,13 @@ function getSystemStatusInfo(order) {
     ? (FE_STATUS_MAP[xproRaw] || xproRaw)
     : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
   const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || Boolean(order.ps_date_xpro);
+  const xproIsCanceled = xproMapped === 'CANCELED' || xproKelompok === 'CANCEL' || xproKelompok === 'REVOKE' || xproKelompok === 'REJECT_FCC';
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
   const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
   const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
+  const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
   if (!order.status_date) {
@@ -309,10 +311,17 @@ function getSystemStatusInfo(order) {
     if (xproMapped) return { status: xproIsPs ? 'PS' : xproMapped, source: 'XPRO' };
   }
 
+  // 1. Prioritas tertinggi: PS dari file resmi
   if (bimaStatus === 'PS') return { status: 'PS', source: 'BIMA' };
   if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
   if (xproIsPs) return { status: 'PS', source: 'XPRO' };
 
+  // 2. Prioritas terminal kedua: CANCELED / REVOKE (mengalahkan OPEN/KENDALA yang stale)
+  if (bimaStatus === 'CANCELED') return { status: 'CANCELED', source: 'BIMA' };
+  if (xproIsCanceled && (!kproIsCanceled || xproMs >= kproMs)) return { status: 'CANCELED', source: 'XPRO' };
+  if (kproIsCanceled) return { status: 'CANCELED', source: 'KPRO' };
+
+  // 3. Status non-terminal terbaru berdasarkan timestamp
   const xproNewer = xproMapped && xproMs > bimaMs;
   const kproNewer = kproMapped && kproMs > bimaMs;
   if (xproNewer && (!kproNewer || xproMs >= kproMs)) return { status: xproMapped, source: 'XPRO' };
@@ -445,6 +454,65 @@ let parsedUpload = null;
 let isUploading = false;
 let suppressFilterEvents = false;
 let realtimeDebounceTimer = null;
+let suppressRealtimeUntil = 0;
+
+// Fast O(1) Lookup Caches (di-rebuild saat data master/roster berubah)
+let teamByIdMap = new Map();
+let teamByNameMap = new Map();
+let teamByTeknisiMap = new Map();
+let teamMembersMap = new Map();
+let todayRosterStatusMap = new Map();
+
+function debounce(fn, waitMs = 180) {
+  let t = null;
+  return function (...args) {
+    clearTimeout(t);
+    t = setTimeout(() => fn.apply(this, args), waitMs);
+  };
+}
+
+const debouncedOrderSearch = debounce(() => { currentPage = 1; renderTable(); }, 180);
+const debouncedTaSearch = debounce(() => renderTeamAnalysis(), 180);
+const debouncedRosterSearch = debounce(() => renderRosterTable(), 180);
+const debouncedMapSearch = debounce(() => renderTeamMappingTable(), 180);
+
+function rebuildMasterCaches() {
+  teamByIdMap = new Map();
+  teamByNameMap = new Map();
+  allTeams.forEach(t => {
+    teamByIdMap.set(t.id, t);
+    if (t.nama_tim) teamByNameMap.set(String(t.nama_tim).toUpperCase(), t);
+  });
+
+  const tekById = new Map();
+  allTeknisi.forEach(t => tekById.set(t.id, t));
+
+  teamByTeknisiMap = new Map();
+  teamMembersMap = new Map();
+  allTeamMembers.forEach(m => {
+    const team = teamByIdMap.get(m.tim_id);
+    if (team && !teamByTeknisiMap.has(m.teknisi_id)) {
+      teamByTeknisiMap.set(m.teknisi_id, team);
+    }
+    const tek = tekById.get(m.teknisi_id);
+    if (tek) {
+      if (!teamMembersMap.has(m.tim_id)) teamMembersMap.set(m.tim_id, []);
+      teamMembersMap.get(m.tim_id).push({ ...m, nama: tek.nama, nik: tek.nik, is_active: tek.is_active });
+    }
+  });
+  teamMembersMap.forEach(list => {
+    list.sort((a, b) => (a.peran === 'LEADER' ? -1 : 1) - (b.peran === 'LEADER' ? -1 : 1));
+  });
+
+  rebuildTodayRosterCache();
+}
+
+function rebuildTodayRosterCache() {
+  todayRosterStatusMap = new Map();
+  allTeams.forEach(t => {
+    todayRosterStatusMap.set(t.id, computeTeamRosterStatus(t.id, todayRoster));
+  });
+}
 
 let filterAtensiOnly = false;
 let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
@@ -464,36 +532,27 @@ let fpDateRange = null, fpPsDateManual = null, fpRosterDate = null, fpTaDateRang
 // Charts
 let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null, chartTeamBar = null;
 
-// ==================== TEAM & ROSTER HELPERS ====================
+// ==================== TEAM & ROSTER HELPERS (O(1) CACHED) ====================
 function getTeamMembersList(timId) {
-  return allTeamMembers
-    .filter(m => m.tim_id === timId)
-    .sort((a, b) => (a.peran === 'LEADER' ? -1 : 1) - (b.peran === 'LEADER' ? -1 : 1))
-    .map(m => {
-      const tek = allTeknisi.find(t => t.id === m.teknisi_id);
-      return tek ? { ...m, nama: tek.nama, nik: tek.nik, is_active: tek.is_active } : null;
-    })
-    .filter(Boolean);
+  return teamMembersMap.get(timId) || [];
 }
 
 function getTeamByTeknisiId(tekId) {
   if (!tekId) return null;
-  const rel = allTeamMembers.find(m => m.teknisi_id === tekId);
-  if (!rel) return null;
-  return allTeams.find(t => t.id === rel.tim_id) || null;
+  return teamByTeknisiMap.get(tekId) || null;
 }
 
 function getOrderTeam(order) {
   if (order.tim_id) {
-    const t = allTeams.find(x => x.id === order.tim_id);
+    const t = teamByIdMap.get(order.tim_id);
     if (t) return t;
   }
   if (order.tim_nama) {
-    const t = allTeams.find(x => x.nama_tim.toUpperCase() === String(order.tim_nama).toUpperCase());
+    const t = teamByNameMap.get(String(order.tim_nama).toUpperCase());
     if (t) return t;
   }
   if (order.teknisi_id) {
-    return getTeamByTeknisiId(order.teknisi_id);
+    return teamByTeknisiMap.get(order.teknisi_id) || null;
   }
   return null;
 }
@@ -507,6 +566,13 @@ function getOrderTeamName(order) {
 }
 
 function getTeamRosterStatus(timId, rosterSource = todayRoster) {
+  if (rosterSource === todayRoster && todayRosterStatusMap.has(timId)) {
+    return todayRosterStatusMap.get(timId);
+  }
+  return computeTeamRosterStatus(timId, rosterSource);
+}
+
+function computeTeamRosterStatus(timId, rosterSource = todayRoster) {
   const members = getTeamMembersList(timId).filter(m => m.is_active !== false);
   const rosterByTek = new Map();
   (rosterSource || []).forEach(r => rosterByTek.set(r.teknisi_id, r));
@@ -1294,28 +1360,39 @@ async function loadInitialData(options = {}) {
     allTeamMembers = data.team_members || [];
     todayRoster = data.roster || [];
 
+    rebuildMasterCaches();
     if (currentRosterDate === getTodayYMD()) {
       seedRosterDraft(todayRoster);
     }
 
     refreshDropdownOptions();
     if (snap) restoreFilters(snap);
-    updateSummaryAndTabCounts();
-    renderTable();
-    renderTeknisiTable();
-    renderTeamMappingTable();
-    renderRosterTable();
-    if (!document.getElementById('viewOverview').classList.contains('hidden')) renderOverviewAnalytics();
-    if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
+
+    const isVisible = id => !document.getElementById(id)?.classList.contains('hidden');
+    if (isVisible('viewOrders')) {
+      updateSummaryAndTabCounts();
+      renderTable();
+    }
+    if (isVisible('viewTeknisi')) renderTeknisiTable();
+    if (isVisible('viewTeamRoster')) { renderRosterTable(); renderTeamMappingTable(); }
+    if (isVisible('viewOverview')) renderOverviewAnalytics();
+    if (isVisible('viewTeamAnalysis')) renderTeamAnalysis();
   } catch (err) {
     Swal.fire('Gagal Memuat Data', err.message, 'error');
   }
 }
 
+function markLocalWrite_() {
+  suppressRealtimeUntil = Date.now() + 4500;
+}
+
 function scheduleRealtimeRefresh() {
-  if (isUploading) return;
+  if (isUploading || Date.now() < suppressRealtimeUntil) return;
   clearTimeout(realtimeDebounceTimer);
-  realtimeDebounceTimer = setTimeout(() => loadInitialData({ preserveView: true }), 1500);
+  realtimeDebounceTimer = setTimeout(() => {
+    if (isUploading || Date.now() < suppressRealtimeUntil) return;
+    loadInitialData({ preserveView: true });
+  }, 1500);
 }
 
 function initSupabaseRealtime() {
@@ -2115,15 +2192,15 @@ async function saveRosterChanges() {
 
   Swal.fire({ title: 'Menyimpan Roster...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
+    markLocalWrite_();
     await gasPost({ action: 'upsert_roster', tanggal: currentRosterDate, rows });
     if (currentRosterDate === getTodayYMD()) {
-      const fresh = await gasGet(`roster&date=${encodeURIComponent(currentRosterDate)}`);
-      todayRoster = fresh.roster || [];
+      todayRoster = rows.map(r => ({ ...r, tanggal: currentRosterDate }));
+      rebuildTodayRosterCache();
       seedRosterDraft(todayRoster);
     }
     refreshDropdownOptions();
     renderRosterTable();
-    renderTable();
     Swal.fire({ icon: 'success', title: 'Roster Tersimpan', timer: 1000, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
@@ -2431,6 +2508,7 @@ async function saveTeamModal() {
 
   try {
     let timId = activeEditTeamId;
+    markLocalWrite_();
     if (activeEditTeamId) {
       await gasPost({ action: 'update_tim', id: activeEditTeamId, payload });
     } else {
@@ -2461,6 +2539,7 @@ async function deleteTeam(id) {
   });
   if (!c.isConfirmed) return;
   try {
+    markLocalWrite_();
     await gasPost({ action: 'delete_tim', id });
     await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1000, showConfirmButton: false });
@@ -2881,7 +2960,7 @@ function openEditDrawer(sc) {
   if (woList.length > 0) {
     notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => renderWoItemHtml(w, o, woList.length)).join('')}</div></div>`);
   }
-  if (woLatest) {
+  if (woLatest && woLatest.total > 1) {
     const cancelNote = woLatest.ignoredCanceled > 0 ? ` • ${woLatest.ignoredCanceled} CANCELED diabaikan` : '';
     notes.unshift(`<div><span class="font-semibold ta-text-strong">WO Acuan:</span> <span class="font-mono">${esc(woLatest.wo_number)}</span> → ${esc(woLatest.status)}${cancelNote}</div>`);
   }
@@ -2971,6 +3050,7 @@ async function saveManualUpdate() {
   const snap = snapshotFilters();
   Swal.fire({ title: 'Menyimpan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
+    markLocalWrite_();
     await gasPost({ action: 'update_manual', sc_normalized: activeEditSC, payload });
 
     const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
@@ -3194,9 +3274,11 @@ function switchView(view) {
   document.getElementById('pageTitle').textContent = titles[view] || 'OrderAdmin';
   toggleMobileSidebar(false);
 
+  if (view === 'orders') { updateSummaryAndTabCounts(); renderTable(); }
   if (view === 'overview') setTimeout(() => renderOverviewAnalytics(), 60);
   if (view === 'teamAnalysis') setTimeout(() => renderTeamAnalysis(), 60);
   if (view === 'teamRoster') { renderRosterTable(); renderTeamMappingTable(); }
+  if (view === 'teknisi') renderTeknisiTable();
 }
 
 // ==================== MASTER TEKNISI ====================
@@ -3257,6 +3339,7 @@ async function openTeknisiModal(editId = null) {
     const body = existing
       ? { action: 'update_teknisi', id: editId, payload: formValues }
       : { action: 'add_teknisi', payload: formValues };
+    markLocalWrite_();
     await gasPost(body);
     await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 1000, showConfirmButton: false });
@@ -3274,6 +3357,7 @@ async function deleteTeknisi(id, nama) {
   });
   if (!c.isConfirmed) return;
   try {
+    markLocalWrite_();
     await gasPost({ action: 'delete_teknisi', id });
     await loadInitialData({ preserveView: true });
     Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1000, showConfirmButton: false });
