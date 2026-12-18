@@ -104,6 +104,14 @@ function getOrderCategory(order) {
   return deriveCategoryFromCrm(order.effective_crm_type || order.crm_order_type);
 }
 
+// Bobot per jenis order untuk Analisa Tim:
+// Pasang Baru (PSB) & PDA = 1; Modifikasi (MO), DO, Orbit = 0.25
+function getOrderWeight(order) {
+  const cat = getOrderCategory(order);
+  if (cat === 'PSB' || cat === 'PDA') return 1;
+  return 0.25;
+}
+
 // Klasifikasi PS Hari Berjalan per jenis order:
 // - Case khusus WO description mengandung "Delivery_Orbit" -> ORBIT
 // - DO, MO, PDA dipisah tersendiri
@@ -557,13 +565,14 @@ let psCardMode = 'aktual'; // 'aktual' | 'prognosa'
 const pendingOgpScs = new Set();
 let lastPrognosaSnapshot = null;
 let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
-let taSortCol = 'total';
+let taCategory = 'ALL';
+let taSortCol = 'bobot';
 let taSortDir = 'desc';
 
 // TomSelect & Flatpickr instances
 let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
 let tsOvYear, tsOvMonth;
-let tsTaPeriod, tsTaSA, tsTaCategory, tsTaRoster;
+let tsTaPeriod, tsTaSA, tsTaRoster;
 let tsRosterSA, tsMapSA;
 let tsEditStatusManual, tsEditCrm, tsEditTim, tsEditTeknisi, tsEditKendalaSub;
 let tsTmArea = null, tsTmM1 = null, tsTmM2 = null;
@@ -1263,18 +1272,7 @@ function initTomSelects() {
     ...multiCfg, options: SA_LIST.map(sa => ({ value: sa, text: sa })),
     placeholder: 'Service Area', onChange: () => renderTeamAnalysis()
   });
-  tsTaCategory = new TomSelect('#taFilterCategory', {
-    options: [
-      { value: 'ALL', text: 'Semua Jenis' },
-      { value: 'PSB', text: 'Pasang Baru' },
-      { value: 'MO', text: 'Modifikasi' },
-      { value: 'PDA', text: 'Pindah Alamat' },
-      { value: 'DO', text: 'Cabut / DO' },
-      { value: 'ORBIT', text: 'Orbit' }
-    ],
-    items: ['ALL'], allowEmptyOption: false,
-    onChange: () => renderTeamAnalysis()
-  });
+
   tsTaRoster = new TomSelect('#taFilterRoster', {
     ...multiCfg,
     options: [
@@ -1956,7 +1954,18 @@ function updateSummaryAndTabCounts() {
   updateSmartAxisBadge();
 }
 
-// ==================== ANALISA TIM (POINT 4) ====================
+// ==================== ANALISA TIM (PER JENIS ORDER + BOBOT) ====================
+function setTaCategory(cat) {
+  taCategory = cat || 'ALL';
+  document.querySelectorAll('.ta-cat-tab').forEach(btn => {
+    const active = btn.dataset.tacat === taCategory;
+    btn.className = active
+      ? 'ta-cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+      : 'ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+  });
+  renderTeamAnalysis();
+}
+
 function getTaPeriodBounds() {
   const mode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
   const now = new Date();
@@ -1996,13 +2005,37 @@ function sortTeamAnalysis(col) {
   renderTeamAnalysis();
 }
 
+function formatBobot(val) {
+  if (val === null || val === undefined || isNaN(val)) return '—';
+  return Number(val).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+}
+
+function renderCatChipsHtml(byCat) {
+  const meta = [
+    ['PSB', 'PSB', 'tile-blue text-[#5d87ff]'],
+    ['PDA', 'PDA', 'bg-indigo-500/15 text-indigo-500 border border-indigo-500/30'],
+    ['MO', 'MO', 'tile-amber text-[#d98a00]'],
+    ['DO', 'DO', 'bg-slate-500/15 ta-text-muted border border-slate-500/30'],
+    ['ORBIT', 'Orbit', 'tile-cyan text-[#0e88c2]'],
+    ['LAINNYA', 'Lain', 'ta-subtle border ta-text-muted']
+  ];
+  const parts = [];
+  meta.forEach(([k, lbl, cls]) => {
+    const cnt = byCat[k] || 0;
+    if (cnt > 0) {
+      parts.push(`<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${cls} tabular-nums">${lbl} ${cnt}</span>`);
+    }
+  });
+  return parts.length > 0 ? `<div class="flex flex-wrap gap-1">${parts.join('')}</div>` : '<span class="ta-text-muted opacity-50">—</span>';
+}
+
 function renderTeamAnalysis() {
   const { start, end, label } = getTaPeriodBounds();
   const lblEl = document.getElementById('taPeriodLabel');
   if (lblEl) lblEl.textContent = label;
 
   const selSAs = tsTaSA ? tsTaSA.getValue() : [];
-  const selCat = tsTaCategory ? tsTaCategory.getValue() : 'ALL';
+  const selCat = taCategory || 'ALL';
   const selRoster = tsTaRoster ? tsTaRoster.getValue() : [];
   const q = (document.getElementById('taSearch')?.value || '').trim().toLowerCase();
 
@@ -2012,6 +2045,8 @@ function renderTeamAnalysis() {
     const d = new Date(isoStr);
     return !isNaN(d) && d >= start && d <= end;
   };
+
+  const makeEmptyCats = () => ({ PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 });
 
   // Siapkan bucket untuk seluruh tim aktif + order unassigned
   const statsMap = new Map();
@@ -2026,21 +2061,29 @@ function renderTeamAnalysis() {
       mitra: t.mitra || '',
       members: members.map(m => m.nama),
       roster: roster,
-      total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
-      late1: 0, late2: 0, late3: 0, cr: 0, load: 0
+      byCat: makeEmptyCats(),
+      total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+      late1: 0, late2: 0, late3: 0, cr: 0, bobot: 0, load: 0
     });
   });
 
-  const unassigned = { open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0, late1: 0, late2: 0, late3: 0, total: 0 };
+  const unassigned = {
+    byCat: makeEmptyCats(),
+    open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+    late1: 0, late2: 0, late3: 0, total: 0, bobot: 0
+  };
+
+  const tabCounts = { ALL: 0, PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
 
   allOrders.forEach(o => {
-    if (selCat !== 'ALL' && getOrderCategory(o) !== selCat) return;
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
-    const st = getEffectiveStatus(o);
+    const rawSt = getEffectiveStatus(o);
+    // BELUM PI yang sudah tersend dianggap order matang (masuk OPEN)
+    const st = rawSt === 'BELUM PI' ? 'OPEN' : rawSt;
+
     let include = false;
     if (st === 'OPEN' || st === 'OGP') {
-      // Open & OGP selalu menampilkan backlog aktif
       include = true;
     } else if (st === 'PS') {
       include = inRange(getEffectivePsDate(o) || o.date_created);
@@ -2051,18 +2094,24 @@ function renderTeamAnalysis() {
     }
     if (!include) return;
 
+    const cat = getOrderCategory(o);
+    tabCounts[cat] = (tabCounts[cat] || 0) + 1;
+    tabCounts.ALL++;
+
+    if (selCat !== 'ALL' && cat !== selCat) return;
+
     const team = getOrderTeam(o);
     let bucketObj = null;
     if (team && statsMap.has(team.id)) {
       bucketObj = statsMap.get(team.id);
     } else if (team) {
-      // Tim nonaktif yang masih punya order historis
       const members = getTeamMembersList(team.id);
       bucketObj = {
         id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
         members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
-        total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, belumPi: 0, canceled: 0,
-        late1: 0, late2: 0, late3: 0, cr: 0, load: 0
+        byCat: makeEmptyCats(),
+        total: 0, open: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+        late1: 0, late2: 0, late3: 0, cr: 0, bobot: 0, load: 0
       };
       statsMap.set(team.id, bucketObj);
     } else {
@@ -2070,12 +2119,18 @@ function renderTeamAnalysis() {
     }
 
     bucketObj.total++;
+    bucketObj.byCat[cat] = (bucketObj.byCat[cat] || 0) + 1;
+
     if (st === 'OPEN') bucketObj.open++;
     else if (st === 'OGP') bucketObj.ogp++;
     else if (st === 'PS') bucketObj.ps++;
     else if (st === 'KENDALA') bucketObj.kendala++;
-    else if (st === 'BELUM PI') bucketObj.belumPi++;
     else if (st === 'CANCELED') bucketObj.canceled++;
+
+    // Hitung bobot untuk order matang non-canceled (PSB & PDA = 1; MO, DO, Orbit = 0.25)
+    if (st !== 'CANCELED') {
+      bucketObj.bobot += getOrderWeight(o);
+    }
 
     if (st !== 'PS' && st !== 'CANCELED') {
       const { bucket } = getSlaPriority(o);
@@ -2085,7 +2140,13 @@ function renderTeamAnalysis() {
     }
   });
 
-  // Filter & hitung CR% + Rasio beban kerja
+  // Update tab counters
+  Object.entries(tabCounts).forEach(([k, v]) => {
+    const el = document.getElementById('taCnt' + k);
+    if (el) el.textContent = v;
+  });
+
+  // Filter & hitung CR% + Bobot per Orang Hadir
   let rows = Array.from(statsMap.values()).filter(r => {
     if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
     if (selRoster.length > 0 && !selRoster.includes(r.roster.code)) return false;
@@ -2097,38 +2158,46 @@ function renderTeamAnalysis() {
   }).map(r => {
     const denom = r.ps + r.open + r.ogp + r.kendala;
     r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : 0;
-    const activeWork = r.open + r.ogp + r.kendala + r.ps;
-    r.load = r.roster.present > 0 ? (activeWork / r.roster.present) : activeWork;
+    r.bobot = Math.round(r.bobot * 100) / 100;
+    r.load = r.roster.present > 0 ? Math.round((r.bobot / r.roster.present) * 100) / 100 : -1;
     return r;
   });
 
   rows.sort((a, b) => {
     const dir = taSortDir === 'asc' ? 1 : -1;
     if (taSortCol === 'nama') return a.nama.localeCompare(b.nama) * dir;
-    return ((a[taSortCol] || 0) - (b[taSortCol] || 0)) * dir;
+    return ((a[taSortCol] ?? -1) - (b[taSortCol] ?? -1)) * dir;
   });
 
-  // Hitung KPI Header
+  // Hitung KPI Header & Footer Totals
   const fullCnt = rows.filter(r => r.roster.code === 'FULL').length;
   const soloCnt = rows.filter(r => r.roster.code === 'SOLO').length;
   const absenCnt = rows.filter(r => r.roster.code === 'ABSEN').length;
+  const totPresentPeople = rows.reduce((s, r) => s + (r.roster.present || 0), 0);
   const totAssigned = rows.reduce((s, r) => s + r.total, 0);
   const totOpen = rows.reduce((s, r) => s + r.open, 0);
   const totOgp = rows.reduce((s, r) => s + r.ogp, 0);
   const totPs = rows.reduce((s, r) => s + r.ps, 0);
   const totKendala = rows.reduce((s, r) => s + r.kendala, 0);
-  const totPi = rows.reduce((s, r) => s + r.belumPi, 0);
   const totBatal = rows.reduce((s, r) => s + r.canceled, 0);
   const totL1 = rows.reduce((s, r) => s + r.late1, 0);
   const totL2 = rows.reduce((s, r) => s + r.late2, 0);
   const totL3 = rows.reduce((s, r) => s + r.late3, 0);
+  const totBobot = Math.round(rows.reduce((s, r) => s + r.bobot, 0) * 100) / 100;
+  const totBobotPerOrg = totPresentPeople > 0 ? (totBobot / totPresentPeople) : null;
   const totCr = (totPs + totOpen + totOgp + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totOgp + totKendala)) * 100) : 0;
+
+  const totByCat = makeEmptyCats();
+  rows.forEach(r => {
+    Object.keys(totByCat).forEach(k => { totByCat[k] += (r.byCat[k] || 0); });
+  });
 
   const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   setTxt('taKpiTeams', rows.length);
-  setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt} • ABSEN ${absenCnt}`);
+  setTxt('taKpiTeamsMeta', `FULL ${fullCnt} • SOLO ${soloCnt} • ABSEN ${absenCnt} (${totPresentPeople} org)`);
   setTxt('taKpiAssigned', totAssigned);
-  setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total}`);
+  setTxt('taKpiBobotMeta', `${formatBobot(totBobot)} bbt`);
+  setTxt('taKpiUnassignedMeta', `Unassigned: ${unassigned.total} (${formatBobot(unassigned.bobot)} bbt)`);
   setTxt('taKpiOpen', totOpen);
   setTxt('taKpiAgingMeta', `>1H: ${totL1} • >2H: ${totL2} • >3H: ${totL3}`);
   setTxt('taKpiPs', totPs);
@@ -2139,12 +2208,16 @@ function renderTeamAnalysis() {
   const tfoot = document.getElementById('teamAnalysisFoot');
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="13" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="15" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
   } else {
     tbody.innerHTML = rows.map((r, i) => {
       const barColor = r.cr >= 70 ? '#13deb9' : (r.cr >= 40 ? '#ffae1f' : '#fa896b');
       const membersStr = r.members.length > 0 ? r.members.map(esc).join(' • ') : '<span class="opacity-50">—</span>';
       const teamArg = encodeURIComponent(r.nama);
+      const bobotPerOrgHtml = r.roster.present > 0
+        ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.load)}</div><div class="text-[9px] ta-text-muted">/${r.roster.present} org</div>`
+        : '<span class="ta-text-muted">—</span>';
+
       return `<tr class="ta-row transition-colors">
         <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
         <td class="py-3 px-3">
@@ -2155,6 +2228,7 @@ function renderTeamAnalysis() {
           <div class="font-semibold ta-text-strong">${esc(r.area)}</div>
         </td>
         <td class="py-3 px-3">${rosterBadgeHtml(r.roster)}</td>
+        <td class="py-3 px-3">${renderCatChipsHtml(r.byCat)}</td>
         <td class="py-3 px-3 text-center font-bold ta-text-strong tabular-nums">
           <button type="button" onclick="drilldownTeam('${teamArg}', '')" class="hover:text-[#5d87ff] hover:underline">${r.total}</button>
         </td>
@@ -2170,7 +2244,7 @@ function renderTeamAnalysis() {
         <td class="py-3 px-3 text-center font-bold tabular-nums">
           <button type="button" onclick="drilldownTeam('${teamArg}', 'KENDALA')" class="px-2 py-0.5 rounded tile-amber text-[#d98a00] hover:bg-[#ffae1f] hover:text-white transition">${r.kendala}</button>
         </td>
-        <td class="py-3 px-3 text-center ta-text-muted font-mono text-[11px] tabular-nums">${r.belumPi} / ${r.canceled}</td>
+        <td class="py-3 px-3 text-center ta-text-muted font-mono text-[11px] tabular-nums">${r.canceled}</td>
         <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">
           <span class="text-[#d98a00] font-semibold">${r.late1}</span> /
           <span class="text-[#fa896b] font-semibold">${r.late2}</span> /
@@ -2184,7 +2258,8 @@ function renderTeamAnalysis() {
             <span class="font-mono font-bold text-[11px] tabular-nums w-9 text-right">${r.cr}%</span>
           </div>
         </td>
-        <td class="py-3 px-3 text-center font-mono font-semibold tabular-nums">${r.roster.present > 0 ? r.load.toFixed(1) : '—'}</td>
+        <td class="py-3 px-3 text-center font-mono font-bold text-[#0e88c2] tabular-nums">${formatBobot(r.bobot)}</td>
+        <td class="py-3 px-3 text-center">${bobotPerOrgHtml}</td>
       </tr>`;
     }).join('');
   }
@@ -2192,26 +2267,31 @@ function renderTeamAnalysis() {
   tfoot.innerHTML = `
     <tr>
       <td colspan="4" class="py-3 px-3 text-right uppercase text-[11px] tracking-wider">Total Assigned</td>
+      <td class="py-3 px-3">${renderCatChipsHtml(totByCat)}</td>
       <td class="py-3 px-3 text-center tabular-nums">${totAssigned}</td>
       <td class="py-3 px-3 text-center text-[#5d87ff] tabular-nums">${totOpen}</td>
       <td class="py-3 px-3 text-center text-[#0e88c2] tabular-nums">${totOgp}</td>
       <td class="py-3 px-3 text-center text-[#0fa98c] tabular-nums">${totPs}</td>
       <td class="py-3 px-3 text-center text-[#d98a00] tabular-nums">${totKendala}</td>
-      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totPi} / ${totBatal}</td>
+      <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totBatal}</td>
       <td class="py-3 px-3 text-center font-mono text-[11px] tabular-nums">${totL1} / ${totL2} / ${totL3}</td>
       <td class="py-3 px-3 font-mono text-[11px] text-right">${totCr}%</td>
-      <td class="py-3 px-3 text-center">—</td>
+      <td class="py-3 px-3 text-center font-mono text-[#0e88c2] tabular-nums">${formatBobot(totBobot)}</td>
+      <td class="py-3 px-3 text-center font-mono tabular-nums">${totBobotPerOrg !== null ? formatBobot(totBobotPerOrg) : '—'}</td>
     </tr>
     <tr class="tile-red text-[#fa896b]">
       <td colspan="4" class="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider">Unassigned (Tanpa Tim)</td>
+      <td class="py-2.5 px-3">${renderCatChipsHtml(unassigned.byCat)}</td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', '')" class="hover:underline">${unassigned.total}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OPEN')" class="hover:underline">${unassigned.open}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OGP')" class="hover:underline">${unassigned.ogp}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'PS')" class="hover:underline">${unassigned.ps}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'KENDALA')" class="hover:underline">${unassigned.kendala}</button></td>
-      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.belumPi} / ${unassigned.canceled}</td>
+      <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.canceled}</td>
       <td class="py-2.5 px-3 text-center font-mono text-[11px] tabular-nums">${unassigned.late1} / ${unassigned.late2} / ${unassigned.late3}</td>
-      <td colspan="2" class="py-2.5 px-3 text-right text-[11px] font-medium">—</td>
+      <td class="py-2.5 px-3 text-right text-[11px] font-medium">—</td>
+      <td class="py-2.5 px-3 text-center font-mono tabular-nums">${formatBobot(unassigned.bobot)}</td>
+      <td class="py-2.5 px-3 text-center">—</td>
     </tr>`;
 
   renderTeamChart(rows.slice(0, 15));
@@ -2228,8 +2308,8 @@ function drilldownTeam(encodedTeam, statusVal) {
     document.getElementById('searchInput').value = '';
     syncAllSearchClearBtns();
     if (tsTim) tsTim.setValue([teamKey], true);
-    if (tsStatus) tsStatus.setValue(statusVal ? [statusVal] : [], true);
-    const cat = tsTaCategory ? tsTaCategory.getValue() : 'ALL';
+    if (tsStatus) tsStatus.setValue(statusVal ? (statusVal === 'OPEN' ? ['OPEN', 'BELUM PI'] : [statusVal]) : [], true);
+    const cat = taCategory || 'ALL';
     currentCategory = cat;
     document.querySelectorAll('.cat-tab').forEach(btn => {
       const active = btn.dataset.cat === cat;
