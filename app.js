@@ -309,7 +309,9 @@ function getLatestWoStatus(order) {
 // Resolusi Status dari File Resmi: BIMA (WO terakhir non-canceled) / KPRO / XPRO
 function getSystemStatusInfo(order) {
   const woLatest = getLatestWoStatus(order);
-  const bimaStatus = woLatest ? woLatest.status : (order.status_mapped || 'OPEN');
+  const bimaStatus = (woLatest && woLatest.total > 1)
+    ? woLatest.status
+    : (order.status_date && order.status_mapped ? order.status_mapped : (woLatest ? woLatest.status : (order.status_mapped || 'OPEN')));
   const bimaMs = toTimeMs(order.status_date);
 
   const xproRaw = String(order.status_xpro || '').toUpperCase();
@@ -496,10 +498,6 @@ let currentCategory = 'PSB';
 let currentPage = 1;
 const PAGE_SIZE = 50;
 let activeEditSC = null;
-let lastUploadFileRows = null;
-let lastUploadSource = null;
-let parsedUpload = null;
-let isUploading = false;
 let suppressFilterEvents = false;
 let realtimeDebounceTimer = null;
 let suppressRealtimeUntil = 0;
@@ -1322,7 +1320,6 @@ function initKeyboardShortcuts() {
     } else if (e.key === 'Escape') {
       closeEditDrawer();
       closeTeamModal();
-      closeUploadModal();
       toggleMobileSidebar(false);
     }
   });
@@ -1801,44 +1798,6 @@ async function gasPost(payloadObj) {
     return { status: 'ok' };
   }
 
-  if (action === 'upsert_bima') {
-    if (payloadObj.orders?.length) {
-      const { error } = await sbClient.from('orders').upsert(payloadObj.orders, { onConflict: 'sc_normalized' });
-      if (error) throw new Error(error.message);
-    }
-    if (payloadObj.workorders?.length) {
-      const { error } = await sbClient.from('order_workorders').upsert(payloadObj.workorders, { onConflict: 'wo_number' });
-      if (error) throw new Error(error.message);
-    }
-    return { status: 'ok' };
-  }
-
-  if (action === 'enrich_orders') {
-    const existingSet = new Set(allOrders.map(o => o.sc_normalized));
-    const enrichRows = [];
-    const insertRows = [];
-    const insMap = new Map((payloadObj.inserts || []).map(r => [r.sc_normalized, r]));
-
-    (payloadObj.rows || []).forEach(r => {
-      if (existingSet.has(r.sc_normalized)) enrichRows.push(r);
-      else if (payloadObj.insert_new && insMap.has(r.sc_normalized)) insertRows.push(insMap.get(r.sc_normalized));
-    });
-
-    if (insertRows.length > 0) {
-      const { error } = await sbClient.from('orders').upsert(insertRows, { onConflict: 'sc_normalized' });
-      if (error) throw new Error(error.message);
-    }
-    if (enrichRows.length > 0) {
-      const { error } = await sbClient.from('orders').upsert(enrichRows, { onConflict: 'sc_normalized' });
-      if (error) throw new Error(error.message);
-    }
-    if (payloadObj.workorders?.length) {
-      const { error } = await sbClient.from('order_workorders').upsert(payloadObj.workorders, { onConflict: 'wo_number' });
-      if (error) throw new Error(error.message);
-    }
-    return { status: 'ok', matched: enrichRows.length, inserted: insertRows.length };
-  }
-
   throw new Error('Action POST tidak dikenal: ' + action);
 }
 
@@ -1898,10 +1857,10 @@ function markLocalWrite_() {
 }
 
 function scheduleRealtimeRefresh() {
-  if (isUploading || Date.now() < suppressRealtimeUntil) return;
+  if (Date.now() < suppressRealtimeUntil) return;
   clearTimeout(realtimeDebounceTimer);
   realtimeDebounceTimer = setTimeout(() => {
-    if (isUploading || Date.now() < suppressRealtimeUntil) return;
+    if (Date.now() < suppressRealtimeUntil) return;
     loadInitialData({ preserveView: true, silent: true });
   }, 1500);
 }
@@ -3878,166 +3837,6 @@ async function saveManualUpdate() {
     Swal.fire({ icon: 'success', title: 'Tersimpan', timer: 950, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Error', err.message, 'error');
-  }
-}
-
-// ==================== UPLOAD MULTI-SOURCE EXCEL ====================
-function openUploadModal() {
-  parsedUpload = null;
-  lastUploadFileRows = null;
-  lastUploadSource = null;
-  document.getElementById('excelFileInput').value = '';
-  document.getElementById('uploadPreviewBox').classList.add('hidden');
-  document.getElementById('btnExecuteUpload').disabled = true;
-  document.getElementById('uploadModal').classList.remove('hidden');
-  toggleMobileSidebar(false);
-}
-function closeUploadModal() { document.getElementById('uploadModal').classList.add('hidden'); }
-
-function handleFileSelected(evt) {
-  const file = evt.target.files[0];
-  if (!file) return;
-  document.getElementById('uploadFileName').textContent = file.name;
-
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-    if (!rows.length) return Swal.fire('File Kosong', 'Tidak ditemukan baris data.', 'warning');
-
-    lastUploadFileRows = rows;
-    lastUploadSource = detectSourceType(Object.keys(rows[0]));
-    reparseSelectedUpload();
-  };
-  reader.readAsArrayBuffer(file);
-}
-
-function reparseSelectedUpload() {
-  if (!lastUploadFileRows) return;
-  const onlyValidSA = document.getElementById('chkOnlyValidSA')?.checked !== false;
-  const source = lastUploadSource;
-  const box = document.getElementById('uploadPreviewBox');
-
-  if (source === 'BIMA') {
-    const parsed = parseBimaRows(lastUploadFileRows, { onlyValidSA });
-    parsedUpload = { source, data: parsed };
-    const skipTxt = parsed.skippedOutside > 0 ? ` • ${parsed.skippedOutside} luar 4 SA dilewati` : '';
-    box.innerHTML = `<div class="font-semibold">BIMA</div><div class="ta-text-muted mt-0.5">${parsed.orders.length} SC • ${parsed.workorders.length} WO${skipTxt}</div>`;
-  } else if (source === 'KPRO' || source === 'XPRO') {
-    const parsed = source === 'KPRO'
-      ? parseKproRows(lastUploadFileRows, { onlyValidSA })
-      : parseXproRows(lastUploadFileRows, { onlyValidSA });
-    const existingScSet = new Set(allOrders.map(o => o.sc_normalized));
-    const matchedCnt = parsed.enrich.filter(r => existingScSet.has(r.sc_normalized)).length;
-    const newCnt = parsed.enrich.length - matchedCnt;
-    parsedUpload = { source, data: parsed };
-    const skipTxt = parsed.skippedOutside > 0 ? ` • ${parsed.skippedOutside} luar 4 SA dilewati` : '';
-    box.innerHTML = `<div class="font-semibold">${source}</div><div class="ta-text-muted mt-0.5">${parsed.enrich.length} SC • ${matchedCnt} update • ${newCnt} baru${skipTxt}</div>`;
-  } else {
-    parsedUpload = null;
-    box.innerHTML = `<span class="text-[#fa896b] font-semibold">Format file tidak dikenali.</span>`;
-    box.classList.remove('hidden');
-    document.getElementById('btnExecuteUpload').disabled = true;
-    return;
-  }
-  box.classList.remove('hidden');
-  document.getElementById('btnExecuteUpload').disabled = false;
-}
-
-async function executeUpload() {
-  if (!parsedUpload) return;
-
-  const CHUNK_SIZE = 150;
-  const chunkList = (arr, size) => {
-    const res = [];
-    for (let i = 0; i < arr.length; i += size) res.push(arr.slice(i, i + size));
-    return res;
-  };
-
-  Swal.fire({
-    title: `Mengunggah ${parsedUpload.source}...`,
-    html: '<div id="uploadProgressText" class="text-xs mt-1">Menyiapkan data...</div>',
-    allowOutsideClick: false,
-    didOpen: () => Swal.showLoading()
-  });
-
-  const setProgress = (msg) => {
-    const el = document.getElementById('uploadProgressText');
-    if (el) el.textContent = msg;
-  };
-
-  try {
-    isUploading = true;
-    if (parsedUpload.source === 'BIMA') {
-      const orderChunks = chunkList(parsedUpload.data.orders, CHUNK_SIZE);
-      const woChunks = chunkList(parsedUpload.data.workorders, 250);
-      const totalSteps = orderChunks.length + woChunks.length;
-      let step = 0;
-
-      for (const chunk of orderChunks) {
-        step++;
-        setProgress(`Orders BIMA: Batch ${step} / ${totalSteps}...`);
-        await gasPost({ action: 'upsert_bima', orders: chunk, workorders: [] });
-      }
-      for (const chunk of woChunks) {
-        step++;
-        setProgress(`Workorders BIMA: Batch ${step} / ${totalSteps}...`);
-        await gasPost({ action: 'upsert_bima', orders: [], workorders: chunk });
-      }
-
-      closeUploadModal();
-      setProgress('Memuat ulang...');
-      await loadInitialData({ preserveView: true });
-      Swal.fire('Berhasil', `${parsedUpload.data.orders.length} SC & ${parsedUpload.data.workorders.length} WO disinkronkan.`, 'success');
-    } else {
-      const { enrich, inserts, workorders } = parsedUpload.data;
-      if (enrich.length === 0) {
-        closeUploadModal();
-        return Swal.fire('Info', `Tidak ada baris untuk 4 Service Area pada file ${parsedUpload.source}.`, 'info');
-      }
-
-      const woBySc = new Map();
-      (workorders || []).forEach(w => {
-        if (!woBySc.has(w.sc_normalized)) woBySc.set(w.sc_normalized, []);
-        woBySc.get(w.sc_normalized).push(w);
-      });
-
-      const BATCH = 100;
-      const enrichChunks = chunkList(enrich, BATCH);
-      const insertChunks = chunkList(inserts, BATCH);
-      let totalMatched = 0, totalInserted = 0;
-
-      for (let i = 0; i < enrichChunks.length; i++) {
-        const eChunk = enrichChunks[i];
-        const iChunk = insertChunks[i];
-        const wChunk = [];
-        eChunk.forEach(r => {
-          const list = woBySc.get(r.sc_normalized);
-          if (list) list.forEach(w => wChunk.push(w));
-        });
-
-        setProgress(`${parsedUpload.source}: Batch ${i + 1} / ${enrichChunks.length}...`);
-        const out = await gasPost({
-          action: 'enrich_orders',
-          insert_new: true,
-          rows: eChunk,
-          inserts: iChunk,
-          workorders: wChunk
-        });
-        totalMatched += (out.matched || 0);
-        totalInserted += (out.inserted || 0);
-      }
-
-      closeUploadModal();
-      setProgress('Memuat ulang...');
-      await loadInitialData({ preserveView: true });
-      Swal.fire('Berhasil', `${totalMatched} SC diperkaya • ${totalInserted} order baru ditambahkan.`, 'success');
-    }
-  } catch (err) {
-    Swal.fire('Gagal Upload', err.message, 'error');
-  } finally {
-    isUploading = false;
   }
 }
 
