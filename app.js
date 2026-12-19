@@ -226,9 +226,12 @@ const FE_STATUS_MAP = {
   'CANCLWORK': 'CANCELED',
   'WAPPR': 'BELUM PI',
   'WORKFAIL': 'KENDALA',
-  'VALSTART': 'OPEN',
-  'CONTWORK': 'OPEN',
-  'ACTCOMP': 'OPEN'
+  'VALSTART': 'OGP',
+  'INSTCOMP': 'OGP',
+  'ACTCOMP': 'OGP',
+  'VALCOMP': 'OGP',
+  'VALCOM': 'OGP',
+  'CONTWORK': 'OPEN'
 };
 
 const FE_XPRO_KELOMPOK_MAP = {
@@ -433,15 +436,28 @@ function getSlaPriority(order) {
 }
 
 function needsWorkfailAttention(order) {
+  const sysInfo = getSystemStatusInfo(order);
   const effStatus = getEffectiveStatus(order);
-  const hasManualKendala = Boolean(order.kendala_sub || order.detail_kendala_manual);
+  const isClosed = effStatus === 'PS' || effStatus === 'CANCELED' || sysInfo.status === 'PS' || sysInfo.status === 'CANCELED';
+  if (isClosed) return false;
+
+  const hasKendalaSignal = Boolean(
+    order.kendala_sub ||
+    order.detail_kendala_manual ||
+    order.kpro_error_code ||
+    order.kpro_suberror_code ||
+    order.xpro_suberror ||
+    String(order.status_manual || '').trim().toUpperCase() === 'KENDALA'
+  );
+  if (!hasKendalaSignal) return false;
+
   const isSystemWorkfail =
+    sysInfo.status === 'KENDALA' ||
     String(order.raw_status || '').toUpperCase() === 'WORKFAIL' ||
     String(order.status_xpro || '').toUpperCase() === 'WORKFAIL' ||
-    String(order.status_kpro || '').toUpperCase() === 'WORKFAIL' ||
-    effStatus === 'KENDALA';
-  const isClosed = effStatus === 'PS' || effStatus === 'CANCELED';
-  return hasManualKendala && !isSystemWorkfail && !isClosed;
+    String(order.status_kpro || '').toUpperCase() === 'WORKFAIL';
+
+  return !isSystemWorkfail;
 }
 
 // Status efektif khusus Analisa Tim agar 100% sinkron dengan input manual (kendala, OGP, PS, batal):
@@ -1785,8 +1801,12 @@ function classifyDayBucket(order, start, end) {
   if (effStatus === 'PS' && dateInBounds(psDate, start, end)) {
     return 'PS';
   }
-  if (effStatus === 'OGP' && dateInBounds(order.updated_at || stDate || order.date_created, start, end)) {
-    return 'OGP';
+  if (effStatus === 'OGP') {
+    const effInfo = getEffectiveStatusInfo(order);
+    const ogpRefDate = effInfo.source === 'Manual'
+      ? (order.updated_at || stDate || order.date_created)
+      : (stDate || order.date_created || bkDate);
+    if (dateInBounds(ogpRefDate, start, end)) return 'OGP';
   }
   if (effStatus === 'KENDALA' && dateInBounds(stDate, start, end)) {
     return 'KENDALA';
@@ -3183,9 +3203,11 @@ function woStatusBadge(rawStatus) {
   const st = String(rawStatus || '').trim().toUpperCase();
   if (!st || st === '-') return '';
   let cls = 'bg-slate-500/10 ta-text-muted border-slate-500/25';
-  if (['COMPWORK', 'COMPLETE', 'PS', 'ACTCOMP'].includes(st)) {
+  if (['COMPWORK', 'COMPLETE', 'PS'].includes(st)) {
     cls = 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30';
-  } else if (['STARTWORK', 'VALSTART', 'CONTWORK', 'OPEN', 'PI'].includes(st)) {
+  } else if (['VALSTART', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'VALCOM', 'OGP'].includes(st)) {
+    cls = 'bg-[#49beff]/20 text-[#0e88c2] border-[#49beff]/40';
+  } else if (['STARTWORK', 'CONTWORK', 'OPEN', 'PI'].includes(st)) {
     cls = 'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30';
   } else if (['WORKFAIL', 'KENDALA', 'FO_WFM'].includes(st)) {
     cls = 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30';
