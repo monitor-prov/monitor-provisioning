@@ -96,13 +96,24 @@ function getWoDisplayStatus(wo, order, totalWos) {
 }
 
 function getOrderCategory(order) {
-  // Case khusus: jika salah satu WO memiliki description mengandung "Orbit" -> ORBIT
+  const hasManualCrm = order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '';
+  const crmCat = hasManualCrm
+    ? deriveCategoryFromCrm(order.crm_order_type_manual)
+    : deriveCategoryFromCrm(order.effective_crm_type || order.crm_order_type);
+
+  // Transaksi non-PSB (MO, DO, PDA) tetap mengikuti jenis transaksinya meski produknya ORBIT
+  // Contoh: WO Remove_Orbit dengan CRM Order Type MODIFY -> Produk ORBIT, Transaksi MO
+  if (crmCat === 'MO' || crmCat === 'DO' || crmCat === 'PDA') return crmCat;
+
+  // Order ORBIT bertipe CREATE / New Install / tanpa CRM type -> kategori ORBIT
   if (isOrbitOrder(order)) return 'ORBIT';
-  if (order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '') {
-    return deriveCategoryFromCrm(order.crm_order_type_manual);
+
+  if (hasManualCrm) return crmCat;
+  if (order.order_category) {
+    const oc = String(order.order_category).toUpperCase();
+    if (oc !== 'ORBIT') return oc;
   }
-  if (order.order_category) return String(order.order_category).toUpperCase();
-  return deriveCategoryFromCrm(order.effective_crm_type || order.crm_order_type);
+  return crmCat;
 }
 
 // Bobot per jenis order untuk Analisa Tim:
@@ -114,23 +125,22 @@ function getOrderWeight(order) {
 }
 
 // Klasifikasi PS Hari Berjalan per jenis order:
-// - Case khusus WO description mengandung "Orbit" -> ORBIT
-// - DO, MO, PDA dipisah tersendiri
+// - DO, MO, PDA dipisah tersendiri (termasuk Remove_Orbit / Modify Orbit -> MO)
+// - Order Orbit bertipe CREATE/New Install -> ORBIT
 // - VULA / BITSTREAM, METRONEXIA -> TIF (dicek SEBELUM DATIN agar METRONEXIA tidak tertangkap 'METRO')
 // - ASTINET, VPN, Metro OLO -> DATIN
 // - CREATE / New Install / NEW SALES: WIFI & HSI -> HSI, INDIHOME -> INDIHOME
 // - Di luar aturan tersebut -> LAINNYA
 function getPsBucket(order) {
   const cat = getOrderCategory(order);
+  if (cat === 'DO') return 'DO';
+  if (cat === 'MO') return 'MO';
+  if (cat === 'PDA') return 'PDA';
   if (cat === 'ORBIT' || isOrbitOrder(order)) return 'ORBIT';
 
   const crm = String(order.effective_crm_type || order.crm_order_type || '').trim().toUpperCase();
   const prod = getOrderProductName(order).toUpperCase();
   const sc = String(order.sc_normalized || '').trim().toUpperCase();
-
-  if (cat === 'DO') return 'DO';
-  if (cat === 'MO') return 'MO';
-  if (cat === 'PDA') return 'PDA';
 
   const isTif =
     prod.includes('VULA') ||
@@ -458,6 +468,7 @@ let allTeknisi = [];
 let allTeams = [];
 let allTeamMembers = [];
 let todayRoster = [];        // Roster untuk hari berjalan (dipakai Analisa Tim & badge Monitoring)
+let allTimHistory = [];      // Histori penugasan tim per (tanggal, sc_normalized)
 let rosterDraftMap = {};     // teknisi_id -> { tim_id, status_hadir, catatan } untuk tab Roster Harian
 let currentRosterDate = getTodayYMD();
 
@@ -484,6 +495,7 @@ let teamByNameMap = new Map();
 let teamByTeknisiMap = new Map();
 let teamMembersMap = new Map();
 let todayRosterStatusMap = new Map();
+let timHistoryByScMap = new Map();
 
 function debounce(fn, waitMs = 180) {
   let t = null;
@@ -571,6 +583,84 @@ function rebuildTodayRosterCache() {
   allTeams.forEach(t => {
     todayRosterStatusMap.set(t.id, computeTeamRosterStatus(t.id, todayRoster));
   });
+}
+
+function rebuildTimHistoryCache() {
+  timHistoryByScMap = new Map();
+  (allTimHistory || []).forEach(h => {
+    if (!h || !h.sc_normalized) return;
+    const sc = String(h.sc_normalized);
+    if (!timHistoryByScMap.has(sc)) timHistoryByScMap.set(sc, []);
+    timHistoryByScMap.get(sc).push(h);
+  });
+  timHistoryByScMap.forEach(list => {
+    list.sort((a, b) => String(a.tanggal || '').localeCompare(String(b.tanggal || '')));
+  });
+}
+
+function upsertLocalTimHistory(entry) {
+  if (!entry || !entry.sc_normalized || !entry.tanggal) return;
+  const sc = String(entry.sc_normalized);
+  const tgl = String(entry.tanggal).slice(0, 10);
+  const idx = allTimHistory.findIndex(x => String(x.sc_normalized) === sc && String(x.tanggal || '').slice(0, 10) === tgl);
+  if (entry.unassign) {
+    if (idx !== -1) allTimHistory.splice(idx, 1);
+  } else {
+    const cleanRow = {
+      tanggal: tgl,
+      sc_normalized: sc,
+      tim_id: entry.tim_id || null,
+      tim_nama: entry.tim_nama || null,
+      teknisi_id: entry.teknisi_id || null,
+      teknisi_nama: entry.teknisi_nama || null,
+      status_snapshot: entry.status_snapshot || 'OPEN',
+      kendala_sub: entry.kendala_sub || null,
+      keterangan: entry.keterangan || null,
+      updated_at: new Date().toISOString()
+    };
+    if (idx !== -1) allTimHistory[idx] = Object.assign({}, allTimHistory[idx], cleanRow);
+    else allTimHistory.push(cleanRow);
+  }
+  rebuildTimHistoryCache();
+}
+
+function resolveHistoryTeam(h) {
+  if (!h) return null;
+  if (h.tim_id && teamByIdMap.has(h.tim_id)) return teamByIdMap.get(h.tim_id);
+  if (h.tim_nama && teamByNameMap.has(String(h.tim_nama).toUpperCase())) return teamByNameMap.get(String(h.tim_nama).toUpperCase());
+  if (h.teknisi_id && teamByTeknisiMap.has(h.teknisi_id)) return teamByTeknisiMap.get(h.teknisi_id);
+  return null;
+}
+
+function resolveHistoryTeamName(h) {
+  const t = resolveHistoryTeam(h);
+  if (t) return t.nama_tim;
+  return h?.tim_nama || '';
+}
+
+function buildTodayHistoryEntry(orderObj) {
+  const team = getOrderTeam(orderObj);
+  const timId = orderObj.tim_id || (team ? team.id : null);
+  const timNama = orderObj.tim_nama || (team ? team.nama_tim : null);
+  const tekId = orderObj.teknisi_id || null;
+  const tekNama = orderObj.teknisi_nama || null;
+  const hasAssignee = Boolean(timId || timNama || tekId || tekNama);
+  const tanggal = getTodayYMD();
+
+  if (!hasAssignee) {
+    return { tanggal, sc_normalized: orderObj.sc_normalized, unassign: true };
+  }
+  return {
+    tanggal,
+    sc_normalized: orderObj.sc_normalized,
+    tim_id: timId,
+    tim_nama: timNama,
+    teknisi_id: tekId,
+    teknisi_nama: tekNama,
+    status_snapshot: getTeamAnalysisStatus(orderObj),
+    kendala_sub: orderObj.kendala_sub || null,
+    keterangan: orderObj.keterangan_manual || orderObj.detail_kendala_manual || null
+  };
 }
 
 let filterAtensiOnly = false;
@@ -975,17 +1065,24 @@ async function quickToggleOgp(sc) {
   // Optimistic UI: ubah status & angka prognosa seketika, kunci tombol sampai server selesai
   pendingOgpScs.add(sc);
   markLocalWrite_();
-  allOrders[idx] = Object.assign({}, prevOrder, payload, { updated_at: new Date().toISOString() });
+  const nextOrder = Object.assign({}, prevOrder, payload, { updated_at: new Date().toISOString() });
+  const histEntry = buildTodayHistoryEntry(nextOrder);
+  const sendHist = !histEntry.unassign ? histEntry : null;
+
+  allOrders[idx] = nextOrder;
+  if (sendHist) upsertLocalTimHistory(sendHist);
   updateSummaryAndTabCounts();
   renderTable();
   if (!document.getElementById('viewTeamAnalysis').classList.contains('hidden')) renderTeamAnalysis();
 
   try {
-    await gasPost({ action: 'update_manual', sc_normalized: sc, payload });
+    await gasPost({ action: 'update_manual', sc_normalized: sc, payload, history_entry: sendHist });
   } catch (err) {
     // Rollback otomatis jika request ke server gagal
     const rollbackIdx = allOrders.findIndex(x => x.sc_normalized === sc);
     if (rollbackIdx !== -1) allOrders[rollbackIdx] = prevOrder;
+    const prevHist = buildTodayHistoryEntry(prevOrder);
+    if (!prevHist.unassign) upsertLocalTimHistory(prevHist);
     Swal.fire('Gagal', err.message, 'error');
   } finally {
     pendingOgpScs.delete(sc);
@@ -1022,7 +1119,7 @@ function getCardFilterLabel(cf) {
   }
   if (cf.type === 'kendala_today') return 'Kendala';
   if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
-  if (cf.type === 'ta_status') return `Analisa Tim • ${cf.value}`;
+  if (cf.type === 'ta_status') return `Analisa Tim${cf.value ? ' • ' + cf.value : ''}`;
   return '';
 }
 
@@ -1517,8 +1614,10 @@ async function loadInitialData(options = {}) {
     allTeams = (data.teams || []).map(t => ({ ...t, homebase_sa: normalizeSAName(t.homebase_sa) }));
     allTeamMembers = data.team_members || [];
     todayRoster = data.roster || [];
+    allTimHistory = data.tim_history || [];
 
     rebuildMasterCaches();
+    rebuildTimHistoryCache();
     if (currentRosterDate === getTodayYMD()) {
       seedRosterDraft(todayRoster);
     }
@@ -1561,6 +1660,7 @@ function initSupabaseRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'master_tim' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tim_anggota' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'roster_harian' }, scheduleRealtimeRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'order_tim_history' }, scheduleRealtimeRefresh)
     .subscribe();
 }
 
@@ -2128,50 +2228,32 @@ function renderTeamAnalysis() {
 
   const tabCounts = { ALL: 0, PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
 
-  allOrders.forEach(o => {
-    if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
+  const startYMD = start ? toLocalYMD(start) : '';
+  const endYMD = end ? toLocalYMD(end) : '';
+  const ymdInRange = (ymdStr) => {
+    if (!startYMD || !endYMD) return true;
+    const s = String(ymdStr || '').slice(0, 10);
+    return Boolean(s) && s >= startYMD && s <= endYMD;
+  };
 
-    const st = getTeamAnalysisStatus(o);
+  const getOrCreateTeamBucket = (team) => {
+    if (!team) return unassigned;
+    if (statsMap.has(team.id)) return statsMap.get(team.id);
+    const members = getTeamMembersList(team.id);
+    const created = {
+      id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
+      members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
+      byCat: makeEmptyCats(),
+      total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
+      cr: 0, bobot: 0, load: 0
+    };
+    statsMap.set(team.id, created);
+    return created;
+  };
 
-    let include = false;
-    if (st === 'OPEN' || st === 'OGP') {
-      include = true;
-    } else if (st === 'PS') {
-      include = inRange(getEffectivePsDate(o) || o.date_created);
-    } else if (st === 'KENDALA') {
-      include = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
-    } else {
-      include = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
-    }
-    if (!include) return;
-
-    const cat = getOrderCategory(o);
-    tabCounts[cat] = (tabCounts[cat] || 0) + 1;
-    tabCounts.ALL++;
-
-    if (selCat !== 'ALL' && cat !== selCat) return;
-
-    const team = getOrderTeam(o);
-    let bucketObj = null;
-    if (team && statsMap.has(team.id)) {
-      bucketObj = statsMap.get(team.id);
-    } else if (team) {
-      const members = getTeamMembersList(team.id);
-      bucketObj = {
-        id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
-        members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
-        byCat: makeEmptyCats(),
-        total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
-        cr: 0, bobot: 0, load: 0
-      };
-      statsMap.set(team.id, bucketObj);
-    } else {
-      bucketObj = unassigned;
-    }
-
+  const applyToBucket = (bucketObj, o, cat, st, allowPsWeight) => {
     bucketObj.total++;
     bucketObj.byCat[cat] = (bucketObj.byCat[cat] || 0) + 1;
-
     if (st === 'OPEN') {
       bucketObj.open++;
       if (getSlaPriority(o).diffDays > 0) bucketObj.openLate++;
@@ -2179,12 +2261,80 @@ function renderTeamAnalysis() {
       bucketObj.ogp++;
     } else if (st === 'PS') {
       bucketObj.ps++;
-      // Bobot HANYA dihitung untuk order yang sudah PS (PSB & PDA = 1; MO, DO, Orbit = 0.25)
-      bucketObj.bobot += getOrderWeight(o);
+      if (allowPsWeight) bucketObj.bobot += getOrderWeight(o);
     } else if (st === 'KENDALA') {
       bucketObj.kendala++;
     } else if (st === 'CANCELED') {
       bucketObj.canceled++;
+    }
+  };
+
+  allOrders.forEach(o => {
+    if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
+
+    const curSt = getTeamAnalysisStatus(o);
+    const curTeam = getOrderTeam(o);
+    const cat = getOrderCategory(o);
+
+    const histAll = timHistoryByScMap.get(o.sc_normalized) || [];
+    const histInPeriod = histAll.filter(h => ymdInRange(h.tanggal));
+
+    // Apakah order saat ini (current owner) masuk dalam periode yang dipilih?
+    let includeCurrent = false;
+    if (curSt === 'OPEN' || curSt === 'OGP') {
+      includeCurrent = true;
+    } else if (curSt === 'PS') {
+      includeCurrent = inRange(getEffectivePsDate(o) || o.date_created);
+    } else if (curSt === 'KENDALA') {
+      includeCurrent = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
+    } else {
+      includeCurrent = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
+    }
+
+    if (!includeCurrent && histInPeriod.length === 0) return;
+
+    tabCounts[cat] = (tabCounts[cat] || 0) + 1;
+    tabCounts.ALL++;
+
+    if (selCat !== 'ALL' && cat !== selCat) return;
+
+    // Jika ada histori di periode ini: hitung per-tim unik (deduplikasi tim yang sama lintas hari,
+    // namun pertahankan histori tim lama saat terjadi carry-over beda hari!)
+    if (histInPeriod.length > 0) {
+      const latestByTeam = new Map(); // teamId -> { team, hist }
+      histInPeriod.forEach(h => {
+        const t = resolveHistoryTeam(h);
+        if (!t) return;
+        latestByTeam.set(t.id, { team: t, hist: h });
+      });
+
+      // Pastikan pemilik aktif saat ini tetap masuk jika includeCurrent = true
+      if (includeCurrent && curTeam && !latestByTeam.has(curTeam.id)) {
+        latestByTeam.set(curTeam.id, { team: curTeam, hist: null });
+      }
+
+      if (latestByTeam.size > 0) {
+        latestByTeam.forEach(({ team, hist }) => {
+          const isCurrentOwner = Boolean(curTeam && team.id === curTeam.id);
+          let entrySt;
+          if (isCurrentOwner) {
+            // Pemilik saat ini selalu mengikuti status final/terkini order
+            entrySt = curSt;
+          } else {
+            // Tim sebelumnya (carry-over): pakai status snapshot di hari ia memegang order
+            const rawSnap = String(hist?.status_snapshot || 'KENDALA').trim().toUpperCase();
+            entrySt = rawSnap === 'BELUM PI' ? 'OPEN' : (rawSnap === 'PS' ? 'KENDALA' : rawSnap);
+          }
+          // Bobot PS HANYA diberikan kepada pemilik akhir yang menuntaskan PS (anti double-count)
+          applyToBucket(getOrCreateTeamBucket(team), o, cat, entrySt, isCurrentOwner && entrySt === 'PS');
+        });
+        return;
+      }
+    }
+
+    // Fallback normal (order tanpa histori / unassigned)
+    if (includeCurrent) {
+      applyToBucket(getOrCreateTeamBucket(curTeam), o, cat, curSt, curSt === 'PS');
     }
   });
 
@@ -2362,11 +2512,7 @@ function drilldownTeam(encodedTeam, statusVal) {
     syncAllSearchClearBtns();
     if (tsTim) tsTim.setValue([teamKey], true);
 
-    if (statusVal) {
-      activeCardFilter = { type: 'ta_status', value: statusVal };
-    } else {
-      activeCardFilter = null;
-    }
+    activeCardFilter = { type: 'ta_status', value: statusVal || '', teamKey: teamKey };
 
     const cat = taCategory || 'ALL';
     currentCategory = cat;
@@ -3094,7 +3240,20 @@ function getFilteredOrders() {
       const cf = activeCardFilter;
       if (cf.type === 'ta_status') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
-        if (cf.value && getTeamAnalysisStatus(o) !== cf.value) return false;
+        const tk = cf.teamKey || '';
+        const curMatch = tk === '__UNASSIGNED__' ? !timName : (!tk || timName === tk);
+        if (curMatch) {
+          if (cf.value && getTeamAnalysisStatus(o) !== cf.value) return false;
+        } else {
+          // Cek apakah SC ini pernah dipegang tim tersebut di histori carry-over
+          const histMatch = (timHistoryByScMap.get(o.sc_normalized) || []).some(h => {
+            if (resolveHistoryTeamName(h) !== tk) return false;
+            if (!cf.value) return true;
+            const rs = String(h.status_snapshot || 'OPEN').toUpperCase();
+            return (rs === 'BELUM PI' ? 'OPEN' : rs) === cf.value;
+          });
+          if (!histMatch) return false;
+        }
       } else if (cf.type === 'sisa_open') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
         const refD = new Date(o.date_created || getEffectiveBookingDate(o));
@@ -3125,7 +3284,7 @@ function getFilteredOrders() {
     }
     if (sas.length > 0 && !sas.includes(sa)) return false;
     if (wzs.length > 0 && !wzs.includes(o.workzone)) return false;
-    if (tims.length > 0) {
+    if (tims.length > 0 && activeCardFilter?.type !== 'ta_status') {
       const matchUnassigned = tims.includes('__UNASSIGNED__') && !timName;
       if (!matchUnassigned && !tims.includes(timName)) return false;
     }
@@ -3305,6 +3464,40 @@ function openEditDrawer(sc) {
   if (woList.length > 0) {
     notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => renderWoItemHtml(w, o, woList.length)).join('')}</div></div>`);
   }
+  const histList = timHistoryByScMap.get(sc) || [];
+  if (histList.length > 0) {
+    const timelineHtml = histList.map((h, i) => {
+      const prev = i > 0 ? histList[i - 1] : null;
+      const tName = resolveHistoryTeamName(h) || 'Tanpa Tim';
+      const prevName = prev ? (resolveHistoryTeamName(prev) || 'Tanpa Tim') : '';
+      const isCarryOver = Boolean(prev && prevName !== tName);
+      const tglLabel = (() => {
+        const d = new Date(String(h.tanggal).slice(0, 10) + 'T00:00:00');
+        return isNaN(d) ? esc(h.tanggal) : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+      })();
+      const isLast = i === histList.length - 1;
+      const stSnap = (isLast && resolveHistoryTeamName(h) === getOrderTeamName(o))
+        ? getTeamAnalysisStatus(o)
+        : (String(h.status_snapshot || 'OPEN').toUpperCase() === 'BELUM PI' ? 'OPEN' : String(h.status_snapshot || 'OPEN').toUpperCase());
+      const dotColor = stSnap === 'PS' ? 'bg-[#13deb9]' : (stSnap === 'KENDALA' ? 'bg-[#ffae1f]' : (stSnap === 'OGP' ? 'bg-[#49beff]' : (stSnap === 'CANCELED' ? 'bg-slate-400' : 'bg-[#5d87ff]')));
+      const metaParts = [];
+      if (h.teknisi_nama) metaParts.push(esc(h.teknisi_nama));
+      if (h.kendala_sub) metaParts.push(`<span class="text-[#d98a00] font-semibold">${esc(h.kendala_sub)}</span>`);
+      if (h.keterangan) metaParts.push(`<span class="italic">"${esc(h.keterangan)}"</span>`);
+      return `<div class="relative pl-4 pb-2 last:pb-0">
+        ${!isLast ? '<span class="absolute left-[4.5px] top-2.5 bottom-0 w-px bg-slate-300 dark:bg-slate-600"></span>' : ''}
+        <span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full ${dotColor} ring-2 ring-white dark:ring-[#1f2737]"></span>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-mono text-[10px] font-bold ta-text-muted">${tglLabel}</span>
+          <span class="font-bold ta-text-strong">${esc(tName)}</span>
+          ${statusBadge(stSnap)}
+          ${isCarryOver ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-bold tile-amber text-[#d98a00]">Carry-Over</span>' : ''}
+        </div>
+        ${metaParts.length > 0 ? `<div class="text-[10px] ta-text-muted mt-0.5">${metaParts.join(' • ')}</div>` : ''}
+      </div>`;
+    }).join('');
+    notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1.5 flex items-center gap-1.5"><i class="fa-solid fa-clock-rotate-left text-[#5d87ff] text-[10px]"></i>Riwayat Tim (${histList.length})</div><div>${timelineHtml}</div></div>`);
+  }
   if (woLatest && woLatest.total > 1) {
     const cancelNote = woLatest.ignoredCanceled > 0 ? ` • ${woLatest.ignoredCanceled} CANCELED diabaikan` : '';
     notes.unshift(`<div><span class="font-semibold ta-text-strong">WO Acuan:</span> <span class="font-mono">${esc(woLatest.wo_number)}</span> → ${esc(woLatest.status)}${cancelNote}</div>`);
@@ -3392,24 +3585,29 @@ async function saveManualUpdate() {
     detail_kendala_manual: document.getElementById('editKendala').value.trim() || null
   };
 
+  const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
+  const baseOrder = idx !== -1 ? allOrders[idx] : { sc_normalized: activeEditSC };
+  const nextEffCrm = payload.crm_order_type_manual || baseOrder.crm_order_type || '';
+  const mergedOrder = Object.assign({}, baseOrder, payload, {
+    effective_crm_type: nextEffCrm,
+    product_name: isOrbitOrder(baseOrder) ? 'ORBIT' : baseOrder.product_name,
+    odp_display: payload.odp_manual || baseOrder.odp_system || '',
+    tim_display: payload.tim_nama || '',
+    updated_at: new Date().toISOString()
+  });
+  mergedOrder.order_category = getOrderCategory(mergedOrder);
+  const histEntry = buildTodayHistoryEntry(mergedOrder);
+
   const snap = snapshotFilters();
   Swal.fire({ title: 'Menyimpan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
   try {
     markLocalWrite_();
-    await gasPost({ action: 'update_manual', sc_normalized: activeEditSC, payload });
+    await gasPost({ action: 'update_manual', sc_normalized: activeEditSC, payload, history_entry: histEntry });
 
-    const idx = allOrders.findIndex(x => x.sc_normalized === activeEditSC);
     if (idx !== -1) {
-      const nextEffCrm = payload.crm_order_type_manual || allOrders[idx].crm_order_type || '';
-      allOrders[idx] = Object.assign({}, allOrders[idx], payload, {
-        effective_crm_type: nextEffCrm,
-        order_category: isOrbitOrder(allOrders[idx]) ? 'ORBIT' : deriveCategoryFromCrm(nextEffCrm),
-        product_name: isOrbitOrder(allOrders[idx]) ? 'ORBIT' : allOrders[idx].product_name,
-        odp_display: payload.odp_manual || allOrders[idx].odp_system || '',
-        tim_display: payload.tim_nama || '',
-        updated_at: new Date().toISOString()
-      });
+      allOrders[idx] = mergedOrder;
     }
+    upsertLocalTimHistory(histEntry);
 
     closeEditDrawer();
     restoreFilters(snap);
