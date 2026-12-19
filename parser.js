@@ -27,9 +27,12 @@ const STATUS_MAP = {
   'CANCLWORK': 'CANCELED',
   'WAPPR': 'BELUM PI',
   'WORKFAIL': 'KENDALA',
-  'VALSTART': 'OPEN',
-  'CONTWORK': 'OPEN',
-  'ACTCOMP': 'OPEN'
+  'VALSTART': 'OGP',
+  'INSTCOMP': 'OGP',
+  'ACTCOMP': 'OGP',
+  'VALCOMP': 'OGP',
+  'VALCOM': 'OGP',
+  'CONTWORK': 'OPEN'
 };
 
 const XPRO_KELOMPOK_MAP = {
