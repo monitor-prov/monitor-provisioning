@@ -1,7 +1,6 @@
 /**
  * KONFIGURASI — 4 SERVICE AREA (SA BREBES, SA TEGAL, SA PEKALONGAN, SA PEMALANG)
  */
-const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbyVwDuLlfLSSlq705sNf5e7Q-zyQLxNogJaH4U3kyaJBPHoGyfNcgs8Z-Ejrcg_RIJq/exec';
 const SUPABASE_URL = 'https://ohloibtkhmgwhuupexwc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_AqA03XQByyFZA4d77C6sZg_zzIe04ZO';
 
@@ -1552,66 +1551,302 @@ async function onAuthSuccess(session) {
   initSupabaseRealtime();
 }
 
-// ==================== API HELPERS ====================
-async function getAccessToken_() {
-  if (currentSession?.access_token) return currentSession.access_token;
-  const { data } = await sbClient.auth.getSession();
-  if (data?.session?.access_token) {
-    currentSession = data.session;
-    return data.session.access_token;
+// ==================== SUPABASE DIRECT API (TANPA GAS) ====================
+let isLoadingDashboard = false;
+
+async function sbFetchAll_(table, selectCols = '*', buildQueryFn = null, pageSize = 1000) {
+  const allRows = [];
+  let from = 0;
+  while (true) {
+    let q = sbClient.from(table).select(selectCols).range(from, from + pageSize - 1);
+    if (typeof buildQueryFn === 'function') q = buildQueryFn(q);
+    const { data, error } = await q;
+    if (error) throw new Error(`${table}: ${error.message}`);
+    const batch = data || [];
+    for (let i = 0; i < batch.length; i++) allRows.push(batch[i]);
+    if (batch.length < pageSize) break;
+    from += pageSize;
   }
-  return '';
+  return allRows;
 }
 
-async function gasGet(pathQuery, timeoutMs = 30000) {
-  const token = await getAccessToken_();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const cleanQuery = String(pathQuery || '').replace(/^\?+/, '');
+async function sbFetchUserProfile_() {
+  const user = currentSession?.user;
+  const fallbackName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
+  const fallbackRole = String(user?.app_metadata?.role || user?.user_metadata?.role || 'viewer').toLowerCase();
+  if (!user?.id) return { full_name: fallbackName, role: fallbackRole };
 
-  try {
-    const res = await fetch(`${GAS_API_URL}?action=${cleanQuery}&token=${encodeURIComponent(token)}`, { signal: controller.signal });
-    const data = await res.json();
-    if (data.status !== 'ok') {
-      if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
-      throw new Error(data.message);
-    }
-    return data;
-  } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Timeout memuat data (>30 detik). Klik Refresh.');
-    throw err;
-  } finally {
-    clearTimeout(timer);
+  for (const tbl of ['user_profiles', 'profiles']) {
+    try {
+      const { data, error } = await sbClient.from(tbl).select('full_name, role').eq('id', user.id).maybeSingle();
+      if (!error && data) {
+        return {
+          full_name: data.full_name || fallbackName,
+          role: String(data.role || fallbackRole).trim().toLowerCase()
+        };
+      }
+    } catch (_e) {}
   }
+  return { full_name: fallbackName, role: fallbackRole };
 }
 
-async function gasPost(payloadObj, timeoutMs = 45000) {
-  const token = await getAccessToken_();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+async function sbSyncTimHistory_(scNormalized, histEntry) {
+  if (!scNormalized || !histEntry) return;
+  const tanggal = histEntry.tanggal || getTodayYMD();
+  if (histEntry.unassign) {
+    const { error } = await sbClient
+      .from('order_tim_history')
+      .delete()
+      .eq('tanggal', tanggal)
+      .eq('sc_normalized', scNormalized);
+    if (error) console.warn('order_tim_history delete:', error.message);
+    return;
+  }
+  const row = {
+    tanggal,
+    sc_normalized: scNormalized,
+    tim_id: histEntry.tim_id || null,
+    tim_nama: histEntry.tim_nama || null,
+    teknisi_id: histEntry.teknisi_id || null,
+    teknisi_nama: histEntry.teknisi_nama || null,
+    status_snapshot: histEntry.status_snapshot || 'OPEN',
+    kendala_sub: histEntry.kendala_sub || null,
+    keterangan: histEntry.keterangan || null,
+    updated_at: new Date().toISOString()
+  };
+  const { error } = await sbClient
+    .from('order_tim_history')
+    .upsert(row, { onConflict: 'tanggal,sc_normalized' });
+  if (error) console.warn('order_tim_history upsert:', error.message);
+}
 
-  try {
-    const res = await fetch(GAS_API_URL, {
-      method: 'POST',
-      signal: controller.signal,
-      body: JSON.stringify(Object.assign({}, payloadObj, { token }))
+// Adapter kompatibel agar seluruh pemanggil lama langsung terhubung ke Supabase (tanpa GAS)
+async function gasGet(pathQuery) {
+  const clean = String(pathQuery || '').replace(/^\?+/, '');
+  const [action, qs] = clean.split('&');
+  const params = new URLSearchParams(qs || '');
+
+  if (action === 'roster') {
+    const dateStr = params.get('date') || getTodayYMD();
+    const { data, error } = await sbClient.from('roster_harian').select('*').eq('tanggal', dateStr);
+    if (error) throw new Error(error.message);
+    return { status: 'ok', roster: data || [] };
+  }
+
+  if (action === 'dashboard') {
+    const todayStr = params.get('date') || getTodayYMD();
+    const sinceDate = new Date();
+    sinceDate.setDate(sinceDate.getDate() - 60);
+    const sinceStr = toLocalYMD(sinceDate);
+
+    const [profile, ordersRaw, wosRaw, teknisi, teams, teamMembers, roster, timHistory] = await Promise.all([
+      sbFetchUserProfile_(),
+      sbFetchAll_('orders', '*', q => q.order('date_created', { ascending: false, nullsFirst: false })),
+      sbFetchAll_('order_workorders', 'wo_number, sc_normalized, description, wo_status'),
+      sbFetchAll_('master_teknisi', '*', q => q.order('nama', { ascending: true })),
+      sbFetchAll_('master_tim', '*', q => q.order('nama_tim', { ascending: true })),
+      sbFetchAll_('tim_anggota', '*'),
+      sbFetchAll_('roster_harian', '*', q => q.eq('tanggal', todayStr)),
+      sbFetchAll_('order_tim_history', '*', q => q.gte('tanggal', sinceStr).order('tanggal', { ascending: true })).catch(() => [])
+    ]);
+
+    const woBySc = new Map();
+    wosRaw.forEach(w => {
+      if (!w.sc_normalized) return;
+      if (!woBySc.has(w.sc_normalized)) woBySc.set(w.sc_normalized, []);
+      woBySc.get(w.sc_normalized).push(w);
     });
-    const data = await res.json();
-    if (data.status !== 'ok') {
-      if (String(data.message).includes('UNAUTHORIZED')) handleLogout();
-      throw new Error(data.message);
-    }
-    return data;
-  } catch (err) {
-    if (err.name === 'AbortError') throw new Error('Request timeout (>45 detik). Coba ulangi.');
-    throw err;
-  } finally {
-    clearTimeout(timer);
+
+    const orders = ordersRaw.map(o => ({
+      ...o,
+      effective_crm_type: o.crm_order_type_manual || o.crm_order_type || '',
+      odp_display: o.odp_manual || o.odp_system || '',
+      tim_display: o.tim_nama || '',
+      workorders: woBySc.get(o.sc_normalized) || []
+    }));
+
+    return {
+      status: 'ok',
+      user: profile,
+      orders,
+      teknisi,
+      teams,
+      team_members: teamMembers,
+      roster,
+      tim_history: timHistory
+    };
   }
+
+  throw new Error('Action GET tidak dikenal: ' + action);
+}
+
+async function gasPost(payloadObj) {
+  const { action } = payloadObj || {};
+
+  if (action === 'update_manual') {
+    const updateBody = Object.assign({}, payloadObj.payload, { updated_at: new Date().toISOString() });
+    const { error } = await sbClient
+      .from('orders')
+      .update(updateBody)
+      .eq('sc_normalized', payloadObj.sc_normalized);
+    if (error) throw new Error(error.message);
+    if (payloadObj.history_entry) {
+      await sbSyncTimHistory_(payloadObj.sc_normalized, payloadObj.history_entry);
+    }
+    return { status: 'ok' };
+  }
+
+  if (action === 'upsert_roster') {
+    const tanggal = payloadObj.tanggal || getTodayYMD();
+    const rows = (payloadObj.rows || []).map(r => ({
+      tanggal,
+      teknisi_id: r.teknisi_id,
+      tim_id: r.tim_id || null,
+      status_hadir: r.status_hadir || 'HADIR',
+      catatan: r.catatan || null
+    }));
+    const { error } = await sbClient
+      .from('roster_harian')
+      .upsert(rows, { onConflict: 'tanggal,teknisi_id' });
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'copy_roster_prev') {
+    const targetDate = payloadObj.target_date || getTodayYMD();
+    const { data: latestRow, error: e1 } = await sbClient
+      .from('roster_harian')
+      .select('tanggal')
+      .lt('tanggal', targetDate)
+      .order('tanggal', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (e1) throw new Error(e1.message);
+    if (!latestRow?.tanggal) return { status: 'ok', source_date: null, copied: 0 };
+
+    const { data: prevRows, error: e2 } = await sbClient
+      .from('roster_harian')
+      .select('teknisi_id, tim_id, status_hadir, catatan')
+      .eq('tanggal', latestRow.tanggal);
+    if (e2) throw new Error(e2.message);
+
+    const toCopy = (prevRows || []).map(r => ({
+      tanggal: targetDate,
+      teknisi_id: r.teknisi_id,
+      tim_id: r.tim_id || null,
+      status_hadir: r.status_hadir || 'HADIR',
+      catatan: r.catatan || null
+    }));
+    if (toCopy.length > 0) {
+      const { error: e3 } = await sbClient
+        .from('roster_harian')
+        .upsert(toCopy, { onConflict: 'tanggal,teknisi_id' });
+      if (e3) throw new Error(e3.message);
+    }
+    return { status: 'ok', source_date: latestRow.tanggal, copied: toCopy.length };
+  }
+
+  if (action === 'add_tim') {
+    const { data, error } = await sbClient.from('master_tim').insert(payloadObj.payload).select().single();
+    if (error) throw new Error(error.message);
+    return { status: 'ok', tim: data };
+  }
+
+  if (action === 'update_tim') {
+    const { error } = await sbClient.from('master_tim').update(payloadObj.payload).eq('id', payloadObj.id);
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'delete_tim') {
+    const { error } = await sbClient.from('master_tim').delete().eq('id', payloadObj.id);
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'save_tim_members') {
+    const timId = payloadObj.tim_id;
+    const memberIds = (payloadObj.member_ids || []).filter(Boolean);
+    const { error: d1 } = await sbClient.from('tim_anggota').delete().eq('tim_id', timId);
+    if (d1) throw new Error(d1.message);
+    if (memberIds.length > 0) {
+      const { error: d2 } = await sbClient.from('tim_anggota').delete().in('teknisi_id', memberIds);
+      if (d2) throw new Error(d2.message);
+      const rows = memberIds.map((tekId, idx) => ({
+        tim_id: timId,
+        teknisi_id: tekId,
+        peran: idx === 0 ? 'LEADER' : 'ANGGOTA'
+      }));
+      const { error: insErr } = await sbClient.from('tim_anggota').insert(rows);
+      if (insErr) throw new Error(insErr.message);
+    }
+    return { status: 'ok' };
+  }
+
+  if (action === 'add_teknisi') {
+    const { error } = await sbClient.from('master_teknisi').insert(payloadObj.payload);
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'update_teknisi') {
+    const { error } = await sbClient.from('master_teknisi').update(payloadObj.payload).eq('id', payloadObj.id);
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'delete_teknisi') {
+    const { error } = await sbClient.from('master_teknisi').delete().eq('id', payloadObj.id);
+    if (error) throw new Error(error.message);
+    return { status: 'ok' };
+  }
+
+  if (action === 'upsert_bima') {
+    if (payloadObj.orders?.length) {
+      const { error } = await sbClient.from('orders').upsert(payloadObj.orders, { onConflict: 'sc_normalized' });
+      if (error) throw new Error(error.message);
+    }
+    if (payloadObj.workorders?.length) {
+      const { error } = await sbClient.from('order_workorders').upsert(payloadObj.workorders, { onConflict: 'wo_number' });
+      if (error) throw new Error(error.message);
+    }
+    return { status: 'ok' };
+  }
+
+  if (action === 'enrich_orders') {
+    const existingSet = new Set(allOrders.map(o => o.sc_normalized));
+    const enrichRows = [];
+    const insertRows = [];
+    const insMap = new Map((payloadObj.inserts || []).map(r => [r.sc_normalized, r]));
+
+    (payloadObj.rows || []).forEach(r => {
+      if (existingSet.has(r.sc_normalized)) enrichRows.push(r);
+      else if (payloadObj.insert_new && insMap.has(r.sc_normalized)) insertRows.push(insMap.get(r.sc_normalized));
+    });
+
+    if (insertRows.length > 0) {
+      const { error } = await sbClient.from('orders').upsert(insertRows, { onConflict: 'sc_normalized' });
+      if (error) throw new Error(error.message);
+    }
+    if (enrichRows.length > 0) {
+      const { error } = await sbClient.from('orders').upsert(enrichRows, { onConflict: 'sc_normalized' });
+      if (error) throw new Error(error.message);
+    }
+    if (payloadObj.workorders?.length) {
+      const { error } = await sbClient.from('order_workorders').upsert(payloadObj.workorders, { onConflict: 'wo_number' });
+      if (error) throw new Error(error.message);
+    }
+    return { status: 'ok', matched: enrichRows.length, inserted: insertRows.length };
+  }
+
+  throw new Error('Action POST tidak dikenal: ' + action);
 }
 
 async function loadInitialData(options = {}) {
+  if (isLoadingDashboard) return;
+  isLoadingDashboard = true;
   const preserveView = options.preserveView !== false && periodeInitialized;
+  const silent = Boolean(options.silent);
   const snap = preserveView ? snapshotFilters() : null;
   try {
     const data = await gasGet(`dashboard&date=${encodeURIComponent(getTodayYMD())}`);
@@ -1651,7 +1886,10 @@ async function loadInitialData(options = {}) {
     if (isVisible('viewOverview')) renderOverviewAnalytics();
     if (isVisible('viewTeamAnalysis')) renderTeamAnalysis();
   } catch (err) {
-    Swal.fire('Gagal Memuat Data', err.message, 'error');
+    if (!silent) Swal.fire('Gagal Memuat Data', err.message, 'error');
+    else console.warn('Background refresh error:', err.message);
+  } finally {
+    isLoadingDashboard = false;
   }
 }
 
@@ -1664,7 +1902,7 @@ function scheduleRealtimeRefresh() {
   clearTimeout(realtimeDebounceTimer);
   realtimeDebounceTimer = setTimeout(() => {
     if (isUploading || Date.now() < suppressRealtimeUntil) return;
-    loadInitialData({ preserveView: true });
+    loadInitialData({ preserveView: true, silent: true });
   }, 1500);
 }
 
