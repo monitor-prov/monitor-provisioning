@@ -319,13 +319,13 @@ function getSystemStatusInfo(order) {
   const xproMapped = xproRaw
     ? (FE_STATUS_MAP[xproRaw] || xproRaw)
     : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
-  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || Boolean(order.ps_date_xpro);
+  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS';
   const xproIsCanceled = xproMapped === 'CANCELED' || xproKelompok === 'CANCEL' || xproKelompok === 'REVOKE' || xproKelompok === 'REJECT_FCC';
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
   const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
-  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
+  const kproIsPs = kproMapped === 'PS';
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
