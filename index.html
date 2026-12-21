@@ -799,14 +799,21 @@
               <div class="flex items-center gap-2 min-w-0">
                 <h3 class="text-xs font-bold uppercase tracking-wider ta-text-muted">Daftar Order</h3>
               </div>
-              <div class="relative w-full sm:w-72">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
-                <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint'); debouncedOrderSearch()"
-                  class="w-full pl-8 pr-9 py-1.5 text-xs ta-input rounded-lg transition" />
-                <kbd id="kbdSearchHint" class="hidden sm:inline-block absolute right-2.5 top-1.5 px-1.5 py-0.5 text-[10px] font-mono ta-text-muted ta-subtle border rounded pointer-events-none">/</kbd>
-                <button type="button" id="btnClearSearch" onclick="clearSearchField('searchInput')" title="Hapus pencarian"
-                  class="hidden absolute right-2 top-1.5 w-5 h-5 rounded-md ta-text-muted hover:text-[#fa896b] hover:bg-[#fa896b]/10 flex items-center justify-center transition">
-                  <i class="fa-solid fa-xmark text-xs"></i>
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div class="relative flex-1 sm:flex-none sm:w-72">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint'); debouncedOrderSearch()"
+                    class="w-full pl-8 pr-9 py-1.5 text-xs ta-input rounded-lg transition" />
+                  <kbd id="kbdSearchHint" class="hidden sm:inline-block absolute right-2.5 top-1.5 px-1.5 py-0.5 text-[10px] font-mono ta-text-muted ta-subtle border rounded pointer-events-none">/</kbd>
+                  <button type="button" id="btnClearSearch" onclick="clearSearchField('searchInput')" title="Hapus pencarian"
+                    class="hidden absolute right-2 top-1.5 w-5 h-5 rounded-md ta-text-muted hover:text-[#fa896b] hover:bg-[#fa896b]/10 flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                  </button>
+                </div>
+                <button type="button" onclick="exportMonitoringOrders()" title="Unduh data sesuai filter aktif"
+                  class="px-3 py-1.5 rounded-lg border ta-border ta-subtle hover:border-[#13deb9] hover:text-[#0fa98c] ta-text-strong text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0">
+                  <i class="fa-solid fa-download text-[11px] text-[#0fa98c]"></i>
+                  <span>Unduh Excel</span>
                 </button>
               </div>
             </div>
@@ -1480,7 +1487,6 @@
               <th class="py-2.5 px-3 min-w-[130px]">Produk / Paket</th>
               <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
               <th class="py-2.5 px-3 min-w-[180px]">Kendala / Catatan</th>
-              <th class="py-2.5 px-3 w-14 text-center">Aksi</th>
             </tr>
           </thead>
           <tbody id="saModalTableBody" class="divide-y ta-border"></tbody>

@@ -4501,7 +4501,7 @@ function renderSaSummaryModalTable() {
   if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
     return;
   }
 
@@ -4537,12 +4537,7 @@ function renderSaSummaryModalTable() {
       </td>
       <td class="py-2.5 px-3">
         ${errLabel ? `<span class="inline-block px-1.5 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-semibold mb-0.5">${esc(errLabel)}</span>` : ''}
-        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[200px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errLabel ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
-      </td>
-      <td class="py-2.5 px-3 text-center">
-        <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
-          <i class="fa-solid fa-up-right-from-square text-[10px]"></i>
-        </button>
+        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[220px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errLabel ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
       </td>
     </tr>`;
   }).join('');
@@ -5036,6 +5031,96 @@ async function loadKawalV40Extras(orders) {
   renderKpiProvTableV40(orders);
   renderSaParetoV40(periodOrders);
 }
+
+function exportMonitoringOrders() {
+  const filtered = getFilteredOrders();
+  if (!filtered || filtered.length === 0) {
+    Swal.fire('Info', 'Tidak ada data order untuk diunduh.', 'info');
+    return;
+  }
+
+  const fmtExportDate = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const rows = filtered.map((o, idx) => {
+    const stInfo = getEffectiveStatusInfo(o);
+    const wos = Array.isArray(o.workorders) ? o.workorders : [];
+    const woNums = wos.map(w => w.wo_number).filter(Boolean).join(', ');
+    const teamObj = getOrderTeam(o);
+    const teamName = getOrderTeamName(o);
+    const allTeamTechNames = teamObj ? getEffectiveTeamMembersList(teamObj.id).map(m => m.nama) : [];
+    const tekNames = [...new Set([
+      ...(o.teknisi_nama ? String(o.teknisi_nama).split(/[,/|]+/).map(x => x.trim()).filter(Boolean) : []),
+      ...allTeamTechNames
+    ])].join(' / ');
+    const sla = getSlaPriority(o);
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_full || o.engineer_memo_short || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || '';
+
+    return {
+      'No': idx + 1,
+      'SC': o.sc_normalized || '',
+      'Workorder': woNums,
+      'Service Area': getOrderSA(o),
+      'STO / Workzone': o.workzone || '',
+      'ODP': o.odp_display || '',
+      'Service No': o.service_no || '',
+      'Customer': o.customer_name || '',
+      'Kategori': CAT_LABELS[getOrderCategory(o)] || getOrderCategory(o),
+      'Order Type': o.effective_crm_type || o.crm_order_type || '',
+      'Produk': getOrderProductName(o),
+      'Paket': o.package_name || '',
+      'Status': stInfo.status,
+      'Sumber Status': stInfo.source,
+      'Date Created': fmtExportDate(o.date_created),
+      'Booking / Manja': fmtExportDate(getEffectiveBookingDate(o)),
+      'Status Date': fmtExportDate(getEffectiveStatusDate(o)),
+      'Tanggal PS': stInfo.status === 'PS' ? fmtExportDate(getEffectivePsDate(o)) : '',
+      'Prioritas SLA': sla.bucket || '',
+      'Tim': teamName || 'Unassigned',
+      'Teknisi': tekNames,
+      'KPRO Error': o.kpro_error_code || '',
+      'KPRO Sub-Error': o.kpro_suberror_code || '',
+      'Kendala Manual': o.kendala_sub || '',
+      'Keterangan Manual': o.keterangan_manual || '',
+      'Catatan Kendala': o.detail_kendala_manual || '',
+      'Catatan Teknisi / Memo': memoTxt
+    };
+  });
+
+  const stamp = getTodayYMD();
+  const catSlug = (currentCategory || 'ALL').toLowerCase();
+  const filename = `KAWAL_Monitoring_Order_${catSlug}_${stamp}.xlsx`;
+
+  if (typeof XLSX !== 'undefined') {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Monitoring Order');
+    XLSX.writeFile(wb, filename);
+  } else {
+    // Fallback CSV jika SheetJS gagal termuat
+    const headers = Object.keys(rows[0]);
+    const csvLines = [
+      headers.join(','),
+      ...rows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename.replace(/\.xlsx$/, '.csv');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+}
+
+window.exportMonitoringOrders = exportMonitoringOrders;
 
 window.resolveJenisTransaksiV40 = resolveJenisTransaksiV40;
 window.getPsBucketV40 = getPsBucketV40;
