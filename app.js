@@ -4205,6 +4205,16 @@ function renderLastDatesV40(orders) {
 function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
   if (!tbody) return;
+
+  const bounds = typeof getSummaryDateBounds === 'function'
+    ? getSummaryDateBounds()
+    : (() => {
+        const now = new Date();
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+        const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        return { start, end };
+      })();
+
   const stats = {};
   const grand = {};
   KAWAL_V40.buckets.forEach(b => { grand[b] = { ord: 0, ps: 0, ogp: 0 }; });
@@ -4214,18 +4224,33 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   (orders || []).forEach(o => {
-    const sa = getOrderSaV40(o);
-    const b = getPsBucketV40(o);
+    const sa = getOrderSA(o);
     if (!stats[sa]) return;
+
+    // Gunakan klasifikasi harian yang sama persis dengan kartu PS & Prognosa
+    const dayBucket = classifyDayBucket(o, bounds.start, bounds.end);
+    if (dayBucket === null) return;
+
+    const b = getPsBucket(o);
+    if (!stats[sa][b]) return;
+
     stats[sa][b].ord += 1;
     grand[b].ord += 1;
-    if (isPsStatusV40(o)) { stats[sa][b].ps += 1; grand[b].ps += 1; }
-    else if (isOgpStatusV40(o)) { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
+
+    if (dayBucket === 'PS') {
+      stats[sa][b].ps += 1;
+      grand[b].ps += 1;
+    } else if (dayBucket === 'OGP') {
+      stats[sa][b].ogp += 1;
+      grand[b].ogp += 1;
+    }
   });
 
   const cellHtml = (c, isTotal) => {
     const bg = isTotal ? 'ta-subtle font-bold' : '';
-    const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded tile-amber text-[#d98a00] text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
+    const ogpBadge = c.ogp > 0
+      ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-[#49beff]/20 text-[#0e88c2] text-[9px] font-bold">OGP ${c.ogp}</span>`
+      : '';
     return `<td class="px-2 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-2 py-1.5 text-center border-r ta-border whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td>`;
   };
 
@@ -4609,9 +4634,7 @@ async function loadKawalV40Extras(orders) {
     console.warn('KAWAL v40 extras load:', e);
   }
   renderLastDatesV40(orders);
-  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  const todayOrders = rowsForTodayV40(orders, todayKey);
-  renderSaSummaryMatrixV40(todayOrders);
+  renderSaSummaryMatrixV40(orders);
   const periodOrders = getAnalyticsPeriodOrdersV45(orders);
   renderKpiProvTableV40(periodOrders);
   renderSaParetoV40(periodOrders);
