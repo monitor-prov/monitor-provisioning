@@ -226,7 +226,8 @@ function isoToLocalYMD(isoStr) {
 const FE_STATUS_MAP = {
   'COMPWORK': 'PS',
   'COMPLETE': 'PS',
-  'STARTWORK': 'OGP',
+  'STARTWORK': 'OPEN',
+  'START_WORK': 'OPEN',
   'PI ULANG': 'OPEN',
   'PIULANG': 'OPEN',
   'REPI': 'OPEN',
@@ -263,7 +264,7 @@ function toTimeMs(isoStr) {
 function normalizeWoStatus(rawSt) {
   const u = String(rawSt || '').trim().toUpperCase();
   if (!u || u === '-') return '';
-  if (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(u)) return 'OGP';
+  if (['VALSTART', 'INPROGRESS', 'IN_PROGRESS'].includes(u)) return 'OGP';
   return FE_STATUS_MAP[u] || FE_XPRO_KELOMPOK_MAP[u] || u;
 }
 
@@ -333,7 +334,7 @@ function getSystemStatusInfo(order) {
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
-  const kproMapped = kproRaw ? (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
+  const kproMapped = kproRaw ? (['VALSTART', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
   const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
@@ -3003,7 +3004,7 @@ function renderRosterTable() {
   let cHadir = 0, cBackup = 0, cOff = 0;
   activeTeks.forEach(t => {
     const d = rosterDraftMap[t.id];
-    if (!d) return;
+    if (!d || !d.status_hadir) return;
     if (normalizeRosterStatus(d.status_hadir) === 'HADIR') cHadir++;
     else if (normalizeRosterStatus(d.status_hadir) === 'BACKUP') cBackup++;
     else cOff++;
@@ -3053,10 +3054,11 @@ function renderRosterTable() {
     }
 
     members.forEach((m, idx) => {
-      const d = rosterDraftMap[m.teknisi_id] || { status_hadir: '', catatan: '' };
+      const d = rosterDraftMap[m.id] || { status_hadir: '', catatan: '' };
+      const curSt = d.status_hadir ? normalizeRosterStatus(d.status_hadir) : '';
       const btns = ROSTER_STATUSES.map(sv => `
-        <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.teknisi_id}', '${tim.id}', '${sv}')"
-          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+        <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.id}', '${tim.id}', '${sv}')"
+          class="att-btn ${curSt === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">
           ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
@@ -3075,7 +3077,7 @@ function renderRosterTable() {
         <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
         <td class="py-2.5 px-3 align-middle">
           <input type="text" ${isAdmin ? '' : 'disabled'} value="${esc(d.catatan || '')}"
-            oninput="setRosterNote('${m.teknisi_id}', '${tim.id}', this.value)"
+            oninput="setRosterNote('${m.id}', '${tim.id}', this.value)"
             placeholder="Catatan..." class="w-full px-2.5 py-1.5 text-[11px] ta-input rounded-md" />
         </td>
       </tr>`);
@@ -3090,9 +3092,10 @@ function renderRosterTable() {
   if (selSAs.length === 0 && unmapped.length > 0) {
     unmapped.forEach((t, idx) => {
       const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
+      const curSt = d.status_hadir ? normalizeRosterStatus(d.status_hadir) : '';
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${t.id}', '', '${sv}')"
-          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+          class="att-btn ${curSt === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">${idx === 0 ? '<span class="px-2 py-0.5 rounded ta-subtle border text-[10px] font-bold ta-text-muted">TANPA TIM</span>' : ''}</td>
         <td class="py-2.5 px-3 align-middle ta-text-muted">—</td>
@@ -4146,7 +4149,7 @@ function getPsBucketV40(o) {
 
 function isOgpStatusV40(o) {
   const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'STARTWORK', 'ACTIVATE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP'].some(k => st.includes(k)));
+  return statuses.some(st => ['VALSTART', 'ACTIVATE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP'].some(k => st.includes(k)));
 }
 
 function isPsStatusV40(o) {
@@ -4156,7 +4159,7 @@ function isPsStatusV40(o) {
 
 function shouldSuppressBelumWorkfailV40(o) {
   const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'PI ULANG', 'PIULANG', 'REPI'].some(k => st.includes(k)));
+  return statuses.some(st => ['VALSTART', 'ACTIVATE', 'COMPWORK', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'PI ULANG', 'PIULANG', 'REPI'].some(k => st.includes(k)));
 }
 
 function getOrderSaV40(o) {
@@ -4218,18 +4221,20 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   (orders || []).forEach(o => {
-    const sa = getOrderSaV40(o);
-    const b = getPsBucketV40(o);
-    if (!stats[sa]) return;
+    const saPrimary = getOrderSA(o);
+    const sa = stats[saPrimary] ? saPrimary : getOrderSaV40(o);
+    const b = getPsBucket(o);
+    if (!stats[sa] || !stats[sa][b]) return;
+    const effSt = getEffectiveStatus(o);
     stats[sa][b].ord += 1;
     grand[b].ord += 1;
-    if (isPsStatusV40(o)) { stats[sa][b].ps += 1; grand[b].ps += 1; }
-    else if (isOgpStatusV40(o)) { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
+    if (effSt === 'PS') { stats[sa][b].ps += 1; grand[b].ps += 1; }
+    else if (effSt === 'OGP') { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
   });
 
   const cellHtml = (c, isTotal) => {
     const bg = isTotal ? 'ta-subtle font-bold' : '';
-    const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
+    const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
     return `<td class="px-2 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-2 py-1.5 text-center border-r ta-border whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td>`;
   };
 
@@ -4240,7 +4245,7 @@ function renderSaSummaryMatrixV40(orders) {
       tOrd += c.ord; tPs += c.ps; tOgp += c.ogp;
       return cellHtml(c, false);
     }).join('');
-    return `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+    return `<tr class="ta-row transition-colors">
       <td class="sticky left-0 z-10 ta-card px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
       ${cols}
       ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp }, true)}
@@ -4531,7 +4536,7 @@ function renderSaParetoV40(orders) {
     const product = getOrderProductName(o).toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
   });
-  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border bg-white dark:bg-slate-900 shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto PSB IndiHome CREATE non-PDA — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
+  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto PSB IndiHome CREATE non-PDA — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
   KAWAL_V40.saList.forEach((sa, i) => {
     const pool = eligible.filter(o => getOrderSaV40(o) === sa);
     const meta = document.getElementById(`saParetoMeta${i}`);
@@ -4543,8 +4548,13 @@ function renderSaParetoV40(orders) {
       const percentages = rows.map(x => pool.length ? Number((x[1] / pool.length * 100).toFixed(2)) : 0);
       const el = document.getElementById(targetId);
       if (!el) return;
+      const dark = isDarkMode();
+      const gridColor = dark ? '#2d384e' : '#e5eaef';
+      const foreColor = dark ? '#94a3b8' : '#5a6a85';
       kawalSaParetoChartsV40[key] = new ApexCharts(el, {
-        chart: { type: 'bar', height: Math.max(250, rows.length * 29), toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
+        chart: { type: 'bar', height: Math.max(250, rows.length * 29), toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
+        theme: { mode: dark ? 'dark' : 'light' },
+        grid: { borderColor: gridColor, strokeDashArray: 4 },
         series: [{ name: 'Jumlah order', data: rows.map(x => x[1]) }],
         plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '60%' } },
         dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${percentages[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px' } },
