@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" />
   <link rel="apple-touch-icon" href="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <!-- TomSelect (Zero Native Select) -->
   <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet" />
@@ -982,7 +983,7 @@
         <!-- ==================== VIEW 3: ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1) ==================== -->
         <section id="viewOverview" class="hidden space-y-5">
       <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
-      <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border bg-white/90 dark:bg-slate-900/80 px-3 py-2 text-[11px] shadow-sm">
+      <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border ta-card px-3 py-2 text-[11px] shadow-sm">
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-bold uppercase tracking-wider ta-text-muted">Last Data:</span>
           <span id="lastDateBima" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">BIMA: -</span>
@@ -1425,14 +1426,14 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=48"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border ta-border shadow-xl w-full max-w-lg p-5 space-y-4">
+    <div class="ta-card rounded-2xl shadow-xl w-full max-w-lg p-5 space-y-4">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold ta-text-strong"><i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i>Upload Manual FFG &amp; TTR FFG</h3>
-        <button type="button" onclick="closeFfgUploadModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+        <button type="button" onclick="closeFfgUploadModal()" class="ta-text-muted hover:text-[#5d87ff]"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="text-[11px] ta-text-muted">Pilih file Excel KPI PROV (sheet <b>TSEL-FFG</b> &amp; <b>TSEL-FFGNC</b>). Data akan langsung di-upsert ke tabel <code>kpi_ffg</code> &amp; <code>kpi_ffgnc</code> di Supabase.</p>
       <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-lg p-2 ta-subtle" />
