@@ -2450,6 +2450,7 @@ function renderTeamAnalysis() {
   const lblEl = document.getElementById('taPeriodLabel');
   if (lblEl) lblEl.textContent = label;
 
+  const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
   const selSAs = tsTaSA ? tsTaSA.getValue() : [];
   const selCat = taCategory || 'ALL';
   const selRoster = tsTaRoster ? tsTaRoster.getValue() : [];
@@ -2464,10 +2465,30 @@ function renderTeamAnalysis() {
 
   const makeEmptyCats = () => ({ PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 });
 
+  const todayRosterByTek = new Map((todayRoster || []).map(r => [r.teknisi_id, r]));
+  const getTaMemberLabels = (teamId) => {
+    if (taMode !== 'today') {
+      return getTeamMembersList(teamId).map(m => m.nama);
+    }
+    const eff = getEffectiveTeamMembersList(teamId, todayRoster);
+    const scored = eff.map(m => {
+      const rec = todayRosterByTek.get(m.id);
+      const st = rec?.status_hadir ? normalizeRosterStatus(rec.status_hadir) : '';
+      const isPresent = !st || PRESENT_STATUSES.has(st);
+      const home = getTeamByTeknisiId(m.id);
+      const tags = [];
+      if (home && home.id !== teamId) tags.push(`dari ${home.nama_tim}`);
+      if (st && !PRESENT_STATUSES.has(st)) tags.push(st);
+      const label = tags.length > 0 ? `${m.nama} (${tags.join(', ')})` : m.nama;
+      return { label, sortOrder: isPresent ? 0 : 1 };
+    });
+    scored.sort((a, b) => a.sortOrder - b.sortOrder);
+    return scored.map(x => x.label);
+  };
+
   // Siapkan bucket untuk seluruh tim aktif + order unassigned
   const statsMap = new Map();
   allTeams.filter(t => t.is_active !== false).forEach(t => {
-    const members = getTeamMembersList(t.id);
     const roster = getTeamRosterStatus(t.id, todayRoster);
     statsMap.set(t.id, {
       id: t.id,
@@ -2475,7 +2496,7 @@ function renderTeamAnalysis() {
       area: t.homebase_sa,
       sto: t.sto || '',
       mitra: t.mitra || '',
-      members: members.map(m => m.nama),
+      members: getTaMemberLabels(t.id),
       roster: roster,
       byCat: makeEmptyCats(),
       total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
@@ -2502,10 +2523,9 @@ function renderTeamAnalysis() {
   const getOrCreateTeamBucket = (team) => {
     if (!team) return unassigned;
     if (statsMap.has(team.id)) return statsMap.get(team.id);
-    const members = getTeamMembersList(team.id);
     const created = {
       id: team.id, nama: team.nama_tim, area: team.homebase_sa, sto: team.sto || '', mitra: team.mitra || '',
-      members: members.map(m => m.nama), roster: getTeamRosterStatus(team.id, todayRoster),
+      members: getTaMemberLabels(team.id), roster: getTeamRosterStatus(team.id, todayRoster),
       byCat: makeEmptyCats(),
       total: 0, open: 0, openLate: 0, ogp: 0, ps: 0, kendala: 0, canceled: 0,
       cr: 0, bobot: 0, load: 0
@@ -2607,15 +2627,14 @@ function renderTeamAnalysis() {
     if (el) el.textContent = v;
   });
 
-  // Pada mode 'today' (Hari Ini), sembunyikan tim yang libur/ABSEN kecuali dipilih eksplisit di filter Roster
-  const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
+  // Pada mode 'today' (Hari Ini), sembunyikan tim yang libur/ABSEN atau KOSONG tanpa order (mis. teknisi dipindah ke tim lain)
   const hideOffToday = taMode === 'today' && !selRoster.includes('ABSEN');
   let hiddenAbsenCnt = 0;
 
   // Filter & hitung CR% + Bobot PS per Orang Hadir
   let rows = Array.from(statsMap.values()).filter(r => {
     if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
-    if (hideOffToday && r.roster.code === 'ABSEN') {
+    if (hideOffToday && (r.roster.code === 'ABSEN' || (r.roster.code === 'KOSONG' && r.total === 0))) {
       hiddenAbsenCnt++;
       return false;
     }
