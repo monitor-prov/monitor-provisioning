@@ -1784,8 +1784,24 @@ async function gasPost(payloadObj) {
   }
 
   if (action === 'delete_tim') {
-    const { error } = await sbClient.from('master_tim').delete().eq('id', payloadObj.id);
-    if (error) throw new Error(error.message);
+    const timId = payloadObj.id;
+    if (!timId) throw new Error('ID tim tidak ditemukan.');
+
+    // Hapus relasi anggota terlebih dahulu agar tidak meninggalkan mapping yatim
+    // atau bergantung pada konfigurasi ON DELETE CASCADE di database.
+    const { error: memberDeleteError } = await sbClient
+      .from('tim_anggota')
+      .delete()
+      .eq('tim_id', timId);
+    if (memberDeleteError) throw new Error(`Gagal menghapus anggota mapping tim: ${memberDeleteError.message}`);
+
+    // Record roster historis tidak dihapus. Jika FK roster_harian membatasi
+    // penghapusan tim, Supabase akan mengembalikan error yang terlihat oleh admin.
+    const { error: teamDeleteError } = await sbClient
+      .from('master_tim')
+      .delete()
+      .eq('id', timId);
+    if (teamDeleteError) throw new Error(`Mapping anggota sudah dibersihkan, tetapi tim gagal dihapus: ${teamDeleteError.message}`);
     return { status: 'ok' };
   }
 
@@ -2823,12 +2839,17 @@ function switchTeamTab(tab) {
   else renderTeamMappingTable();
 }
 
+function normalizeRosterStatus(value) {
+  const status = String(value || 'HADIR').trim().toUpperCase();
+  return ROSTER_STATUSES.includes(status) ? status : 'HADIR';
+}
+
 function seedRosterDraft(rosterRows) {
   rosterDraftMap = {};
   (rosterRows || []).forEach(r => {
     rosterDraftMap[r.teknisi_id] = {
       tim_id: r.tim_id || null,
-      status_hadir: r.status_hadir || 'HADIR',
+      status_hadir: normalizeRosterStatus(r.status_hadir),
       catatan: r.catatan || ''
     };
   });
@@ -2983,8 +3004,8 @@ function renderRosterTable() {
   activeTeks.forEach(t => {
     const d = rosterDraftMap[t.id];
     if (!d) return;
-    if (d.status_hadir === 'HADIR') cHadir++;
-    else if (d.status_hadir === 'BACKUP') cBackup++;
+    if (normalizeRosterStatus(d.status_hadir) === 'HADIR') cHadir++;
+    else if (normalizeRosterStatus(d.status_hadir) === 'BACKUP') cBackup++;
     else cOff++;
   });
   let cFull = 0, cSolo = 0, cAbsen = 0;
@@ -3035,7 +3056,7 @@ function renderRosterTable() {
       const d = rosterDraftMap[m.teknisi_id] || { status_hadir: '', catatan: '' };
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.teknisi_id}', '${tim.id}', '${sv}')"
-          class="att-btn ${d.status_hadir === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">
           ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
@@ -3071,7 +3092,7 @@ function renderRosterTable() {
       const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${t.id}', '', '${sv}')"
-          class="att-btn ${d.status_hadir === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">${idx === 0 ? '<span class="px-2 py-0.5 rounded ta-subtle border text-[10px] font-bold ta-text-muted">TANPA TIM</span>' : ''}</td>
         <td class="py-2.5 px-3 align-middle ta-text-muted">—</td>
