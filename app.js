@@ -330,8 +330,7 @@ function getSystemStatusInfo(order) {
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
-  const kproMapped = kproRaw ? (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
-  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
+  const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
@@ -4143,7 +4142,7 @@ function getPsBucketV40(o) {
 
 function isOgpStatusV40(o) {
   const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'STARTWORK', 'ACTIVATE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP'].some(k => st.includes(k)));
+  return statuses.some(st => ['VALSTART', 'ACTIVATE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP'].some(k => st.includes(k)));
 }
 
 function isPsStatusV40(o) {
