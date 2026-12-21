@@ -761,7 +761,7 @@ function computeTeamRosterStatus(timId, rosterSource = todayRoster) {
 
   // Hitung anggota mapping + backup eksternal yang hari ini ditempatkan ke timId
   const extraBackup = (rosterSource || []).filter(
-    r => r.tim_id === timId && PRESENT_STATUSES.has(normalizeRosterStatus(r.status_hadir)) && !members.some(m => m.teknisi_id === r.teknisi_id)
+    r => r.tim_id === timId && PRESENT_STATUSES.has(r.status_hadir) && !members.some(m => m.teknisi_id === r.teknisi_id)
   );
 
   let recordedCount = 0;
@@ -770,7 +770,7 @@ function computeTeamRosterStatus(timId, rosterSource = todayRoster) {
     const rec = rosterByTek.get(m.teknisi_id);
     if (rec) {
       recordedCount++;
-      if (PRESENT_STATUSES.has(normalizeRosterStatus(rec.status_hadir))) presentCount++;
+      if (PRESENT_STATUSES.has(rec.status_hadir)) presentCount++;
     }
   });
   presentCount += extraBackup.length;
@@ -852,8 +852,7 @@ function applyTheme(mode) {
   document.documentElement.classList.toggle('dark', mode === 'dark');
   document.documentElement.classList.toggle('light', mode === 'light');
   document.documentElement.dataset.theme = mode;
-  document.body?.classList.toggle('theme-dark', mode === 'dark');
-  document.body?.classList.toggle('theme-light', mode === 'light');
+  document.body?.setAttribute('data-theme', mode);
   document.querySelectorAll('.theme-icon').forEach(ic => {
     ic.className = mode === 'dark' ? 'theme-icon fa-solid fa-sun text-xs text-[#ffae1f]' : 'theme-icon fa-solid fa-moon text-xs';
   });
@@ -1750,7 +1749,7 @@ async function gasPost(payloadObj) {
       tanggal: targetDate,
       teknisi_id: r.teknisi_id,
       tim_id: r.tim_id || null,
-      status_hadir: normalizeRosterStatus(r.status_hadir),
+      status_hadir: r.status_hadir || 'HADIR',
       catatan: r.catatan || null
     }));
     if (toCopy.length > 0) {
@@ -2814,18 +2813,16 @@ function switchTeamTab(tab) {
 }
 
 function normalizeRosterStatus(value) {
-  const raw = String(value ?? '').trim().toUpperCase();
-  return ROSTER_STATUSES.includes(raw) ? raw : '';
+  const status = String(value || '').trim().toUpperCase();
+  return ROSTER_STATUSES.includes(status) ? status : '';
 }
 
 function seedRosterDraft(rosterRows) {
   rosterDraftMap = {};
   (rosterRows || []).forEach(r => {
-    if (!r || !r.teknisi_id) return;
-    rosterDraftMap[String(r.teknisi_id)] = {
+    rosterDraftMap[r.teknisi_id] = {
       tim_id: r.tim_id || null,
-      // NULL/kosong berarti belum dipilih, bukan otomatis HADIR.
-      status_hadir: normalizeRosterStatus(r.status_hadir),
+      status_hadir: r.status_hadir || 'HADIR',
       catatan: r.catatan || ''
     };
   });
@@ -2844,19 +2841,15 @@ async function loadRosterForDate(dateStr) {
 
 function setRosterStatus(tekId, timId, statusVal) {
   if (currentUserRole !== 'admin') return;
-  const key = String(tekId || '');
-  if (!key || !ROSTER_STATUSES.includes(String(statusVal).toUpperCase())) return;
-  const previous = rosterDraftMap[key] || {};
-  rosterDraftMap[key] = {
-    tim_id: timId || previous.tim_id || getTeamByTeknisiId(key)?.id || null,
-    status_hadir: String(statusVal).toUpperCase(),
-    catatan: previous.catatan || ''
-  };
+  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: statusVal, catatan: '' };
+  cur.tim_id = timId || cur.tim_id || null;
+  cur.status_hadir = statusVal;
+  rosterDraftMap[tekId] = cur;
   renderRosterTable();
 }
 
 function setRosterNote(tekId, timId, noteVal) {
-  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: 'HADIR', catatan: '' };
+  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: '', catatan: '' };
   cur.tim_id = timId || cur.tim_id || null;
   cur.catatan = noteVal;
   rosterDraftMap[tekId] = cur;
@@ -2945,10 +2938,10 @@ function renderRosterTable() {
   activeTeks.forEach(t => {
     const d = rosterDraftMap[t.id];
     if (!d) return;
-    const status = normalizeRosterStatus(d.status_hadir);
-    if (status === 'HADIR') cHadir++;
-    else if (status === 'BACKUP') cBackup++;
-    else if (status) cOff++;
+    const st = normalizeRosterStatus(d.status_hadir);
+    if (st === 'HADIR') cHadir++;
+    else if (st === 'BACKUP') cBackup++;
+    else if (st && ['IZIN','SAKIT','CUTI','OFF'].includes(st)) cOff++;
   });
   let cFull = 0, cSolo = 0, cAbsen = 0;
   allTeams.filter(t => t.is_active !== false).forEach(t => {
@@ -2987,11 +2980,11 @@ function renderRosterTable() {
     }
 
     members.forEach((m, idx) => {
-      const d = rosterDraftMap[String(m.teknisi_id)] || { status_hadir: '', catatan: '' };
-      const selectedStatus = normalizeRosterStatus(d.status_hadir);
+      const d = rosterDraftMap[m.teknisi_id] || { status_hadir: '', catatan: '' };
+      d.status_hadir = normalizeRosterStatus(d.status_hadir);
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.teknisi_id}', '${tim.id}', '${sv}')"
-          class="att-btn ${selectedStatus === sv ? 'active-' + sv : ''}" aria-pressed="${selectedStatus === sv ? 'true' : 'false'}">${sv}</button>`).join('');
+          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">
           ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
@@ -3020,11 +3013,11 @@ function renderRosterTable() {
   );
   if (selSAs.length === 0 && unmapped.length > 0) {
     unmapped.forEach((t, idx) => {
-      const d = rosterDraftMap[String(t.id)] || { status_hadir: '', catatan: '' };
-      const selectedStatus = normalizeRosterStatus(d.status_hadir);
+      const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
+      d.status_hadir = normalizeRosterStatus(d.status_hadir);
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${t.id}', '', '${sv}')"
-          class="att-btn ${selectedStatus === sv ? 'active-' + sv : ''}" aria-pressed="${selectedStatus === sv ? 'true' : 'false'}">${sv}</button>`).join('');
+          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">${idx === 0 ? '<span class="px-2 py-0.5 rounded ta-subtle border text-[10px] font-bold ta-text-muted">TANPA TIM</span>' : ''}</td>
         <td class="py-2.5 px-3 align-middle ta-text-muted">—</td>
