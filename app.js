@@ -4493,7 +4493,8 @@ function renderSaSummaryModalTable() {
     const hay = [
       o.sc_normalized, o.customer_name, o.workzone, item.sa, item.bucket,
       getOrderProductName(o), o.package_name, getOrderTeamName(o), o.teknisi_nama,
-      o.kpro_error_code, o.kpro_suberror_code, o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short
+      o.kpro_error_code, o.kpro_suberror_code, o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short,
+      getSlaPriority(o).bucket
     ].join(' ').toLowerCase();
     return hay.includes(q);
   });
@@ -4501,7 +4502,7 @@ function renderSaSummaryModalTable() {
   if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
     return;
   }
 
@@ -4526,6 +4527,9 @@ function renderSaSummaryModalTable() {
       <td class="py-2.5 px-3">
         ${statusBadge(stInfo.status)}
         <div class="text-[10px] ta-text-muted font-mono mt-0.5 tabular-nums">${fmtDate(stInfo.status === 'PS' ? getEffectivePsDate(o) : getEffectiveStatusDate(o))}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        ${stInfo.status !== 'PS' ? formatSLA(o) : '<span class="ta-text-muted opacity-40">-</span>'}
       </td>
       <td class="py-2.5 px-3">
         <div class="font-semibold ta-text-strong">${esc(getOrderProductName(o) || '-')}</div>
