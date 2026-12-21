@@ -4420,7 +4420,7 @@ function renderSaSummaryMatrixV40(orders) {
       `<button type="button" onclick="if(${brProg}>0) openSaSummaryModal('ALL','ALL','ps')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#13deb9] transition ${brProg > 0 ? 'cursor-pointer' : 'cursor-default'}">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total PS &amp; OGP</span>
-          ${brOgp > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 tabular-nums">+${brOgp} OGP</span>` : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-green text-[#0fa98c]">Aktual</span>`}
+          ${brOgp > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#49beff]/15 text-[#0e88c2] tabular-nums" title="${brOgp} order OGP / Proses Create">+${brOgp}</span>` : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-green text-[#0fa98c]">Aktual</span>`}
         </div>
         <div class="flex items-baseline gap-2 leading-none">
           <span class="text-xl font-extrabold text-[#0fa98c] tabular-nums">${brPs}</span>
@@ -4488,22 +4488,22 @@ function renderSaSummaryMatrixV40(orders) {
 
     const subHeadersHtml = visibleBuckets.map((b, idx) => {
       const altCls = idx % 2 === 1 ? 'sa-grp-alt' : '';
-      return `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[40px] ${altCls}">Ord</th>` +
-             `<th class="px-1.5 py-1.5 text-center font-semibold text-[#0fa98c] border-b ta-border min-w-[46px] ${altCls}">PS</th>` +
-             `<th class="px-1.5 py-1.5 text-center font-semibold text-[#d98a00] border-r border-b ta-border min-w-[40px] ${altCls}">Kdl</th>`;
+      return `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[38px] ${altCls}">Ord</th>` +
+             `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[44px] ${altCls}">PS</th>` +
+             `<th class="px-1.5 py-1.5 text-center font-semibold border-r border-b ta-border min-w-[38px] ${altCls}">Kdl</th>`;
     }).join('');
 
     thead.innerHTML = `
       <tr>
         <th rowspan="2" class="sa-sticky-left px-4 py-2.5 text-left font-bold border-b ta-border min-w-[148px] ta-text-strong">Service Area</th>
         ${groupHeadersHtml}
-        <th colspan="3" class="sa-sticky-tot-head px-2 py-2 text-center font-bold ta-text-strong border-b ta-border border-t-2 border-t-[#5d87ff] whitespace-nowrap">${totalColLabel}</th>
+        <th colspan="3" class="sa-sticky-tot-head px-2 py-2 text-center font-bold ta-text-strong border-b ta-border border-t-2 border-t-slate-400 whitespace-nowrap">${totalColLabel}</th>
       </tr>
       <tr class="text-[9.5px]">
         ${subHeadersHtml}
         <th class="sa-sticky-tot-ord px-1.5 py-1.5 text-center font-semibold border-b ta-border">Ord</th>
-        <th class="sa-sticky-tot-ps px-1.5 py-1.5 text-center font-semibold text-[#0fa98c] border-b ta-border">PS</th>
-        <th class="sa-sticky-tot-kdl px-1.5 py-1.5 text-center font-semibold text-[#d98a00] border-b ta-border">Kdl</th>
+        <th class="sa-sticky-tot-ps px-1.5 py-1.5 text-center font-semibold border-b ta-border">PS</th>
+        <th class="sa-sticky-tot-kdl px-1.5 py-1.5 text-center font-semibold border-b ta-border">Kdl</th>
       </tr>`;
   }
 
@@ -4523,25 +4523,23 @@ function renderSaSummaryMatrixV40(orders) {
     const strongCls = (isTotalCol || isGrandRow) ? 'font-bold' : 'font-semibold';
 
     const ordBtn = c.ord > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="Lihat ${c.ord} order • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-md border border-[#5d87ff]/25 bg-[#5d87ff]/10 text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white ${strongCls} text-[10.5px] transition cursor-pointer tabular-nums">${c.ord}</button>`
-      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="Lihat ${c.ord} order • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded ta-text-strong hover:bg-[#5d87ff]/12 hover:text-[#5d87ff] ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.ord}</button>`
+      : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     const psTotal = (c.ps || 0) + (c.ogp || 0);
     const psBtn = psTotal > 0
       ? (() => {
+          const psTextCls = isTotalCol ? 'text-[#0fa98c]' : (c.ps > 0 ? 'ta-text-strong' : 'ta-text-muted opacity-60');
           const ogpTag = c.ogp > 0
-            ? `<span class="px-1 py-[1px] rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[8.5px] font-bold leading-tight">OGP ${c.ogp}</span>`
+            ? `<span class="px-1 py-[1px] rounded bg-[#49beff]/15 text-[#0e88c2] text-[9px] font-bold leading-tight">+${c.ogp}</span>`
             : '';
-          const basePill = c.ps > 0
-            ? `border-[#13deb9]/30 bg-[#13deb9]/10 text-[#0fa98c] hover:bg-[#13deb9] hover:text-[#0b2e28]`
-            : `border-[#49beff]/35 bg-[#49beff]/10 text-[#0e88c2] hover:bg-[#49beff] hover:text-[#082436]`;
-          return `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" title="Lihat PS ${c.ps || 0} &amp; OGP ${c.ogp || 0} • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center gap-1 min-w-[26px] px-1.5 py-0.5 rounded-md border ${basePill} ${strongCls} text-[10.5px] transition cursor-pointer whitespace-nowrap tabular-nums">${c.ps || 0}${ogpTag}</button>`;
+          return `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" title="Lihat PS ${c.ps || 0} &amp; OGP ${c.ogp || 0} • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center gap-1 min-w-[24px] px-1.5 py-0.5 rounded ${psTextCls} hover:bg-[#13deb9]/12 hover:text-[#0fa98c] ${strongCls} text-[11px] transition cursor-pointer whitespace-nowrap tabular-nums"><span>${c.ps || 0}</span>${ogpTag}</button>`;
         })()
-      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
+      : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     const kdlBtn = c.kdl > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="Lihat ${c.kdl} kendala • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-md border border-[#ffae1f]/35 bg-[#ffae1f]/15 text-[#d98a00] hover:bg-[#ffae1f] hover:text-[#2b1d00] font-bold text-[10.5px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
-      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="Lihat ${c.kdl} kendala • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[#d98a00] hover:bg-[#ffae1f]/15 ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
+      : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     return `<td class="${ordColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${ordBtn}</td>` +
            `<td class="${psColCls} ${altCls} ${topBorder} px-1 ${padY} text-center whitespace-nowrap border-b ta-border">${psBtn}</td>` +

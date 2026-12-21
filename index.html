@@ -387,39 +387,39 @@
         position: sticky;
         right: 0;
         z-index: 25;
-        width: 178px;
-        min-width: 178px;
+        width: 162px;
+        min-width: 162px;
         background-color: var(--bg-subtle);
         border-left: 1px solid var(--border-color);
         box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
       }
       table.sa-matrix-table .sa-sticky-tot-ord {
         position: sticky;
-        right: 128px;
+        right: 114px;
         z-index: 15;
-        width: 50px;
-        min-width: 50px;
-        max-width: 50px;
+        width: 48px;
+        min-width: 48px;
+        max-width: 48px;
         background-color: var(--bg-subtle);
         border-left: 1px solid var(--border-color);
         box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
       }
       table.sa-matrix-table .sa-sticky-tot-ps {
         position: sticky;
-        right: 46px;
+        right: 44px;
         z-index: 15;
-        width: 82px;
-        min-width: 82px;
-        max-width: 82px;
+        width: 70px;
+        min-width: 70px;
+        max-width: 70px;
         background-color: var(--bg-subtle);
       }
       table.sa-matrix-table .sa-sticky-tot-kdl {
         position: sticky;
         right: 0;
         z-index: 15;
-        width: 46px;
-        min-width: 46px;
-        max-width: 46px;
+        width: 44px;
+        min-width: 44px;
+        max-width: 44px;
         background-color: var(--bg-subtle);
       }
       table.sa-matrix-table thead th.sa-sticky-tot-ord,
@@ -1133,12 +1133,12 @@
         <div id="saSummaryStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 border-b ta-border"></div>
 
         <!-- Legend Bar -->
-        <div class="px-5 py-2 border-b ta-border flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold ta-text-muted">
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#5d87ff]"></span>Ord (Order)</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>PS</span>
-            <span class="inline-flex items-center gap-1.5"><span class="px-1 py-[1px] rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[8.5px] font-bold">OGP</span>Proses Create</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ffae1f]"></span>Kdl (Kendala)</span>
+        <div class="px-5 py-2 border-b ta-border flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium ta-text-muted">
+          <div class="flex flex-wrap items-center gap-3.5">
+            <span class="inline-flex items-center gap-1"><strong class="ta-text-strong">Ord</strong> Order</span>
+            <span class="inline-flex items-center gap-1"><strong class="text-[#0fa98c]">PS</strong> Selesai</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1 py-[1px] rounded bg-[#49beff]/15 text-[#0e88c2] text-[9px] font-bold tabular-nums">+N</span>OGP / Proses Create</span>
+            <span class="inline-flex items-center gap-1"><strong class="text-[#d98a00]">Kdl</strong> Kendala</span>
           </div>
           <span id="saMatrixColInfo" class="tabular-nums opacity-80">-</span>
         </div>
@@ -1549,7 +1549,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
