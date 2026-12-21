@@ -1161,7 +1161,7 @@ function getCardFilterLabel(cf) {
   }
   if (cf.type === 'kendala_today') return 'Kendala';
   if (cf.type === 'kendala_sub_today') return `Kendala • ${cf.value}`;
-  if (cf.type === 'ta_status') return `Analisa Tim${cf.value ? ' • ' + cf.value : ''}`;
+  if (cf.type === 'ta_status') return `Analisa Tim${cf.periodLabel ? ' (' + cf.periodLabel + ')' : ''}${cf.value ? ' • ' + cf.value : ''}`;
   return '';
 }
 
@@ -2784,6 +2784,8 @@ function renderTeamAnalysis() {
 
 function drilldownTeam(encodedTeam, statusVal) {
   const teamKey = decodeURIComponent(encodedTeam);
+  const { start, end, label } = getTaPeriodBounds();
+  const selTaSAs = tsTaSA ? tsTaSA.getValue() : [];
   suppressFilterEvents = true;
   try {
     [tsYear, tsMonth, tsSA, tsWz, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
@@ -2792,9 +2794,17 @@ function drilldownTeam(encodedTeam, statusVal) {
     document.getElementById('btnClearDateRange')?.classList.add('hidden');
     document.getElementById('searchInput').value = '';
     syncAllSearchClearBtns();
+    if (tsSA && selTaSAs.length > 0) tsSA.setValue(selTaSAs, true);
     if (tsTim) tsTim.setValue([teamKey], true);
 
-    activeCardFilter = { type: 'ta_status', value: statusVal || '', teamKey: teamKey };
+    activeCardFilter = {
+      type: 'ta_status',
+      value: statusVal || '',
+      teamKey: teamKey,
+      start: start ? start.getTime() : null,
+      end: end ? end.getTime() : null,
+      periodLabel: label || ''
+    };
 
     const cat = taCategory || 'ALL';
     currentCategory = cat;
@@ -3622,19 +3632,52 @@ function getFilteredOrders() {
       const cf = activeCardFilter;
       if (cf.type === 'ta_status') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
+        const taStart = cf.start ? new Date(cf.start) : null;
+        const taEnd = cf.end ? new Date(cf.end) : null;
+        const inTaRange = (isoStr) => {
+          if (!taStart || !taEnd) return true;
+          if (!isoStr) return false;
+          const d = new Date(isoStr);
+          return !isNaN(d) && d >= taStart && d <= taEnd;
+        };
+        const taStartYMD = taStart ? toLocalYMD(taStart) : '';
+        const taEndYMD = taEnd ? toLocalYMD(taEnd) : '';
+        const ymdInTaRange = (ymdStr) => {
+          if (!taStartYMD || !taEndYMD) return true;
+          const s = String(ymdStr || '').slice(0, 10);
+          return Boolean(s) && s >= taStartYMD && s <= taEndYMD;
+        };
+
+        const curSt = getTeamAnalysisStatus(o);
+        let includeCurrent = false;
+        if (curSt === 'OPEN' || curSt === 'OGP') {
+          includeCurrent = true;
+        } else if (curSt === 'PS') {
+          includeCurrent = inTaRange(getEffectivePsDate(o) || o.date_created);
+        } else {
+          includeCurrent = inTaRange(o.updated_at) || inTaRange(getEffectiveStatusDate(o) || o.date_created);
+        }
+
         const tk = cf.teamKey || '';
         const curMatch = tk === '__UNASSIGNED__' ? !timName : (!tk || timName === tk);
-        if (curMatch) {
-          if (cf.value && getTeamAnalysisStatus(o) !== cf.value) return false;
-        } else {
-          // Cek apakah SC ini pernah dipegang tim tersebut di histori carry-over
-          const histMatch = (timHistoryByScMap.get(o.sc_normalized) || []).some(h => {
+        const histInPeriod = (timHistoryByScMap.get(o.sc_normalized) || []).filter(h => ymdInTaRange(h.tanggal));
+
+        if (!includeCurrent && histInPeriod.length === 0) return false;
+
+        if (curMatch && includeCurrent) {
+          if (cf.value && curSt !== cf.value) return false;
+        } else if (tk !== '__UNASSIGNED__') {
+          // Cek apakah SC ini pernah dipegang tim tersebut di histori carry-over pada periode terpilih
+          const histMatch = histInPeriod.some(h => {
             if (resolveHistoryTeamName(h) !== tk) return false;
             if (!cf.value) return true;
-            const rs = String(h.status_snapshot || 'OPEN').toUpperCase();
-            return (rs === 'BELUM PI' ? 'OPEN' : rs) === cf.value;
+            const rs = String(h.status_snapshot || 'KENDALA').trim().toUpperCase();
+            const normSnap = rs === 'BELUM PI' ? 'OPEN' : (rs === 'PS' ? 'KENDALA' : rs);
+            return normSnap === cf.value;
           });
           if (!histMatch) return false;
+        } else {
+          return false;
         }
       } else if (cf.type === 'sisa_open') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
