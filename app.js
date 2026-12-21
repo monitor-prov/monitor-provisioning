@@ -426,6 +426,8 @@ function getEffectivePsDate(order) {
   const effStatus = getEffectiveStatus(order);
   if (effStatus !== 'PS') return null;
   const sysInfo = getSystemStatusInfo(order);
+  const kproSt = String(order.status_kpro || '').trim().toUpperCase();
+  if ((kproSt === 'COMPWORK' || kproSt === 'COMPLETE') && order.status_date_kpro) return order.status_date_kpro;
   if (order.ps_date_kpro) return order.ps_date_kpro;
   if (order.ps_date_xpro) return order.ps_date_xpro;
   if (sysInfo.status === 'PS' && order.status_date) return order.status_date;
@@ -3502,10 +3504,10 @@ function renderOverviewAnalytics() {
     console.error('Chart render error:', err);
   }
   // Perubahan filter bulan/tahun harus langsung memperbarui KPI dan Pareto.
-  const sourceOrders = window.__kawalAllOrdersV40 || allOrders || [];
-  renderSaSummaryMatrixV40(allOrders);
+  const sourceOrders = allOrders || window.__kawalAllOrdersV40 || [];
+  renderSaSummaryMatrixV40(sourceOrders);
   const periodOrders = getAnalyticsPeriodOrdersV45(sourceOrders);
-  renderKpiProvTableV40(periodOrders);
+  renderKpiProvTableV40(sourceOrders);
   renderSaParetoV40(periodOrders);
 }
 
@@ -4230,12 +4232,12 @@ function isOgpStatusV40(o) {
 
 function isPsStatusV40(o) {
   const statuses = [o.status_wo, o.status_kpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => st === 'COMPWORK' || st === 'PS' || st === 'COMPLETED');
+  return statuses.some(st => st === 'COMPWORK' || st === 'COMPLETE' || st === 'PS' || st === 'COMPLETED');
 }
 
 function shouldSuppressBelumWorkfailV40(o) {
   const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'ACTIVATE', 'COMPWORK', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'PI ULANG', 'PIULANG', 'REPI'].some(k => st.includes(k)));
+  return statuses.some(st => ['VALSTART', 'ACTIVATE', 'COMPWORK', 'COMPLETE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'PI ULANG', 'PIULANG', 'REPI'].some(k => st.includes(k)));
 }
 
 function getOrderSaV40(o) {
@@ -4358,22 +4360,42 @@ function toggleKpiSaV40(sa) {
   renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
 }
 
-function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey) {
+function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStart = null, periodEnd = null) {
   const base = reportingMonthKey ? new Date(`${reportingMonthKey}-01T12:00:00`) : new Date();
   base.setMonth(base.getMonth() - 2);
   const monthKey = `${base.getFullYear()}-${String(base.getMonth()+1).padStart(2,'0')}`;
-  const eligibleCreate = (orders || []).filter(o => {
+
+  const inPeriod = (val) => {
+    if (!periodStart || !periodEnd) return true;
+    if (!val) return false;
+    const d = new Date(val);
+    return !isNaN(d) && d >= periodStart && d <= periodEnd;
+  };
+
+  const eligibleBase = (orders || []).filter(o => {
+    if (!isKproIndihome(o)) return false;
     const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
     const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA');
   });
-  const psOrders = eligibleCreate.filter(o => String(o.status_kpro || o.status_wo || o.raw_status || '').toUpperCase() === 'COMPWORK');
+
+  // RE: berpatokan pada DATECREATED di periode bulan berjalan (STATUS ALL)
+  const eligibleCreate = eligibleBase.filter(o => inPeriod(o.date_created));
+
+  // PS: berpatokan pada STATUSDATE di periode bulan berjalan, status COMPWORK atau COMPLETE
+  const psOrders = eligibleBase.filter(o => {
+    const st = String(o.status_kpro || o.status_wo || o.raw_status || '').trim().toUpperCase();
+    if (st !== 'COMPWORK' && st !== 'COMPLETE') return false;
+    const psDate = o.status_date_kpro || o.status_date || o.ps_date_kpro || o.ps_date;
+    return inPeriod(psDate);
+  });
+
   const orderDuration = (o) => {
     const directRaw = o.durasi_tti ?? o.kpi_durasi ?? o.sla_elapsed_hours;
     const direct = Number(directRaw);
     if (directRaw !== null && directRaw !== undefined && directRaw !== '' && Number.isFinite(direct) && direct >= 0) return direct;
     const a = new Date(o.date_created || o.booking_date || o.effective_booking_date || '').getTime();
-    const b = new Date(o.ps_date_kpro || o.ps_date || o.status_date || '').getTime();
+    const b = new Date(o.status_date_kpro || o.status_date || o.ps_date_kpro || o.ps_date || '').getTime();
     return a > 0 && b >= a ? (b-a)/3600000 : null;
   };
   const ttiComply = psOrders.filter(o => { const d = orderDuration(o); return d !== null && d <= 72; }).length;
@@ -4448,14 +4470,20 @@ function renderKpiProvTableV40(orders) {
   };
 
   const now = new Date();
-  const reportMonthKey = `${Number(tsOvYear?.getValue() || now.getFullYear())}-${String(Number(tsOvMonth?.getValue() || now.getMonth()+1)).padStart(2,'0')}`;
+  const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
+  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
+  const isCurMonth = selYear === now.getFullYear() && selMonth === (now.getMonth() + 1);
+  const lastDay = isCurMonth ? Math.max(1, now.getDate() - 1) : new Date(selYear, selMonth, 0).getDate();
+  const periodStart = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
+  const periodEnd = new Date(selYear, selMonth - 1, lastDay, 23, 59, 59, 999);
+  const reportMonthKey = `${selYear}-${String(selMonth).padStart(2,'0')}`;
   let html = '';
 
   KAWAL_V40.saList.forEach(sa => {
     const saOrders = (orders || []).filter(o => getOrderSaV40(o) === sa);
     const saFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === sa);
     const saFfgnc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === sa);
-    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey);
+    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey, periodStart, periodEnd);
     const open = !!KAWAL_V40.expandedSa[sa];
 
     html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer ta-subtle hover:opacity-80 font-semibold">
@@ -4473,7 +4501,7 @@ function renderKpiProvTableV40(orders) {
         const sOrd = saOrders.filter(o => String(o.sto || o.workzone || '').toUpperCase().trim() === sto);
         const sFfg = saFfg.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
         const sNc = saFfgnc.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
-        const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey);
+        const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey, periodStart, periodEnd);
         html += `<tr class="text-[10.5px] ta-row-hover">
           <td class="px-3 py-1.5 pl-7 border-r ta-border ta-text-muted">${sto}</td>
           <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td>${kpiCell(sk.ttiReal, sk.ttiAch < 100, 'py-1.5')}${kpiCell(sk.ttiAch, sk.ttiAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
@@ -4797,7 +4825,7 @@ async function loadKawalV40Extras(orders) {
   renderLastDatesV40(orders);
   renderSaSummaryMatrixV40(orders);
   const periodOrders = getAnalyticsPeriodOrdersV45(orders);
-  renderKpiProvTableV40(periodOrders);
+  renderKpiProvTableV40(orders);
   renderSaParetoV40(periodOrders);
 }
 
