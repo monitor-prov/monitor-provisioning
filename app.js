@@ -1356,6 +1356,7 @@ function initKeyboardShortcuts() {
       closeEditDrawer();
       closeTeamModal();
       closeSaSummaryModal();
+      closeParetoDetailModal();
       toggleMobileSidebar(false);
     }
   });
@@ -3472,39 +3473,8 @@ function renderOverviewAnalytics() {
     chartStatusDonut.render();
 
     if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
-    const globalGrouped = buildGroupedParetoDataV40(ovOrders);
     if (chartErrorCodePareto) { chartErrorCodePareto.destroy(); chartErrorCodePareto = null; }
-    chartErrorCodePareto = new ApexCharts(document.querySelector('#chartErrorCodePareto'), {
-      chart: { ...baseChart, type: 'bar', height: Math.max(280, globalGrouped.items.length * 30 + 40) },
-      theme: { mode: dark ? 'dark' : 'light' },
-      series: [{ name: 'Jumlah', data: globalGrouped.seriesData }],
-      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%', distributed: false } },
-      dataLabels: {
-        enabled: true,
-        textAnchor: 'start',
-        offsetX: 6,
-        formatter: (v, opts) => {
-          const item = globalGrouped.items[opts.dataPointIndex];
-          return item ? `${v} (${item.pct}%)` : `${v}`;
-        },
-        style: { fontSize: '10px', fontWeight: 600, colors: [dark ? '#eaeff4' : '#2a3547'] }
-      },
-      tooltip: {
-        y: {
-          formatter: (v, opts) => {
-            const item = globalGrouped.items[opts.dataPointIndex];
-            if (!item) return `${v} order`;
-            return `${v} order • ${item.pct}% dari ${globalGrouped.totalOrders} order`;
-          }
-        }
-      },
-      xaxis: { axisBorder: { color: gridColor } },
-      yaxis: { labels: { maxWidth: 260, style: { fontSize: '11px' } } },
-      grid: { borderColor: gridColor, strokeDashArray: 4 },
-      legend: { show: false },
-      noData: { text: 'Tidak ada data', style: { color: foreColor } }
-    });
-    chartErrorCodePareto.render();
+    renderGlobalParetoV40(ovOrders);
   } catch (err) {
     console.error('Chart render error:', err);
   }
@@ -5058,9 +5028,39 @@ async function processFfgExcelUpload() {
   }
 }
 
+KAWAL_V40.paretoScaleMode = 'pct'; // 'pct' | 'count'
+KAWAL_V40.paretoCollapsed = {};    // key: `${scopeKey}::${errName}` -> true
+KAWAL_V40.paretoDatasets = {};     // key: `${scopeKey}::${errName}` or `${scopeKey}::${errName}::${subName}` -> { title, scopeLabel, isSub, totalOrders, pct, orders }
+KAWAL_V40.paretoLastGlobalOrders = [];
+KAWAL_V40.paretoLastSaOrders = [];
+KAWAL_V40.paretoModalState = { rows: [], title: '', subtitle: '', isSub: false };
+
+function setParetoScaleMode(mode) {
+  KAWAL_V40.paretoScaleMode = mode === 'count' ? 'count' : 'pct';
+  document.querySelectorAll('.pareto-scale-btn').forEach(btn => {
+    const isAct = btn.dataset.pscale === KAWAL_V40.paretoScaleMode;
+    btn.className = isAct
+      ? 'pareto-scale-btn px-2 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
+      : 'pareto-scale-btn px-2 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+  });
+  renderGlobalParetoV40(KAWAL_V40.paretoLastGlobalOrders || []);
+  renderSaParetoV40(KAWAL_V40.paretoLastSaOrders || []);
+}
+
+function toggleParetoGroup(encodedKey) {
+  const key = decodeURIComponent(encodedKey);
+  KAWAL_V40.paretoCollapsed[key] = !KAWAL_V40.paretoCollapsed[key];
+  if (key.startsWith('GLOBAL::')) {
+    renderGlobalParetoV40(KAWAL_V40.paretoLastGlobalOrders || []);
+  } else {
+    renderSaParetoV40(KAWAL_V40.paretoLastSaOrders || []);
+  }
+}
+
 function buildGroupedParetoDataV40(pool) {
   const totalOrders = (pool || []).length;
   const errMap = new Map();
+  let totalKendalaOrders = 0;
 
   (pool || []).forEach(o => {
     const effSt = getEffectiveStatus(o);
@@ -5068,115 +5068,313 @@ function buildGroupedParetoDataV40(pool) {
     const err = String(o.kpro_error_code || '').trim();
     const sub = String(o.kpro_suberror_code || '').trim();
     if (!err && !sub) return;
+    totalKendalaOrders += 1;
     const errKey = err || 'TANPA ERROR CODE';
-    if (!errMap.has(errKey)) errMap.set(errKey, { count: 0, subs: new Map() });
+    if (!errMap.has(errKey)) errMap.set(errKey, { count: 0, orders: [], subs: new Map() });
     const entry = errMap.get(errKey);
     entry.count += 1;
+    entry.orders.push(o);
     if (sub) {
-      entry.subs.set(sub, (entry.subs.get(sub) || 0) + 1);
+      if (!entry.subs.has(sub)) entry.subs.set(sub, { count: 0, orders: [] });
+      const subEntry = entry.subs.get(sub);
+      subEntry.count += 1;
+      subEntry.orders.push(o);
     }
   });
 
   const sortedErrors = Array.from(errMap.entries()).sort((a, b) => b[1].count - a[1].count);
-  const items = [];
-  sortedErrors.forEach(([errName, info]) => {
+  const groups = sortedErrors.map(([errName, info]) => {
     const errPct = totalOrders ? Number(((info.count / totalOrders) * 100).toFixed(2)) : 0;
-    items.push({ label: errName, count: info.count, pct: errPct, isParent: true });
-
-    const sortedSubs = Array.from(info.subs.entries()).sort((a, b) => b[1] - a[1]);
-    sortedSubs.forEach(([subName, subCount]) => {
-      const subPct = totalOrders ? Number(((subCount / totalOrders) * 100).toFixed(2)) : 0;
-      items.push({ label: `  - ${subName}`, count: subCount, pct: subPct, isParent: false });
-    });
+    const subs = Array.from(info.subs.entries())
+      .sort((a, b) => b[1].count - a[1].count)
+      .map(([subName, subInfo]) => ({
+        name: subName,
+        count: subInfo.count,
+        pct: totalOrders ? Number(((subInfo.count / totalOrders) * 100).toFixed(2)) : 0,
+        orders: subInfo.orders
+      }));
+    return { name: errName, count: info.count, pct: errPct, orders: info.orders, subs };
   });
 
-  const seriesData = items.map(it => ({
-    x: it.label,
-    y: it.count,
-    fillColor: it.isParent ? '#fa896b' : '#ffae1f'
-  }));
+  const maxCount = groups.reduce((m, g) => Math.max(m, g.count), 0);
+  const maxPct = groups.reduce((m, g) => Math.max(m, g.pct), 0);
+  const kendalaPct = totalOrders ? Number(((totalKendalaOrders / totalOrders) * 100).toFixed(1)) : 0;
 
-  return { totalOrders, items, seriesData };
+  return { totalOrders, totalKendalaOrders, kendalaPct, maxCount, maxPct, groups };
+}
+
+function renderParetoTreeHtmlV40(grouped, scopeKey, scopeLabel, scaleMaxCount, scaleMaxPct) {
+  if (!grouped || grouped.groups.length === 0) {
+    const msg = grouped && grouped.totalOrders > 0 ? 'Tidak ada data kendala pada periode ini.' : 'Tidak ada data.';
+    return `<div class="py-10 text-center text-xs ta-text-muted">${msg}</div>`;
+  }
+
+  const mode = KAWAL_V40.paretoScaleMode || 'pct';
+  const denom = mode === 'pct' ? Math.max(0.01, scaleMaxPct || grouped.maxPct || 1) : Math.max(1, scaleMaxCount || grouped.maxCount || 1);
+  const barWidthPct = (val) => {
+    if (!val || val <= 0) return 0;
+    return Math.min(100, Math.max(3, (val / denom) * 100));
+  };
+
+  const fmtPct = (v) => `${Number(v || 0).toFixed(2)}%`;
+
+  const headerHtml = `
+    <div class="pareto-grid-row px-4 py-2 ta-subtle border-b ta-border text-[9.5px] font-bold uppercase tracking-wider ta-text-muted">
+      <div>Kendala / Sub-Kendala</div>
+      <div></div>
+      <div class="text-right">Jumlah</div>
+      <div class="text-right">%</div>
+    </div>`;
+
+  const bodyHtml = grouped.groups.map(g => {
+    const errKey = `${scopeKey}::${g.name}`;
+    const errKeyEnc = encodeURIComponent(errKey);
+    const isSingleIdenticalSub = g.subs.length === 1 && g.subs[0].count === g.count;
+    const hasExpandableSubs = g.subs.length > 0 && !isSingleIdenticalSub;
+    const isCollapsed = !!KAWAL_V40.paretoCollapsed[errKey];
+
+    // Simpan dataset untuk click-to-drilldown
+    KAWAL_V40.paretoDatasets[errKey] = {
+      title: isSingleIdenticalSub ? `${g.name} — ${g.subs[0].name}` : g.name,
+      scopeLabel,
+      isSub: false,
+      totalOrders: grouped.totalOrders,
+      pct: g.pct,
+      orders: g.orders
+    };
+
+    const parentVal = mode === 'pct' ? g.pct : g.count;
+    const parentW = barWidthPct(parentVal);
+
+    const toggleIconHtml = hasExpandableSubs
+      ? `<button type="button" onclick="event.stopPropagation(); toggleParetoGroup('${errKeyEnc}')" title="${isCollapsed ? 'Tampilkan sub-error' : 'Sembunyikan sub-error'}"
+           class="w-4 h-4 rounded hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] inline-flex items-center justify-center shrink-0 transition cursor-pointer">
+           <i class="fa-solid ${isCollapsed ? 'fa-caret-right' : 'fa-caret-down'} text-[10px]"></i>
+         </button>`
+      : `<span class="w-4 h-4 inline-flex items-center justify-center shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-[#fa896b]"></span></span>`;
+
+    const compactSubHtml = isSingleIdenticalSub
+      ? `<div class="text-[10px] ta-text-muted font-normal truncate pl-5 mt-0.5" title="${esc(g.subs[0].name)}">${esc(g.subs[0].name)}</div>`
+      : '';
+
+    const parentRowHtml = `
+      <div onclick="openParetoDetailModal('${errKeyEnc}')" role="button" tabindex="0"
+        title="Klik untuk lihat ${g.count} order (${fmtPct(g.pct)} dari ${grouped.totalOrders} order)"
+        class="pareto-grid-row px-4 py-2 ta-row transition-colors cursor-pointer group">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1 min-w-0">
+            ${toggleIconHtml}
+            <span class="text-[11px] font-bold ta-text-strong group-hover:text-[#5d87ff] truncate transition">${esc(g.name)}</span>
+          </div>
+          ${compactSubHtml}
+        </div>
+        <div class="h-2.5 w-full rounded-full pareto-track overflow-hidden">
+          <div class="h-full rounded-full bg-[#fa896b] transition-all duration-300" style="width:${parentW.toFixed(1)}%"></div>
+        </div>
+        <div class="text-right font-mono text-[11px] font-bold ta-text-strong tabular-nums">${g.count}</div>
+        <div class="text-right font-mono text-[11px] font-bold ta-text-strong tabular-nums">${fmtPct(g.pct)}</div>
+      </div>`;
+
+    let childrenHtml = '';
+    if (hasExpandableSubs && !isCollapsed) {
+      childrenHtml = `<div class="pb-1.5">${g.subs.map(s => {
+        const subKey = `${scopeKey}::${g.name}::${s.name}`;
+        const subKeyEnc = encodeURIComponent(subKey);
+        KAWAL_V40.paretoDatasets[subKey] = {
+          title: `${g.name} • ${s.name}`,
+          scopeLabel,
+          isSub: true,
+          totalOrders: grouped.totalOrders,
+          pct: s.pct,
+          orders: s.orders
+        };
+        const subVal = mode === 'pct' ? s.pct : s.count;
+        const subW = barWidthPct(subVal);
+        return `
+          <div onclick="openParetoDetailModal('${subKeyEnc}')" role="button" tabindex="0"
+            title="Klik untuk lihat ${s.count} order (${fmtPct(s.pct)} dari ${grouped.totalOrders} order)"
+            class="pareto-grid-row px-4 py-1.5 ta-row transition-colors cursor-pointer group">
+            <div class="min-w-0 pl-2">
+              <div class="pareto-tree-branch">
+                <div class="pareto-tree-child text-[10.5px] font-medium ta-text-muted group-hover:text-[#5d87ff] truncate transition" title="${esc(s.name)}">${esc(s.name)}</div>
+              </div>
+            </div>
+            <div class="h-2 w-full rounded-full pareto-track overflow-hidden">
+              <div class="h-full rounded-full bg-[#ffae1f] transition-all duration-300" style="width:${subW.toFixed(1)}%"></div>
+            </div>
+            <div class="text-right font-mono text-[10.5px] font-medium ta-text-muted group-hover:ta-text-strong tabular-nums">${s.count}</div>
+            <div class="text-right font-mono text-[10.5px] font-medium ta-text-muted tabular-nums">${fmtPct(s.pct)}</div>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    return `<div class="border-b ta-border last:border-b-0">${parentRowHtml}${childrenHtml}</div>`;
+  }).join('');
+
+  return `${headerHtml}<div class="divide-y ta-border">${bodyHtml}</div>`;
+}
+
+function renderGlobalParetoV40(ovOrders) {
+  const host = document.getElementById('chartErrorCodePareto');
+  const badge = document.getElementById('globalParetoBadge');
+  if (!host) return;
+
+  KAWAL_V40.paretoLastGlobalOrders = ovOrders || [];
+  const grouped = buildGroupedParetoDataV40(ovOrders || []);
+
+  if (badge) {
+    badge.textContent = `${grouped.totalKendalaOrders} kendala / ${grouped.totalOrders} order (${grouped.kendalaPct}%)`;
+  }
+  host.innerHTML = renderParetoTreeHtmlV40(grouped, 'GLOBAL', 'Semua Service Area', grouped.maxCount, grouped.maxPct);
 }
 
 const kawalSaParetoChartsV40 = {};
 function renderSaParetoV40(orders) {
   const host = document.getElementById('saParetoContainer');
-  if (!host || typeof ApexCharts === 'undefined') return;
+  if (!host) return;
   Object.values(kawalSaParetoChartsV40).forEach(c => { try { c.destroy(); } catch (_) {} });
   Object.keys(kawalSaParetoChartsV40).forEach(k => delete kawalSaParetoChartsV40[k]);
+
+  KAWAL_V40.paretoLastSaOrders = orders || [];
+
   const eligible = (orders || []).filter(o => {
     const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
     const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
     const product = getOrderProductName(o).toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
   });
-  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `
-    <div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
-      <div class="px-3.5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div class="text-xs font-bold ta-text-strong">Pareto Kendala — ${sa}</div>
-          <div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total order: 0</div>
+
+  // Hitung seluruh data 4 SA sekaligus agar skala antar SA benar-benar seragam
+  const perSa = KAWAL_V40.saList.map(sa => {
+    const pool = eligible.filter(o => getOrderSaV40(o) === sa);
+    return { sa, grouped: buildGroupedParetoDataV40(pool) };
+  });
+
+  const unifiedMaxCount = perSa.reduce((m, x) => Math.max(m, x.grouped.maxCount), 0);
+  const unifiedMaxPct = perSa.reduce((m, x) => Math.max(m, x.grouped.maxPct), 0);
+
+  host.innerHTML = perSa.map(({ sa, grouped }) => `
+    <div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden flex flex-col">
+      <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+          <div class="text-xs font-bold ta-text-strong truncate">Pareto Kendala — ${esc(sa)}</div>
+          <span class="px-2 py-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold ta-text-muted tabular-nums whitespace-nowrap">${grouped.totalKendalaOrders} kendala / ${grouped.totalOrders} order (${grouped.kendalaPct}%)</span>
         </div>
-        <div class="flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
-          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#fa896b]"></span>Error</span>
-          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#ffae1f]"></span>Sub-Error</span>
+        <div class="flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted shrink-0">
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#fa896b]"></span>Error</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#ffae1f]"></span>Sub-Error</span>
         </div>
       </div>
-      <div class="p-3">
-        <div id="saParetoGrouped${i}" class="min-h-[260px]"></div>
+      <div class="flex-1">
+        ${renderParetoTreeHtmlV40(grouped, sa, sa, unifiedMaxCount, unifiedMaxPct)}
       </div>
     </div>`).join('');
+}
 
-  KAWAL_V40.saList.forEach((sa, i) => {
-    const pool = eligible.filter(o => getOrderSaV40(o) === sa);
-    const meta = document.getElementById(`saParetoMeta${i}`);
-    if (meta) meta.textContent = `Total order: ${pool.length}`;
-    const el = document.getElementById(`saParetoGrouped${i}`);
-    if (!el) return;
+function openParetoDetailModal(encodedKey) {
+  const modal = document.getElementById('modalParetoDetail');
+  if (!modal) return;
+  const key = decodeURIComponent(encodedKey);
+  const ds = KAWAL_V40.paretoDatasets[key];
+  if (!ds) return;
 
-    const grouped = buildGroupedParetoDataV40(pool);
-    const dark = isDarkMode();
-    const gridColor = dark ? '#2d384e' : '#e5eaef';
-    const foreColor = dark ? '#94a3b8' : '#5a6a85';
+  KAWAL_V40.paretoModalState = {
+    rows: ds.orders || [],
+    title: ds.title,
+    scopeLabel: ds.scopeLabel,
+    isSub: ds.isSub,
+    totalOrders: ds.totalOrders,
+    pct: ds.pct
+  };
 
-    kawalSaParetoChartsV40[sa] = new ApexCharts(el, {
-      chart: {
-        type: 'bar',
-        height: Math.max(260, grouped.items.length * 29 + 36),
-        toolbar: { show: false },
-        fontFamily: 'Plus Jakarta Sans, sans-serif',
-        foreColor
-      },
-      theme: { mode: dark ? 'dark' : 'light' },
-      grid: { borderColor: gridColor, strokeDashArray: 4 },
-      series: [{ name: 'Jumlah order', data: grouped.seriesData }],
-      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%' } },
-      dataLabels: {
-        enabled: true,
-        textAnchor: 'start',
-        offsetX: 6,
-        formatter: (v, opts) => {
-          const item = grouped.items[opts.dataPointIndex];
-          return item ? `${v} (${item.pct}%)` : `${v}`;
-        },
-        style: { fontSize: '10px', fontWeight: 600, colors: [dark ? '#eaeff4' : '#2a3547'] }
-      },
-      yaxis: { labels: { maxWidth: 230, style: { fontSize: '10.5px' } } },
-      tooltip: {
-        y: {
-          formatter: (v, opts) => {
-            const item = grouped.items[opts.dataPointIndex];
-            if (!item) return `${v} order`;
-            return `${v} order • ${item.pct}% dari ${grouped.totalOrders} order`;
-          }
-        }
-      },
-      legend: { show: false },
-      noData: { text: pool.length ? 'Tidak ada data kendala' : 'Tidak ada data' }
-    });
-    kawalSaParetoChartsV40[sa].render();
+  const titleEl = document.getElementById('paretoModalTitle');
+  const subEl = document.getElementById('paretoModalSubtitle');
+  const badgeEl = document.getElementById('paretoModalBadge');
+  const searchEl = document.getElementById('paretoModalSearch');
+  if (searchEl) searchEl.value = '';
+
+  if (titleEl) titleEl.textContent = ds.title;
+  if (subEl) subEl.textContent = `${ds.scopeLabel} • ${ds.orders.length} order (${Number(ds.pct || 0).toFixed(2)}% dari ${ds.totalOrders} order)`;
+  if (badgeEl) {
+    badgeEl.textContent = ds.isSub ? 'Sub-Error' : 'Error';
+    badgeEl.className = ds.isSub
+      ? 'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider tile-amber text-[#d98a00]'
+      : 'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider tile-red text-[#fa896b]';
+  }
+
+  renderParetoDetailModalTable();
+  modal.classList.remove('hidden');
+}
+
+function closeParetoDetailModal() {
+  document.getElementById('modalParetoDetail')?.classList.add('hidden');
+}
+
+function renderParetoDetailModalTable() {
+  const tbody = document.getElementById('paretoModalTableBody');
+  const info = document.getElementById('paretoModalCountInfo');
+  if (!tbody) return;
+
+  const { rows } = KAWAL_V40.paretoModalState;
+  const q = (document.getElementById('paretoModalSearch')?.value || '').trim().toLowerCase();
+
+  const filtered = (rows || []).filter(o => {
+    if (!q) return true;
+    const hay = [
+      o.sc_normalized, o.customer_name, o.workzone, getOrderSA(o),
+      getOrderProductName(o), o.package_name, getOrderTeamName(o), o.teknisi_nama,
+      o.kpro_error_code, o.kpro_suberror_code, o.kendala_sub, o.catatan_teknisi,
+      o.engineer_memo_short, getSlaPriority(o).bucket
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
   });
+
+  if (info) info.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((o, idx) => {
+    const scSafe = esc(o.sc_normalized);
+    const stInfo = getEffectiveStatusInfo(o);
+    const teamName = getOrderTeamName(o);
+    const saName = getOrderSA(o);
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.kpro_engineer_memo || o.detail_kendala_manual || o.keterangan_manual || '';
+    const errText = [o.kpro_error_code, o.kpro_suberror_code].filter(Boolean).join(' / ');
+
+    return `<tr class="ta-row align-top transition-colors">
+      <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-mono font-semibold ta-text-strong">${scSafe}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
+        <div class="text-[10px] ta-text-muted">${esc(saName)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        ${statusBadge(stInfo.status)}
+        <div class="text-[10px] ta-text-muted font-mono mt-0.5 tabular-nums">${fmtDate(stInfo.status === 'PS' ? getEffectivePsDate(o) : getEffectiveStatusDate(o))}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        ${stInfo.status !== 'PS' ? formatSLA(o) : '<span class="ta-text-muted opacity-40">-</span>'}
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(getOrderProductName(o) || '-')}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[140px]" title="${esc(o.package_name || '')}">${esc(o.package_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(teamName || 'Unassigned')}</div>
+        ${o.teknisi_nama ? `<div class="text-[10px] ta-text-muted truncate max-w-[140px]">${esc(o.teknisi_nama)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        ${errText ? `<span class="inline-block px-1.5 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-semibold mb-0.5">${esc(errText)}</span>` : ''}
+        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[220px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errText ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
+      </td>
+    </tr>`;
+  }).join('');
 }
 
 function rowsForTodayV40(orders, todayKey) {
@@ -5231,6 +5429,7 @@ async function loadKawalV40Extras(orders) {
   renderSaSummaryMatrixV40(orders);
   const periodOrders = getAnalyticsPeriodOrdersV45(orders);
   renderKpiProvTableV40(orders);
+  renderGlobalParetoV40(periodOrders);
   renderSaParetoV40(periodOrders);
 }
 
@@ -5353,7 +5552,13 @@ window.closeSaSummaryModal = closeSaSummaryModal;
 window.setSaModalSubFilter = setSaModalSubFilter;
 window.renderSaSummaryModalTable = renderSaSummaryModalTable;
 window.renderKpiProvTableV40 = renderKpiProvTableV40;
+window.renderGlobalParetoV40 = renderGlobalParetoV40;
 window.renderSaParetoV40 = renderSaParetoV40;
+window.setParetoScaleMode = setParetoScaleMode;
+window.toggleParetoGroup = toggleParetoGroup;
+window.openParetoDetailModal = openParetoDetailModal;
+window.closeParetoDetailModal = closeParetoDetailModal;
+window.renderParetoDetailModalTable = renderParetoDetailModalTable;
 window.setRosterTeam = setRosterTeam;
 window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
 window.applySlaBucketFilter = applySlaBucketFilter;
