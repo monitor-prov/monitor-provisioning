@@ -3464,48 +3464,40 @@ function renderOverviewAnalytics() {
     });
     chartStatusDonut.render();
 
-    const errCounts = {}, subErrCounts = {};
-    const totalOvPeriod = ovOrders.length;
-    ovOrders.forEach(o => {
-      const effSt = getEffectiveStatus(o);
-      if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
-      if (o.kpro_error_code) errCounts[o.kpro_error_code] = (errCounts[o.kpro_error_code] || 0) + 1;
-      if (o.kpro_suberror_code) subErrCounts[o.kpro_suberror_code] = (subErrCounts[o.kpro_suberror_code] || 0) + 1;
-    });
-
-    const sortedErr = Object.entries(errCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const errPcts = sortedErr.map(x => totalOvPeriod ? Number(((x[1] / totalOvPeriod) * 100).toFixed(2)) : 0);
+    if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
+    const globalGrouped = buildGroupedParetoDataV40(ovOrders);
     if (chartErrorCodePareto) { chartErrorCodePareto.destroy(); chartErrorCodePareto = null; }
     chartErrorCodePareto = new ApexCharts(document.querySelector('#chartErrorCodePareto'), {
-      chart: { ...baseChart, type: 'bar', height: 280 },
+      chart: { ...baseChart, type: 'bar', height: Math.max(280, globalGrouped.items.length * 30 + 40) },
       theme: { mode: dark ? 'dark' : 'light' },
-      series: [{ name: 'Jumlah', data: sortedErr.map(x => x[1]) }],
-      colors: ['#fa896b'],
-      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
-      dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${errPcts[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px', colors: ['#fff'] } },
-      tooltip: { y: { formatter: (v, opts) => `${v} order • ${errPcts[opts.dataPointIndex] || 0}% dari ${totalOvPeriod} total order periode` } },
-      xaxis: { categories: sortedErr.map(x => x[0]), axisBorder: { color: gridColor } },
+      series: [{ name: 'Jumlah', data: globalGrouped.seriesData }],
+      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%', distributed: false } },
+      dataLabels: {
+        enabled: true,
+        textAnchor: 'start',
+        offsetX: 6,
+        formatter: (v, opts) => {
+          const item = globalGrouped.items[opts.dataPointIndex];
+          return item ? `${v} (${item.pct}%)` : `${v}`;
+        },
+        style: { fontSize: '10px', fontWeight: 600, colors: [dark ? '#eaeff4' : '#2a3547'] }
+      },
+      tooltip: {
+        y: {
+          formatter: (v, opts) => {
+            const item = globalGrouped.items[opts.dataPointIndex];
+            if (!item) return `${v} order`;
+            return `${v} order • ${item.pct}% dari ${globalGrouped.totalOrders} order`;
+          }
+        }
+      },
+      xaxis: { axisBorder: { color: gridColor } },
+      yaxis: { labels: { maxWidth: 260, style: { fontSize: '11px' } } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
+      legend: { show: false },
       noData: { text: 'Tidak ada data', style: { color: foreColor } }
     });
     chartErrorCodePareto.render();
-
-    const sortedSubErr = Object.entries(subErrCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    const subErrPcts = sortedSubErr.map(x => totalOvPeriod ? Number(((x[1] / totalOvPeriod) * 100).toFixed(2)) : 0);
-    if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
-    chartSubErrorPareto = new ApexCharts(document.querySelector('#chartSubErrorPareto'), {
-      chart: { ...baseChart, type: 'bar', height: 280 },
-      theme: { mode: dark ? 'dark' : 'light' },
-      series: [{ name: 'Jumlah', data: sortedSubErr.map(x => x[1]) }],
-      colors: ['#ffae1f'],
-      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
-      dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${subErrPcts[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px', colors: ['#171c28'] } },
-      tooltip: { y: { formatter: (v, opts) => `${v} order • ${subErrPcts[opts.dataPointIndex] || 0}% dari ${totalOvPeriod} total order periode` } },
-      xaxis: { categories: sortedSubErr.map(x => x[0]), axisBorder: { color: gridColor } },
-      grid: { borderColor: gridColor, strokeDashArray: 4 },
-      noData: { text: 'Tidak ada data', style: { color: foreColor } }
-    });
-    chartSubErrorPareto.render();
   } catch (err) {
     console.error('Chart render error:', err);
   }
@@ -4633,6 +4625,47 @@ async function processFfgExcelUpload() {
   }
 }
 
+function buildGroupedParetoDataV40(pool) {
+  const totalOrders = (pool || []).length;
+  const errMap = new Map();
+
+  (pool || []).forEach(o => {
+    const effSt = getEffectiveStatus(o);
+    if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
+    const err = String(o.kpro_error_code || '').trim();
+    const sub = String(o.kpro_suberror_code || '').trim();
+    if (!err && !sub) return;
+    const errKey = err || 'TANPA ERROR CODE';
+    if (!errMap.has(errKey)) errMap.set(errKey, { count: 0, subs: new Map() });
+    const entry = errMap.get(errKey);
+    entry.count += 1;
+    if (sub) {
+      entry.subs.set(sub, (entry.subs.get(sub) || 0) + 1);
+    }
+  });
+
+  const sortedErrors = Array.from(errMap.entries()).sort((a, b) => b[1].count - a[1].count);
+  const items = [];
+  sortedErrors.forEach(([errName, info]) => {
+    const errPct = totalOrders ? Number(((info.count / totalOrders) * 100).toFixed(2)) : 0;
+    items.push({ label: errName, count: info.count, pct: errPct, isParent: true });
+
+    const sortedSubs = Array.from(info.subs.entries()).sort((a, b) => b[1] - a[1]);
+    sortedSubs.forEach(([subName, subCount]) => {
+      const subPct = totalOrders ? Number(((subCount / totalOrders) * 100).toFixed(2)) : 0;
+      items.push({ label: `  - ${subName}`, count: subCount, pct: subPct, isParent: false });
+    });
+  });
+
+  const seriesData = items.map(it => ({
+    x: it.label,
+    y: it.count,
+    fillColor: it.isParent ? '#fa896b' : '#ffae1f'
+  }));
+
+  return { totalOrders, items, seriesData };
+}
+
 const kawalSaParetoChartsV40 = {};
 function renderSaParetoV40(orders) {
   const host = document.getElementById('saParetoContainer');
@@ -4645,41 +4678,71 @@ function renderSaParetoV40(orders) {
     const product = getOrderProductName(o).toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
   });
-  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto Kendala — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
+  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `
+    <div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-bold ta-text-strong">Pareto Kendala — ${sa}</div>
+          <div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total order: 0</div>
+        </div>
+        <div class="flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#fa896b]"></span>Error</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-[#ffae1f]"></span>Sub-Error</span>
+        </div>
+      </div>
+      <div class="p-3">
+        <div id="saParetoGrouped${i}" class="min-h-[260px]"></div>
+      </div>
+    </div>`).join('');
+
   KAWAL_V40.saList.forEach((sa, i) => {
     const pool = eligible.filter(o => getOrderSaV40(o) === sa);
     const meta = document.getElementById(`saParetoMeta${i}`);
     if (meta) meta.textContent = `Total order: ${pool.length}`;
-    const draw = (field, targetId, key) => {
-      const counts = {};
-      pool.forEach(o => {
-        const effSt = getEffectiveStatus(o);
-        if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
-        const v = String(o[field] || '').trim();
-        if (v) counts[v] = (counts[v] || 0) + 1;
-      });
-      const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10);
-      const percentages = rows.map(x => pool.length ? Number((x[1] / pool.length * 100).toFixed(2)) : 0);
-      const el = document.getElementById(targetId);
-      if (!el) return;
-      const dark = isDarkMode();
-      const gridColor = dark ? '#2d384e' : '#e5eaef';
-      const foreColor = dark ? '#94a3b8' : '#5a6a85';
-      kawalSaParetoChartsV40[key] = new ApexCharts(el, {
-        chart: { type: 'bar', height: Math.max(250, rows.length * 29), toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
-        theme: { mode: dark ? 'dark' : 'light' },
-        grid: { borderColor: gridColor, strokeDashArray: 4 },
-        series: [{ name: 'Jumlah order', data: rows.map(x => x[1]) }],
-        plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '60%' } },
-        dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${percentages[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px' } },
-        xaxis: { categories: rows.map(x => x[0]) },
-        tooltip: { y: { formatter: (v, opts) => `${v} order • ${percentages[opts.dataPointIndex] || 0}% dari seluruh order eligible SA` } },
-        noData: { text: pool.length ? 'Tidak ada data error' : 'Tidak ada data eligible' }
-      });
-      kawalSaParetoChartsV40[key].render();
-    };
-    draw('kpro_error_code', `saParetoError${i}`, `${sa}-error`);
-    draw('kpro_suberror_code', `saParetoSub${i}`, `${sa}-sub`);
+    const el = document.getElementById(`saParetoGrouped${i}`);
+    if (!el) return;
+
+    const grouped = buildGroupedParetoDataV40(pool);
+    const dark = isDarkMode();
+    const gridColor = dark ? '#2d384e' : '#e5eaef';
+    const foreColor = dark ? '#94a3b8' : '#5a6a85';
+
+    kawalSaParetoChartsV40[sa] = new ApexCharts(el, {
+      chart: {
+        type: 'bar',
+        height: Math.max(260, grouped.items.length * 29 + 36),
+        toolbar: { show: false },
+        fontFamily: 'Plus Jakarta Sans, sans-serif',
+        foreColor
+      },
+      theme: { mode: dark ? 'dark' : 'light' },
+      grid: { borderColor: gridColor, strokeDashArray: 4 },
+      series: [{ name: 'Jumlah order', data: grouped.seriesData }],
+      plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '62%' } },
+      dataLabels: {
+        enabled: true,
+        textAnchor: 'start',
+        offsetX: 6,
+        formatter: (v, opts) => {
+          const item = grouped.items[opts.dataPointIndex];
+          return item ? `${v} (${item.pct}%)` : `${v}`;
+        },
+        style: { fontSize: '10px', fontWeight: 600, colors: [dark ? '#eaeff4' : '#2a3547'] }
+      },
+      yaxis: { labels: { maxWidth: 230, style: { fontSize: '10.5px' } } },
+      tooltip: {
+        y: {
+          formatter: (v, opts) => {
+            const item = grouped.items[opts.dataPointIndex];
+            if (!item) return `${v} order`;
+            return `${v} order • ${item.pct}% dari ${grouped.totalOrders} order`;
+          }
+        }
+      },
+      legend: { show: false },
+      noData: { text: pool.length ? 'Tidak ada data kendala' : 'Tidak ada data' }
+    });
+    kawalSaParetoChartsV40[sa].render();
   });
 }
 
