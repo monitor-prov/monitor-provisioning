@@ -226,10 +226,7 @@ function isoToLocalYMD(isoStr) {
 const FE_STATUS_MAP = {
   'COMPWORK': 'PS',
   'COMPLETE': 'PS',
-  'STARTWORK': 'OGP',
-  'PI ULANG': 'OPEN',
-  'PIULANG': 'OPEN',
-  'REPI': 'OPEN',
+  'STARTWORK': 'OPEN',
   'CANCLWORK': 'CANCELED',
   'WAPPR': 'BELUM PI',
   'WORKFAIL': 'KENDALA',
@@ -263,7 +260,7 @@ function toTimeMs(isoStr) {
 function normalizeWoStatus(rawSt) {
   const u = String(rawSt || '').trim().toUpperCase();
   if (!u || u === '-') return '';
-  if (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(u)) return 'OGP';
+  if (['VALSTART', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'VALCOM'].includes(u)) return 'OGP';
   return FE_STATUS_MAP[u] || FE_XPRO_KELOMPOK_MAP[u] || u;
 }
 
