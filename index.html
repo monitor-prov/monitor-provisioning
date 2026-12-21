@@ -500,7 +500,21 @@
         </div>
       </header>
 
-      <main class="p-4 lg:p-6 flex-1 max-w-[1680px] w-full mx-auto">
+      
+<!-- [v40] Last Data Date Bar + Ringkasan Service Area -->
+<div id="v40-top-strip" class="mx-4 mt-3 mb-2 p-3 rounded-lg bg-white border border-slate-200 shadow-sm">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+    <div class="text-xs font-bold text-slate-700 uppercase tracking-wide">Last Date Data Sumber</div>
+    <div class="flex flex-wrap gap-2 text-[11px] font-semibold">
+      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">BIMA: <span id="v40-last-bima">-</span></span>
+      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">KPRO: <span id="v40-last-kpro">-</span></span>
+      <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">XPRO: <span id="v40-last-xpro">-</span></span>
+    </div>
+  </div>
+  <div id="v40-sa-summary-container"></div>
+</div>
+
+<main class="p-4 lg:p-6 flex-1 max-w-[1680px] w-full mx-auto">
 
         <!-- ==================== VIEW 1: MONITORING ORDERS ==================== -->
         <section id="viewOrders" class="space-y-5">
@@ -1331,6 +1345,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=38"></script>
+  <script src="app.js?v=39"></script>
 </body>
 </html>
