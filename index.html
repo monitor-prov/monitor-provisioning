@@ -9,10 +9,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <!-- TomSelect (Zero Native Select) -->
+  <!-- TomSelect -->
   <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
-  <!-- Flatpickr (Zero Native Date Picker) -->
+  <!-- Flatpickr -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <!-- SweetAlert2, ApexCharts, Supabase -->
@@ -439,7 +439,7 @@
       }
     }
 
-    /* Hierarchical Progress-Bar List (Pareto Kendala) */
+    /* Pareto Kendala List */
     .pareto-grid-row {
       display: grid;
       grid-template-columns: minmax(135px, 42%) minmax(70px, 1fr) 38px 54px;
@@ -648,7 +648,7 @@
             <!-- CARD 1: TOTAL ORDER HARI BERJALAN -->
             <div id="cardTotalToday" onclick="applyCardFilter('total_today')" role="button" tabindex="0"
               class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 rounded-xl p-4 tile-cyan flex flex-col justify-between"
-              title="Klik untuk tampilkan seluruh order hari ini">
+              >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2] truncate">Total • <span id="sumTotalDateLbl">-</span></div>
@@ -674,7 +674,7 @@
             <!-- CARD 2: SISA OPEN (BULAN BERJALAN) -->
             <div id="cardSisaOpen" onclick="applyCardFilter('sisa_open')" role="button" tabindex="0"
               class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 rounded-xl p-4 tile-blue flex flex-col justify-between"
-              title="Klik untuk tampilkan sisa order OPEN bulan berjalan">
+              >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff] truncate">Sisa Open</div>
@@ -693,7 +693,7 @@
             <!-- CARD 3: PS & PROGNOSA OGP HARI BERJALAN (9 KATEGORI: 3x3 GRID) -->
             <div id="cardPsToday" onclick="applyCardFilter('ps_today')" role="button" tabindex="0"
               class="sum-click sm:col-span-2 lg:col-span-7 xl:col-span-5 rounded-xl p-4 tile-green flex flex-col justify-between"
-              title="Klik untuk tampilkan seluruh PS hari ini">
+              >
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS &amp; Prognosa • <span id="sumPsDateLbl">-</span></div>
@@ -701,7 +701,7 @@
                     <span id="sumPsTodayTotal" class="text-3xl font-extrabold ta-text-strong tabular-nums leading-none">0</span>
                     <button type="button" id="chipOgpToday" onclick="event.stopPropagation(); applyCardFilter('ogp_today')"
                       class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums"
-                      title="Klik untuk tampilkan order OGP hari ini">
+                      title="OGP hari ini">
                       <span class="w-1.5 h-1.5 rounded-full bg-[#0e88c2] animate-pulse"></span>
                       <span>+<b id="sumOgpTodayTotal">0</b> OGP</span>
                     </button>
@@ -727,93 +727,93 @@
               </div>
               <div class="grid grid-cols-3 gap-1.5 mt-2 pt-2 border-t ta-border text-center">
                 <div id="psBoxINDIHOME" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'INDIHOME')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS IndiHome (CREATE/New Install)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="IndiHome">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">IndiHome</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psIndihomeToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpIndihomeChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'INDIHOME')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP IndiHome">+0</button>
+                      title="OGP IndiHome">+0</button>
                   </div>
                 </div>
                 <div id="psBoxHSI" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'HSI')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS HSI &amp; WIFI (CREATE/New Install)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="HSI &amp; WIFI">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">HSI</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psHsiToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpHsiChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'HSI')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP HSI">+0</button>
+                      title="OGP HSI">+0</button>
                   </div>
                 </div>
                 <div id="psBoxDATIN" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DATIN')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS DATIN (ASTINET, VPN, Metro OLO)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="DATIN">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DATIN</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psDatinToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpDatinChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DATIN')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP DATIN">+0</button>
+                      title="OGP DATIN">+0</button>
                   </div>
                 </div>
                 <div id="psBoxTIF" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'TIF')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS TIF (VULA/BITSTREAM, METRONEXIA)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="TIF">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">TIF</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psTifToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpTifChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'TIF')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP TIF">+0</button>
+                      title="OGP TIF">+0</button>
                   </div>
                 </div>
                 <div id="psBoxORBIT" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'ORBIT')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Orbit (WO Description mengandung Orbit)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="Orbit">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Orbit</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psOrbitToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpOrbitChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'ORBIT')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP Orbit">+0</button>
+                      title="OGP Orbit">+0</button>
                   </div>
                 </div>
                 <div id="psBoxPDA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'PDA')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Pindah Alamat (PDA)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PDA">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">PDA</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psPdaToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpPdaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'PDA')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP PDA">+0</button>
+                      title="OGP PDA">+0</button>
                   </div>
                 </div>
                 <div id="psBoxMO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'MO')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Modifikasi (MO)">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="Modifikasi">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Modif</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psMoToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpMoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'MO')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP Modif">+0</button>
+                      title="OGP Modifikasi">+0</button>
                   </div>
                 </div>
                 <div id="psBoxDO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DO')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Cabut / DO">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="DO">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">DO</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psDoToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpDoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DO')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP DO">+0</button>
+                      title="OGP DO">+0</button>
                   </div>
                 </div>
                 <div id="psBoxLAINNYA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'LAINNYA')" role="button" tabindex="0"
-                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="PS Lainnya">
+                  class="rounded-lg ta-card py-1 px-1.5 border ta-border hover:border-[#13deb9] transition cursor-pointer" title="Lainnya">
                   <div class="text-[9px] font-bold ta-text-muted uppercase truncate">Lainnya</div>
                   <div class="flex items-center justify-center gap-1 mt-0.5">
                     <span id="psLainnyaToday" class="text-sm font-extrabold ta-text-strong tabular-nums leading-tight">0</span>
                     <button type="button" id="ogpLainnyaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'LAINNYA')"
                       class="hidden px-1 py-0.2 rounded text-[9px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums leading-tight"
-                      title="Klik untuk lihat order OGP Lainnya">+0</button>
+                      title="OGP Lainnya">+0</button>
                   </div>
                 </div>
               </div>
@@ -822,7 +822,7 @@
             <!-- CARD 4: KENDALA HARI BERJALAN (+ CLICKABLE SUB-KENDALA CHIPS) -->
             <div id="cardKendalaToday" onclick="applyCardFilter('kendala_today')" role="button" tabindex="0"
               class="sum-click sm:col-span-2 lg:col-span-5 xl:col-span-3 rounded-xl p-4 tile-amber flex flex-col justify-between"
-              title="Klik untuk tampilkan kendala hari ini">
+              >
               <div class="flex items-start justify-between gap-2">
                 <div>
                   <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Kendala • <span id="sumKendalaDateLbl">-</span></div>
@@ -921,11 +921,11 @@
                 <span id="smartAxisBadge" class="hidden px-2 py-1 rounded-md ta-subtle border ta-text-muted text-[10px] font-semibold"></span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                <button type="button" onclick="applySlaBucketFilter('LATE > 3 Hari')" title="Filter >3 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30 hover:bg-rose-600/25 cursor-pointer">&gt;3H: <b id="cntLate3">0</b></button>
-                <button type="button" onclick="applySlaBucketFilter('LATE > 2 Hari')" title="Filter >2 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 hover:bg-[#fa896b]/25 cursor-pointer">&gt;2H: <b id="cntLate2">0</b></button>
-                <button type="button" onclick="applySlaBucketFilter('LATE > 1 Hari')" title="Filter >1 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 hover:bg-[#ffae1f]/25 cursor-pointer">&gt;1H: <b id="cntLate1">0</b></button>
-                <button type="button" onclick="applySlaBucketFilter('ORDER HI')" title="Filter order HI sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30 hover:bg-[#5d87ff]/25 cursor-pointer">HI: <b id="cntHI">0</b></button>
-                <button type="button" onclick="applySlaBucketFilter('ORDER H+')" title="Filter order H+ sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30 hover:bg-purple-500/25 cursor-pointer">H+: <b id="cntHPlus">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 3 Hari')" title="LATE &gt; 3 Hari" class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30 hover:bg-rose-600/25 cursor-pointer">&gt;3H: <b id="cntLate3">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 2 Hari')" title="LATE &gt; 2 Hari" class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 hover:bg-[#fa896b]/25 cursor-pointer">&gt;2H: <b id="cntLate2">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 1 Hari')" title="LATE &gt; 1 Hari" class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 hover:bg-[#ffae1f]/25 cursor-pointer">&gt;1H: <b id="cntLate1">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('ORDER HI')" title="ORDER HI" class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30 hover:bg-[#5d87ff]/25 cursor-pointer">HI: <b id="cntHI">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('ORDER H+')" title="ORDER H+" class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30 hover:bg-purple-500/25 cursor-pointer">H+: <b id="cntHPlus">0</b></button>
               </div>
             </div>
           </div>
@@ -947,7 +947,7 @@
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 </div>
-                <button type="button" onclick="exportMonitoringOrders()" title="Unduh data sesuai filter aktif"
+                <button type="button" onclick="exportMonitoringOrders()" title="Unduh Excel"
                   class="px-3 py-1.5 rounded-lg border ta-border ta-subtle hover:border-[#13deb9] hover:text-[#0fa98c] ta-text-strong text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0">
                   <i class="fa-solid fa-download text-[11px] text-[#0fa98c]"></i>
                   <span>Unduh Excel</span>
@@ -1045,7 +1045,7 @@
                 </button>
               </div>
               <span class="px-2.5 py-1 rounded-md ta-subtle border ta-text-muted text-[10px] font-semibold">
-                Bobot PS: PSB &amp; PDA = <b class="ta-text-strong">1</b> • MO, DO, Orbit = <b class="ta-text-strong">0.25</b>
+                Bobot: PSB &amp; PDA <b class="ta-text-strong">1</b> • MO, DO, Orbit <b class="ta-text-strong">0.25</b>
               </span>
             </div>
 
@@ -1126,7 +1126,7 @@
 
         <!-- ==================== VIEW 3: ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1) ==================== -->
         <section id="viewOverview" class="hidden space-y-5">
-      <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
+      <!-- Sinkronisasi Data -->
       <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border ta-card px-3 py-2 text-[11px] shadow-sm">
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-bold uppercase tracking-wider ta-text-muted">Sinkronisasi:</span>
@@ -1142,7 +1142,7 @@
         </div>
       </div>
 
-      <!-- Ringkasan Service Area (SaaS Matrix Card) -->
+      <!-- Ringkasan Service Area -->
       <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
         <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -1151,7 +1151,7 @@
             </div>
             <div class="min-w-0">
               <h3 class="text-sm font-bold ta-text-strong leading-tight truncate">Ringkasan Service Area</h3>
-              <p class="text-[11px] ta-text-muted mt-0.5 truncate">Hari ini (<span id="saSummaryDateLbl">-</span>) • Klik angka untuk detail order</p>
+              <p class="text-[11px] ta-text-muted mt-0.5 truncate">Hari ini (<span id="saSummaryDateLbl">-</span>)</p>
             </div>
           </div>
 
@@ -1167,7 +1167,7 @@
 
             <button type="button" id="btnSaToggleHideZero" onclick="toggleSaSummaryHideZero()"
               class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ta-border ta-subtle ta-text-muted hover:border-[#5d87ff] hover:text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer"
-              title="Sembunyikan kategori yang bernilai 0 di seluruh Service Area">
+              title="Sembunyikan kategori kosong">
               <i id="saHideZeroIcon" class="fa-regular fa-eye-slash text-[10px]"></i>
               <span>Sembunyikan 0</span>
             </button>
@@ -1176,14 +1176,11 @@
 
 
         <!-- Legend Bar -->
-        <div class="px-5 py-2 border-b ta-border flex flex-wrap items-center justify-between gap-2 text-[10px] font-medium ta-text-muted">
-          <div class="flex flex-wrap items-center gap-3.5">
-            <span class="inline-flex items-center gap-1"><strong class="ta-text-strong">Ord</strong> Order</span>
-            <span class="inline-flex items-center gap-1"><strong class="text-[#0fa98c]">PS</strong> Selesai</span>
-            <span class="inline-flex items-center gap-1.5"><span class="px-1 py-[1px] rounded bg-[#49beff]/15 text-[#0e88c2] text-[9px] font-bold tabular-nums">+N</span>OGP / Proses Create</span>
-            <span class="inline-flex items-center gap-1"><strong class="text-[#d98a00]">Kdl</strong> Kendala</span>
-          </div>
-          <span id="saMatrixColInfo" class="tabular-nums opacity-80">-</span>
+        <div class="px-5 py-2 border-b ta-border flex flex-wrap items-center gap-3.5 text-[10px] font-medium ta-text-muted">
+          <span class="inline-flex items-center gap-1"><strong class="ta-text-strong">Ord</strong> Order</span>
+          <span class="inline-flex items-center gap-1"><strong class="text-[#0fa98c]">PS</strong> Selesai</span>
+          <span class="inline-flex items-center gap-1.5"><span class="px-1 py-[1px] rounded bg-[#49beff]/15 text-[#0e88c2] text-[9px] font-bold tabular-nums">+N</span>OGP</span>
+          <span class="inline-flex items-center gap-1"><strong class="text-[#d98a00]">Kdl</strong> Kendala</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -1217,7 +1214,7 @@
             </div>
           </div>
 
-      <!-- KPI Provisioning (SaaS Scorecard) -->
+      <!-- KPI Provisioning -->
       <div id="kpiProvCard" class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
         <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5">
@@ -1277,55 +1274,27 @@
             </div>
           </div>
 
-          <!-- Pareto Kendala Global (Hierarchical Progress-Bar List) -->
+          <!-- Pareto Kendala -->
           <div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
             <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-8 h-8 rounded-lg tile-red text-[#fa896b] flex items-center justify-center shrink-0">
                   <i class="fa-solid fa-bars-staggered text-xs"></i>
                 </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-sm font-bold ta-text-strong leading-tight">Pareto Kendala</h3>
-                    <span id="globalParetoBadge" class="px-2 py-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold ta-text-muted tabular-nums">0 kendala / 0 order (0%)</span>
-                  </div>
-                  <p class="text-[11px] ta-text-muted mt-0.5">Klik baris Error atau Sub-Error untuk melihat detail order</p>
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <h3 class="text-sm font-bold ta-text-strong leading-tight">Pareto Kendala</h3>
+                  <span id="globalParetoBadge" class="px-2 py-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold ta-text-muted tabular-nums">0 kendala / 0 order (0%)</span>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center gap-3">
-                <div class="flex items-center gap-3 text-[10.5px] font-semibold ta-text-muted">
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#fa896b]"></span>Error</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ffae1f]"></span>Sub-Error</span>
-                </div>
-                <div class="inline-flex items-center gap-1 p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold">
-                  <span class="px-1.5 ta-text-muted font-medium">Skala:</span>
-                  <button type="button" data-pscale="pct" onclick="setParetoScaleMode('pct')"
-                    class="pareto-scale-btn px-2 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Persen (%)</button>
-                  <button type="button" data-pscale="count" onclick="setParetoScaleMode('count')"
-                    class="pareto-scale-btn px-2 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">Jumlah</button>
-                </div>
+              <div class="flex items-center gap-3 text-[10.5px] font-semibold ta-text-muted">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#fa896b]"></span>Error</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ffae1f]"></span>Sub-Error</span>
               </div>
             </div>
             <div id="chartErrorCodePareto" class="w-full"></div>
           </div>
 
-          <!-- Pareto Kendala per Service Area (PSB IndiHome CREATE non-PDA) -->
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
-              <div class="flex items-center gap-2">
-                <h3 class="text-sm font-bold ta-text-strong">Pareto Kendala per Service Area</h3>
-                <span class="px-2 py-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold ta-text-muted">Skala Seragam 4 SA</span>
-              </div>
-              <div class="inline-flex items-center gap-1 p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold">
-                <span class="px-1.5 ta-text-muted font-medium">Skala:</span>
-                <button type="button" data-pscale="pct" onclick="setParetoScaleMode('pct')"
-                  class="pareto-scale-btn px-2 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Persen (%)</button>
-                <button type="button" data-pscale="count" onclick="setParetoScaleMode('count')"
-                  class="pareto-scale-btn px-2 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">Jumlah</button>
-              </div>
-            </div>
-            <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
-          </div>
+          <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
 
     </section>
 
@@ -1626,7 +1595,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=56"></script>
+<script src="app.js?v=57"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1690,15 +1659,14 @@
         </table>
       </div>
 
-      <div class="px-5 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-xs shrink-0">
+      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
         <span id="saModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
-        <button type="button" onclick="closeSaSummaryModal()" class="px-3.5 py-1.5 rounded-lg border ta-border ta-card ta-text-strong hover:border-[#5d87ff] text-xs font-semibold transition">Tutup</button>
       </div>
     </div>
   </div>
 
 
-  <!-- Modal Detail Pareto Kendala (Read-Only, Tanpa Tombol Aksi) -->
+  <!-- Modal Detail Pareto Kendala -->
   <div id="modalParetoDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeParetoDetailModal()"></div>
     <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden shadow-2xl">

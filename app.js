@@ -1465,7 +1465,7 @@ function initTomSelects() {
   tsEditStatusManual = new TomSelect('#editStatusManual', {
     options: [
       { value: '', text: 'Ikuti Sistem' },
-      { value: 'OGP', text: 'OGP (Proses Create)' },
+      { value: 'OGP', text: 'OGP' },
       { value: 'PS', text: 'PS' },
       { value: 'OPEN', text: 'OPEN' },
       { value: 'KENDALA', text: 'KENDALA' },
@@ -2748,10 +2748,10 @@ function renderTeamAnalysis() {
           ${r.total > 0 ? `<button type="button" onclick="drilldownTeam('${teamArg}', '')" class="ta-text-strong hover:text-[#5d87ff] hover:underline">${r.total}</button>` : '<span class="ta-text-muted opacity-35 font-mono text-[11px]">0</span>'}
         </td>
         <td class="py-3 px-3 text-center">${renderTaCountCell(r.open, teamArg, 'OPEN', openVariant, openTitle)}</td>
-        <td class="py-3 px-3 text-center">${renderTaCountCell(r.ogp, teamArg, 'OGP', 'ogp', 'Proses create (OGP)')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.ogp, teamArg, 'OGP', 'ogp', 'OGP')}</td>
         <td class="py-3 px-3 text-center">${renderTaCountCell(r.ps, teamArg, 'PS', 'ps', 'Sudah PS')}</td>
-        <td class="py-3 px-3 text-center">${renderTaCountCell(r.kendala, teamArg, 'KENDALA', 'kendala', 'Order kendala (resmi / manual)')}</td>
-        <td class="py-3 px-3 text-center">${renderTaCountCell(r.canceled, teamArg, 'CANCELED', 'batal', 'Order batal / cancel')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.kendala, teamArg, 'KENDALA', 'kendala', 'Kendala')}</td>
+        <td class="py-3 px-3 text-center">${renderTaCountCell(r.canceled, teamArg, 'CANCELED', 'batal', 'Batal')}</td>
         <td class="py-3 px-3">${crHtml}</td>
         <td class="py-3 px-3 text-center font-mono font-bold tabular-nums ${r.bobot > 0 ? 'text-[#0fa98c]' : 'ta-text-muted opacity-35'}">${formatBobot(r.bobot)}</td>
         <td class="py-3 px-3 text-center">${bobotPerOrgHtml}</td>
@@ -2774,7 +2774,7 @@ function renderTeamAnalysis() {
       <td class="py-3 px-3 text-center font-mono tabular-nums">${totBobotPerOrg !== null ? formatBobot(totBobotPerOrg) : '—'}</td>
     </tr>
     <tr class="tile-red text-[#fa896b]">
-      <td colspan="4" class="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider">Unassigned (Tanpa Tim)</td>
+      <td colspan="4" class="py-2.5 px-3 text-right text-[11px] uppercase tracking-wider">Unassigned</td>
       <td class="py-2.5 px-3">${renderCatChipsHtml(unassigned.byCat)}</td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', '')" class="hover:underline">${unassigned.total}</button></td>
       <td class="py-2.5 px-3 text-center tabular-nums"><button type="button" onclick="drilldownTeam('__UNASSIGNED__', 'OPEN')" class="hover:underline">${unassigned.open}</button></td>
@@ -3826,7 +3826,7 @@ function renderTable() {
                 ? 'border-[#49beff]/60 bg-[#49beff]/20 text-[#0e88c2] opacity-70 cursor-not-allowed'
                 : (isOgp ? 'border-[#49beff] bg-[#49beff] text-white' : 'ta-border ta-subtle ta-text-muted hover:bg-[#49beff] hover:border-[#49beff] hover:text-white');
               const icon = isBusy ? 'fa-spinner fa-spin' : 'fa-bolt';
-              const tip = isBusy ? 'Menyimpan...' : (isOgp ? 'Batalkan OGP' : 'Tandai OGP (Proses Create)');
+              const tip = isBusy ? 'Menyimpan...' : (isOgp ? 'Batalkan OGP' : 'Tandai OGP');
               return `<button type="button" ${isBusy ? 'disabled' : ''} data-sc="${scSafe}" onclick="quickToggleOgp(this.dataset.sc)" class="w-7 h-7 rounded-md border ${cls} inline-flex items-center justify-center transition" title="${tip}">
                 <i class="fa-solid ${icon} text-[10px]"></i>
               </button>`;
@@ -4316,7 +4316,6 @@ function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
   const thead = document.getElementById('saSummaryMatrixHead');
   const dateLbl = document.getElementById('saSummaryDateLbl');
-  const colInfo = document.getElementById('saMatrixColInfo');
   if (!tbody) return;
 
   KAWAL_V40.saLastOrders = orders || [];
@@ -4373,11 +4372,6 @@ function renderSaSummaryMatrixV40(orders) {
     : 'TOTAL';
   const totalBucketKey = isFilteredGroup ? `GROUP:${groupKey}` : 'ALL';
 
-  if (colInfo) {
-    const hiddenZeroCnt = groupBuckets.length - visibleBuckets.length;
-    colInfo.textContent = `${visibleBuckets.length} kategori ditampilkan` + (hiddenZeroCnt > 0 ? ` (${hiddenZeroCnt} kosong disembunyikan)` : '');
-  }
-
   // Render dynamic thead dengan garis aksen warna per grup & sticky kiri/kanan
   if (thead) {
     const groupHeadersHtml = visibleBuckets.length > 0
@@ -4425,7 +4419,7 @@ function renderSaSummaryMatrixV40(orders) {
     const strongCls = (isTotalCol || isGrandRow) ? 'font-bold' : 'font-semibold';
 
     const ordBtn = c.ord > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="Lihat ${c.ord} order • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded ta-text-strong hover:bg-[#5d87ff]/12 hover:text-[#5d87ff] ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.ord}</button>`
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.ord} order" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded ta-text-strong hover:bg-[#5d87ff]/12 hover:text-[#5d87ff] ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.ord}</button>`
       : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     const psTotal = (c.ps || 0) + (c.ogp || 0);
@@ -4435,12 +4429,12 @@ function renderSaSummaryMatrixV40(orders) {
           const ogpTag = c.ogp > 0
             ? `<span class="px-1 py-[1px] rounded bg-[#49beff]/15 text-[#0e88c2] text-[9px] font-bold leading-tight">+${c.ogp}</span>`
             : '';
-          return `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" title="Lihat PS ${c.ps || 0} &amp; OGP ${c.ogp || 0} • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center gap-1 min-w-[24px] px-1.5 py-0.5 rounded ${psTextCls} hover:bg-[#13deb9]/12 hover:text-[#0fa98c] ${strongCls} text-[11px] transition cursor-pointer whitespace-nowrap tabular-nums"><span>${c.ps || 0}</span>${ogpTag}</button>`;
+          return `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" title="${esc(saLbl)} • ${esc(bLbl)}: PS ${c.ps || 0}${c.ogp > 0 ? `, OGP ${c.ogp}` : ''}" class="inline-flex items-center justify-center gap-1 min-w-[24px] px-1.5 py-0.5 rounded ${psTextCls} hover:bg-[#13deb9]/12 hover:text-[#0fa98c] ${strongCls} text-[11px] transition cursor-pointer whitespace-nowrap tabular-nums"><span>${c.ps || 0}</span>${ogpTag}</button>`;
         })()
       : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     const kdlBtn = c.kdl > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="Lihat ${c.kdl} kendala • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[#d98a00] hover:bg-[#ffae1f]/15 ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.kdl} kendala" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[#d98a00] hover:bg-[#ffae1f]/15 ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
       : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     return `<td class="${ordColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${ordBtn}</td>` +
@@ -5028,24 +5022,11 @@ async function processFfgExcelUpload() {
   }
 }
 
-KAWAL_V40.paretoScaleMode = 'pct'; // 'pct' | 'count'
 KAWAL_V40.paretoCollapsed = {};    // key: `${scopeKey}::${errName}` -> true
 KAWAL_V40.paretoDatasets = {};     // key: `${scopeKey}::${errName}` or `${scopeKey}::${errName}::${subName}` -> { title, scopeLabel, isSub, totalOrders, pct, orders }
 KAWAL_V40.paretoLastGlobalOrders = [];
 KAWAL_V40.paretoLastSaOrders = [];
 KAWAL_V40.paretoModalState = { rows: [], title: '', subtitle: '', isSub: false };
-
-function setParetoScaleMode(mode) {
-  KAWAL_V40.paretoScaleMode = mode === 'count' ? 'count' : 'pct';
-  document.querySelectorAll('.pareto-scale-btn').forEach(btn => {
-    const isAct = btn.dataset.pscale === KAWAL_V40.paretoScaleMode;
-    btn.className = isAct
-      ? 'pareto-scale-btn px-2 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
-      : 'pareto-scale-btn px-2 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
-  });
-  renderGlobalParetoV40(KAWAL_V40.paretoLastGlobalOrders || []);
-  renderSaParetoV40(KAWAL_V40.paretoLastSaOrders || []);
-}
 
 function toggleParetoGroup(encodedKey) {
   const key = decodeURIComponent(encodedKey);
@@ -5105,12 +5086,11 @@ function buildGroupedParetoDataV40(pool) {
 
 function renderParetoTreeHtmlV40(grouped, scopeKey, scopeLabel, scaleMaxCount, scaleMaxPct) {
   if (!grouped || grouped.groups.length === 0) {
-    const msg = grouped && grouped.totalOrders > 0 ? 'Tidak ada data kendala pada periode ini.' : 'Tidak ada data.';
+    const msg = grouped && grouped.totalOrders > 0 ? 'Tidak ada data kendala' : 'Tidak ada data';
     return `<div class="py-10 text-center text-xs ta-text-muted">${msg}</div>`;
   }
 
-  const mode = KAWAL_V40.paretoScaleMode || 'pct';
-  const denom = mode === 'pct' ? Math.max(0.01, scaleMaxPct || grouped.maxPct || 1) : Math.max(1, scaleMaxCount || grouped.maxCount || 1);
+  const denom = Math.max(0.01, scaleMaxPct || grouped.maxPct || 1);
   const barWidthPct = (val) => {
     if (!val || val <= 0) return 0;
     return Math.min(100, Math.max(3, (val / denom) * 100));
@@ -5143,11 +5123,11 @@ function renderParetoTreeHtmlV40(grouped, scopeKey, scopeLabel, scaleMaxCount, s
       orders: g.orders
     };
 
-    const parentVal = mode === 'pct' ? g.pct : g.count;
+    const parentVal = g.pct;
     const parentW = barWidthPct(parentVal);
 
     const toggleIconHtml = hasExpandableSubs
-      ? `<button type="button" onclick="event.stopPropagation(); toggleParetoGroup('${errKeyEnc}')" title="${isCollapsed ? 'Tampilkan sub-error' : 'Sembunyikan sub-error'}"
+      ? `<button type="button" onclick="event.stopPropagation(); toggleParetoGroup('${errKeyEnc}')" title="${isCollapsed ? 'Buka' : 'Tutup'}"
            class="w-4 h-4 rounded hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] inline-flex items-center justify-center shrink-0 transition cursor-pointer">
            <i class="fa-solid ${isCollapsed ? 'fa-caret-right' : 'fa-caret-down'} text-[10px]"></i>
          </button>`
@@ -5159,7 +5139,7 @@ function renderParetoTreeHtmlV40(grouped, scopeKey, scopeLabel, scaleMaxCount, s
 
     const parentRowHtml = `
       <div onclick="openParetoDetailModal('${errKeyEnc}')" role="button" tabindex="0"
-        title="Klik untuk lihat ${g.count} order (${fmtPct(g.pct)} dari ${grouped.totalOrders} order)"
+        title="${g.count} order (${fmtPct(g.pct)} dari ${grouped.totalOrders} order)"
         class="pareto-grid-row px-4 py-2 ta-row transition-colors cursor-pointer group">
         <div class="min-w-0">
           <div class="flex items-center gap-1 min-w-0">
@@ -5188,11 +5168,11 @@ function renderParetoTreeHtmlV40(grouped, scopeKey, scopeLabel, scaleMaxCount, s
           pct: s.pct,
           orders: s.orders
         };
-        const subVal = mode === 'pct' ? s.pct : s.count;
+        const subVal = s.pct;
         const subW = barWidthPct(subVal);
         return `
           <div onclick="openParetoDetailModal('${subKeyEnc}')" role="button" tabindex="0"
-            title="Klik untuk lihat ${s.count} order (${fmtPct(s.pct)} dari ${grouped.totalOrders} order)"
+            title="${s.count} order (${fmtPct(s.pct)} dari ${grouped.totalOrders} order)"
             class="pareto-grid-row px-4 py-1.5 ta-row transition-colors cursor-pointer group">
             <div class="min-w-0 pl-2">
               <div class="pareto-tree-branch">
@@ -5554,7 +5534,6 @@ window.renderSaSummaryModalTable = renderSaSummaryModalTable;
 window.renderKpiProvTableV40 = renderKpiProvTableV40;
 window.renderGlobalParetoV40 = renderGlobalParetoV40;
 window.renderSaParetoV40 = renderSaParetoV40;
-window.setParetoScaleMode = setParetoScaleMode;
 window.toggleParetoGroup = toggleParetoGroup;
 window.openParetoDetailModal = openParetoDetailModal;
 window.closeParetoDetailModal = closeParetoDetailModal;
