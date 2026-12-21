@@ -735,7 +735,7 @@ function getEffectiveTeamMembersList(timId, rosterSource = todayRoster) {
   return allTeknisi.filter(t => t.is_active !== false).filter(t => {
     const rec = rosterByTek.get(t.id);
     const home = getTeamByTeknisiId(t.id);
-    const teamId = rec && Object.prototype.hasOwnProperty.call(rec, 'tim_id') ? rec.tim_id : (home?.id || null);
+    const teamId = rec?.tim_id || home?.id || null;
     return teamId === timId;
   }).map(t => ({ ...t, peran: getTeamMembersList(getTeamByTeknisiId(t.id)?.id).find(m => m.teknisi_id === t.id)?.peran || 'ANGGOTA' }));
 }
@@ -785,7 +785,7 @@ function computeTeamRosterStatus(timId, rosterSource = todayRoster) {
   const members = allTeknisi.filter(t => t.is_active !== false).filter(t => {
     const rec = rosterByTek.get(t.id);
     const home = getTeamByTeknisiId(t.id);
-    const effectiveTeamId = rec && Object.prototype.hasOwnProperty.call(rec, 'tim_id') ? rec.tim_id : (home?.id || null);
+    const effectiveTeamId = rec?.tim_id || home?.id || null;
     return effectiveTeamId === timId;
   });
   let recordedCount = 0;
@@ -2869,7 +2869,7 @@ function setRosterTeam(tekId, newTimId) {
   const home = getTeamByTeknisiId(tekId);
   const existingRoster = todayRoster.find(r => r.teknisi_id === tekId && r.tanggal === currentRosterDate);
   const cur = rosterDraftMap[tekId] || { tim_id: existingRoster?.tim_id ?? home?.id ?? null, status_hadir: existingRoster?.status_hadir || 'HADIR', catatan: existingRoster?.catatan || '' };
-  const previousTeamId = Object.prototype.hasOwnProperty.call(cur, 'tim_id') ? cur.tim_id : (home?.id || null);
+  const previousTeamId = cur.tim_id || home?.id || null;
   const nextTeamId = newTimId || null;
   if (previousTeamId !== nextTeamId) {
     const prior = rosterTeamChangeDrafts[tekId];
@@ -2891,7 +2891,7 @@ function markAllRosterPresent() {
   allTeknisi.filter(t => t.is_active).forEach(t => {
     const mappedTeam = getTeamByTeknisiId(t.id);
     rosterDraftMap[t.id] = {
-      tim_id: rosterDraftMap[t.id] && Object.prototype.hasOwnProperty.call(rosterDraftMap[t.id], 'tim_id') ? rosterDraftMap[t.id].tim_id : (mappedTeam ? mappedTeam.id : null),
+      tim_id: rosterDraftMap[t.id]?.tim_id || (mappedTeam ? mappedTeam.id : null),
       status_hadir: 'HADIR',
       catatan: (rosterDraftMap[t.id]?.catatan) || ''
     };
@@ -2921,7 +2921,7 @@ async function saveRosterChanges() {
     const mappedTeam = getTeamByTeknisiId(t.id);
     rows.push({
       teknisi_id: t.id,
-      tim_id: Object.prototype.hasOwnProperty.call(draft, 'tim_id') ? draft.tim_id : (mappedTeam ? mappedTeam.id : null),
+      tim_id: draft.tim_id || (mappedTeam ? mappedTeam.id : null),
       status_hadir: draft.status_hadir || 'HADIR',
       catatan: draft.catatan || null
     });
@@ -3010,8 +3010,7 @@ function renderRosterTable() {
     if (selSAs.length > 0 && !selSAs.includes(tim.homebase_sa)) return;
     const members = activeTeks.filter(t => {
       const draft = rosterDraftMap[t.id];
-      const effectiveTeamId = draft && Object.prototype.hasOwnProperty.call(draft, 'tim_id')
-        ? draft.tim_id : (getTeamByTeknisiId(t.id)?.id || null);
+      const effectiveTeamId = draft?.tim_id || getTeamByTeknisiId(t.id)?.id || null;
       return effectiveTeamId === tim.id;
     }).map(t => {
       const home = getTeamByTeknisiId(t.id);
@@ -3048,8 +3047,8 @@ function renderRosterTable() {
           <div class="font-semibold ta-text-strong">${esc(m.nama)}</div>
           <div class="text-[10px] ta-text-muted font-mono">${esc(m.nik || '-')} • ${esc(m.peran)}${m.homeTeamName !== tim.nama_tim ? ` • Home: ${esc(m.homeTeamName)}` : ''}</div>
           <select ${isAdmin ? '' : 'disabled'} onchange="setRosterTeam('${m.id}', this.value)" class="mt-1 w-full max-w-[190px] px-2 py-1 text-[10px] ta-input rounded-md">
-            <option value="">Tanpa Tim</option>
-            ${allTeams.filter(x => x.is_active !== false).map(x => `<option value="${esc(x.id)}" ${x.id === tim.id ? 'selected' : ''}>${esc(x.nama_tim)}</option>`).join('')}
+            <option value="">Ikuti Mapping Tim</option>
+            ${allTeams.filter(x => x.is_active !== false).map(x => `<option value="${esc(x.id)}" ${x.id === (d.tim_id || getTeamByTeknisiId(m.id)?.id) ? 'selected' : ''}>${esc(x.nama_tim)}</option>`).join('')}
           </select>
         </td>
         <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
