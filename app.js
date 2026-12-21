@@ -4345,7 +4345,6 @@ function toggleSaSummaryHideZero() {
 function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
   const thead = document.getElementById('saSummaryMatrixHead');
-  const strip = document.getElementById('saSummaryStrip');
   const dateLbl = document.getElementById('saSummaryDateLbl');
   const colInfo = document.getElementById('saMatrixColInfo');
   if (!tbody) return;
@@ -4387,73 +4386,6 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   KAWAL_V40.saMatrixOrders = matrixRows;
-
-  // Hitung total seluruh branch hari ini untuk Executive Summary Strip
-  let brOrd = 0, brPs = 0, brOgp = 0, brKdl = 0, activeCats = 0;
-  KAWAL_V40.buckets.forEach(b => {
-    const c = grand[b];
-    brOrd += c.ord; brPs += c.ps; brOgp += c.ogp; brKdl += c.kdl;
-    if (c.ord > 0) activeCats++;
-  });
-  const brProg = brPs + brOgp;
-  const brRealPct = brOrd > 0 ? (brPs / brOrd) * 100 : 0;
-  const brProgPct = brOrd > 0 ? (brProg / brOrd) * 100 : 0;
-  const brKdlPct = brOrd > 0 ? (brKdl / brOrd) * 100 : 0;
-  const activeSas = KAWAL_V40.saList.filter(sa =>
-    KAWAL_V40.buckets.some(b => stats[sa][b].ord > 0)
-  ).length;
-
-  if (strip) {
-    const psShareOfOrd = Math.min(100, brRealPct);
-    const ogpShareOfOrd = Math.min(100 - psShareOfOrd, brOrd > 0 ? (brOgp / brOrd) * 100 : 0);
-    const f1 = (v) => Number(v || 0).toFixed(1);
-
-    strip.innerHTML = [
-      `<button type="button" onclick="if(${brOrd}>0) openSaSummaryModal('ALL','ALL','ord')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#5d87ff] transition ${brOrd > 0 ? 'cursor-pointer' : 'cursor-default'}">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total Order</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-blue text-[#5d87ff] tabular-nums">${activeSas}/${KAWAL_V40.saList.length} SA</span>
-        </div>
-        <div class="text-xl font-extrabold ta-text-strong tabular-nums leading-none">${brOrd}</div>
-        <div class="text-[10px] ta-text-muted tabular-nums truncate">${activeCats} dari ${KAWAL_V40.buckets.length} kategori aktif</div>
-      </button>`,
-      `<button type="button" onclick="if(${brProg}>0) openSaSummaryModal('ALL','ALL','ps')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#13deb9] transition ${brProg > 0 ? 'cursor-pointer' : 'cursor-default'}">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total PS &amp; OGP</span>
-          ${brOgp > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#49beff]/15 text-[#0e88c2] tabular-nums" title="${brOgp} order OGP / Proses Create">+${brOgp}</span>` : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-green text-[#0fa98c]">Aktual</span>`}
-        </div>
-        <div class="flex items-baseline gap-2 leading-none">
-          <span class="text-xl font-extrabold text-[#0fa98c] tabular-nums">${brPs}</span>
-          <span class="text-[11px] font-semibold ta-text-muted tabular-nums">→ Prog <b class="ta-text-strong">${brProg}</b></span>
-        </div>
-        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden flex">
-          <div class="h-full bg-[#13deb9] transition-all duration-300" style="width:${psShareOfOrd.toFixed(1)}%"></div>
-          <div class="h-full bg-[#49beff] transition-all duration-300" style="width:${ogpShareOfOrd.toFixed(1)}%"></div>
-        </div>
-      </button>`,
-      `<button type="button" onclick="if(${brKdl}>0) openSaSummaryModal('ALL','ALL','kdl')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#ffae1f] transition ${brKdl > 0 ? 'cursor-pointer' : 'cursor-default'}">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total Kendala</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${brKdl > 0 ? 'tile-amber text-[#d98a00]' : 'ta-subtle ta-text-muted'}">${f1(brKdlPct)}%</span>
-        </div>
-        <div class="text-xl font-extrabold tabular-nums leading-none ${brKdl > 0 ? 'text-[#d98a00]' : 'ta-text-strong'}">${brKdl}</div>
-        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
-          <div class="h-full bg-[#ffae1f] transition-all duration-300" style="width:${Math.min(100, brKdlPct).toFixed(1)}%"></div>
-        </div>
-      </button>`,
-      `<div class="rounded-lg border ${brRealPct >= 70 && brOrd > 0 ? 'border-[#13deb9]/40 bg-[#13deb9]/5' : 'ta-border ta-card'} p-3 flex flex-col justify-between gap-1.5">
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Realisasi PS</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${brOgp > 0 ? 'bg-[#49beff]/20 text-[#0e88c2]' : 'ta-subtle ta-text-muted'}">Prog ${f1(brProgPct)}%</span>
-        </div>
-        <div class="text-xl font-extrabold ta-text-strong tabular-nums leading-none">${f1(brRealPct)}%</div>
-        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden flex">
-          <div class="h-full bg-[#13deb9] transition-all duration-300" style="width:${psShareOfOrd.toFixed(1)}%"></div>
-          <div class="h-full bg-[#49beff] transition-all duration-300" style="width:${ogpShareOfOrd.toFixed(1)}%"></div>
-        </div>
-      </div>`
-    ].join('');
-  }
 
   // Filter kolom berdasarkan grup aktif + opsi Sembunyikan 0
   const groupKey = KAWAL_V40.saGroupFilter || 'ALL';
