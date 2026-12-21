@@ -4152,23 +4152,25 @@ function fmtShortDateV40(val) {
 }
 
 function renderLastDatesV40(orders) {
+  const pickDate = (o, keys) => {
+    for (const key of keys) {
+      const value = o && o[key];
+      if (value !== undefined && value !== null && String(value).trim() !== '') return value;
+    }
+    return null;
+  };
+  const newest = values => values.filter(Boolean).sort((a,b) => new Date(b)-new Date(a))[0] || null;
+  const rows = Array.isArray(orders) ? orders : [];
+  const bima = newest(rows.flatMap(o => [pickDate(o, ['date_created','Date Created','DATE_CREATED']), pickDate(o, ['date_modified','Date Modified','DATE_MODIFIED'])]));
+  const kpro = newest(rows.map(o => pickDate(o, ['statusdate','STATUSDATE','status_date','STATUS_DATE'])));
+  const xpro = newest(rows.map(o => pickDate(o, ['last_updated_date','LAST_UPDATED_DATE','lastUpdatedDate'])));
   const setTxt = (id, label, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = `${label}: ${fmtShortDateV40(val)}`;
   };
-  let maxBima = null, maxKpro = null, maxXpro = null;
-  (orders || []).forEach(o => {
-    const dt = o.updated_at || o.status_date || o.date_created;
-    const src = String(o.source || o.sumber || '').toUpperCase();
-    if (dt && src.includes('BIMA') && (!maxBima || new Date(dt) > new Date(maxBima))) maxBima = dt;
-    if (dt && src.includes('KPRO') && (!maxKpro || new Date(dt) > new Date(maxKpro))) maxKpro = dt;
-    if (dt && src.includes('XPRO') && (!maxXpro || new Date(dt) > new Date(maxXpro))) maxXpro = dt;
-  });
-  setTxt('lastDateBima', 'BIMA', KAWAL_V40.syncMeta.BIMA || maxBima);
-  setTxt('lastDateKpro', 'KPRO', KAWAL_V40.syncMeta.KPRO || maxKpro);
-  setTxt('lastDateXpro', 'XPRO', KAWAL_V40.syncMeta.XPRO || maxXpro);
-  setTxt('lastDateFfg', 'FFG', KAWAL_V40.syncMeta.FFG);
-  setTxt('lastDateFfgnc', 'TTR FFG', KAWAL_V40.syncMeta.FFGNC);
+  setTxt('lastDateBima', 'BIMA', bima || KAWAL_V40.syncMeta.BIMA);
+  setTxt('lastDateKpro', 'KPRO', kpro || KAWAL_V40.syncMeta.KPRO);
+  setTxt('lastDateXpro', 'XPRO', xpro || KAWAL_V40.syncMeta.XPRO);
 }
 
 function renderSaSummaryMatrixV40(orders) {
@@ -4520,6 +4522,18 @@ function renderSaParetoV40(orders) {
   });
 }
 
+function rowsForTodayV40(orders, todayKey) {
+  const dateKeys = ['date_created','Date Created','DATE_CREATED','created_at','order_date','ORDERDATE','tgl_order'];
+  return (orders || []).filter(o => {
+    let raw = null;
+    for (const k of dateKeys) if (o && o[k]) { raw = o[k]; break; }
+    if (!raw) return false;
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return String(raw).slice(0,10) === todayKey;
+    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) === todayKey;
+  });
+}
+
 async function loadKawalV40Extras(orders) {
   try {
     const sb = (typeof sbClient !== 'undefined' ? sbClient : null) || window.supabaseClient || window.sb || null;
@@ -4539,7 +4553,27 @@ async function loadKawalV40Extras(orders) {
     console.warn('KAWAL v40 extras load:', e);
   }
   renderLastDatesV40(orders);
-  renderSaSummaryMatrixV40(orders);
+  const analyticsView = document.getElementById('viewOverview');
+  const summaryCard = document.getElementById('saSummaryMatrixCard');
+  const kpiCard = document.getElementById('kpiProvCard');
+  const uploadButton = document.querySelector('#kawalV40TopBar button[onclick="openFfgUploadModal()"]');
+  if (analyticsView && summaryCard && summaryCard.parentElement !== analyticsView) {
+    const anchor = analyticsView.querySelector('#kpiProvCard') || analyticsView.querySelector('#chartSaBar')?.parentElement;
+    if (anchor) anchor.before(summaryCard);
+    else analyticsView.appendChild(summaryCard);
+  }
+  if (analyticsView && kpiCard && kpiCard.parentElement !== analyticsView) analyticsView.appendChild(kpiCard);
+  if (uploadButton && kpiCard && !kpiCard.querySelector('#btnFfgUploadAnalytics')) {
+    const header = kpiCard.querySelector('.px-4.py-3');
+    if (header) {
+      uploadButton.id = 'btnFfgUploadAnalytics';
+      uploadButton.classList.remove('hidden');
+      header.appendChild(uploadButton);
+    }
+  }
+  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+  const todayOrders = rowsForTodayV40(orders, todayKey);
+  renderSaSummaryMatrixV40(todayOrders);
   renderKpiProvTableV40(orders);
   renderSaParetoV40(orders);
 }
