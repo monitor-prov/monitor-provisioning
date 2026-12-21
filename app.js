@@ -518,6 +518,7 @@ let allTeknisi = [];
 let allTeams = [];
 let allTeamMembers = [];
 let todayRoster = [];        // Roster untuk hari berjalan (dipakai Analisa Tim & badge Monitoring)
+let allRosterHistory = [];   // Histori roster_harian (180 hari terakhir) untuk evaluasi lintas tanggal
 let allTimHistory = [];      // Histori penugasan tim per (tanggal, sc_normalized)
 let rosterDraftMap = {};     // teknisi_id -> { tim_id, status_hadir, catatan } untuk tab Roster Harian
 let rosterTeamChangeDrafts = {}; // perubahan tim operasional per tanggal, dicatat setelah roster berhasil disimpan
@@ -542,6 +543,7 @@ let teamByNameMap = new Map();
 let teamByTeknisiMap = new Map();
 let teamMembersMap = new Map();
 let todayRosterStatusMap = new Map();
+let rosterHistoryByDateMap = new Map();
 let timHistoryByScMap = new Map();
 
 function debounce(fn, waitMs = 180) {
@@ -632,6 +634,94 @@ function rebuildTodayRosterCache() {
   });
 }
 
+function rebuildRosterHistoryCache() {
+  rosterHistoryByDateMap = new Map();
+  (allRosterHistory || []).forEach(r => {
+    if (!r || !r.tanggal || !r.teknisi_id) return;
+    const tgl = String(r.tanggal).slice(0, 10);
+    if (!rosterHistoryByDateMap.has(tgl)) rosterHistoryByDateMap.set(tgl, []);
+    rosterHistoryByDateMap.get(tgl).push({ ...r, tanggal: tgl });
+  });
+  const todayKey = getTodayYMD();
+  if (rosterHistoryByDateMap.has(todayKey)) {
+    todayRoster = rosterHistoryByDateMap.get(todayKey);
+  }
+  rebuildTodayRosterCache();
+}
+
+function upsertLocalRosterForDate(dateStr, rows) {
+  if (!dateStr) return;
+  const tgl = String(dateStr).slice(0, 10);
+  allRosterHistory = (allRosterHistory || []).filter(r => String(r.tanggal || '').slice(0, 10) !== tgl);
+  (rows || []).forEach(r => {
+    if (!r || !r.teknisi_id) return;
+    allRosterHistory.push({ ...r, tanggal: tgl });
+  });
+  if (tgl === getTodayYMD()) {
+    todayRoster = (rows || []).map(r => ({ ...r, tanggal: tgl }));
+  }
+  rebuildRosterHistoryCache();
+}
+
+function getTeamManDaysInRange(timId, startYMD, endYMD) {
+  let manDays = 0;
+  let activeDays = 0;
+  let recordedDates = 0;
+  rosterHistoryByDateMap.forEach((dateRows, tgl) => {
+    if (startYMD && tgl < startYMD) return;
+    if (endYMD && tgl > endYMD) return;
+    recordedDates++;
+    const st = computeTeamRosterStatus(timId, dateRows);
+    if (st.present > 0) {
+      manDays += st.present;
+      activeDays++;
+    }
+  });
+  return { manDays, activeDays, recordedDates };
+}
+
+function getPresentTechniciansForTeamOnDate(timId, dateYMD, fallbackTekId = null) {
+  const activeTeks = allTeknisi.filter(t => t.is_active !== false);
+  const tekById = new Map(activeTeks.map(t => [t.id, t]));
+  const dateRows = rosterHistoryByDateMap.get(dateYMD) || [];
+  const rosterByTek = new Map(dateRows.map(r => [r.teknisi_id, r]));
+
+  if (!timId) {
+    if (fallbackTekId && tekById.has(fallbackTekId)) return [tekById.get(fallbackTekId)];
+    return [];
+  }
+
+  const effectiveMembers = activeTeks.filter(t => {
+    const rec = rosterByTek.get(t.id);
+    const home = getTeamByTeknisiId(t.id);
+    const effTeamId = rec?.tim_id || home?.id || null;
+    return effTeamId === timId;
+  });
+
+  if (dateRows.length > 0) {
+    let recordedOnTeam = 0;
+    const present = [];
+    effectiveMembers.forEach(t => {
+      const rec = rosterByTek.get(t.id);
+      if (rec) {
+        recordedOnTeam++;
+        if (PRESENT_STATUSES.has(normalizeRosterStatus(rec.status_hadir))) {
+          present.push(t);
+        }
+      }
+    });
+    if (present.length > 0) return present;
+    if (recordedOnTeam > 0) {
+      if (fallbackTekId && tekById.has(fallbackTekId)) return [tekById.get(fallbackTekId)];
+      return effectiveMembers;
+    }
+  }
+
+  if (effectiveMembers.length > 0) return effectiveMembers;
+  if (fallbackTekId && tekById.has(fallbackTekId)) return [tekById.get(fallbackTekId)];
+  return [];
+}
+
 function rebuildTimHistoryCache() {
   timHistoryByScMap = new Map();
   (allTimHistory || []).forEach(h => {
@@ -715,9 +805,12 @@ let psCardMode = 'aktual'; // 'aktual' | 'prognosa'
 const pendingOgpScs = new Set();
 let lastPrognosaSnapshot = null;
 let activeCardFilter = null; // null | { type: 'total_today'|'open_today'|'other_today'|'sisa_open'|'ps_today'|'ps_bucket'|'kendala_today'|'kendala_sub_today', value?: string }
+let taViewMode = 'team'; // 'team' | 'teknisi'
 let taCategory = 'ALL';
 let taSortCol = 'bobot';
 let taSortDir = 'desc';
+let taTekSortCol = 'bobot';
+let taTekSortDir = 'desc';
 
 // TomSelect & Flatpickr instances
 let tsDateField, tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct;
@@ -1670,19 +1763,23 @@ async function gasGet(pathQuery) {
   if (action === 'dashboard') {
     const todayStr = params.get('date') || getTodayYMD();
     const sinceDate = new Date();
-    sinceDate.setDate(sinceDate.getDate() - 60);
+    sinceDate.setDate(sinceDate.getDate() - 90);
     const sinceStr = toLocalYMD(sinceDate);
+    const rosterSinceDate = new Date();
+    rosterSinceDate.setDate(rosterSinceDate.getDate() - 180);
+    const rosterSinceStr = toLocalYMD(rosterSinceDate);
 
-    const [profile, ordersRaw, wosRaw, teknisi, teams, teamMembers, roster, timHistory] = await Promise.all([
+    const [profile, ordersRaw, wosRaw, teknisi, teams, teamMembers, rosterHistory, timHistory] = await Promise.all([
       sbFetchUserProfile_(),
       sbFetchAll_('orders', '*', q => q.order('date_created', { ascending: false, nullsFirst: false })),
       sbFetchAll_('order_workorders', 'wo_number, sc_normalized, description, wo_status'),
       sbFetchAll_('master_teknisi', '*', q => q.order('nama', { ascending: true })),
       sbFetchAll_('master_tim', '*', q => q.order('nama_tim', { ascending: true })),
       sbFetchAll_('tim_anggota', '*'),
-      sbFetchAll_('roster_harian', '*', q => q.eq('tanggal', todayStr)),
+      sbFetchAll_('roster_harian', '*', q => q.gte('tanggal', rosterSinceStr).order('tanggal', { ascending: true })),
       sbFetchAll_('order_tim_history', '*', q => q.gte('tanggal', sinceStr).order('tanggal', { ascending: true })).catch(() => [])
     ]);
+    const roster = (rosterHistory || []).filter(r => String(r.tanggal || '').slice(0, 10) === todayStr);
 
     const woBySc = new Map();
     wosRaw.forEach(w => {
@@ -1707,6 +1804,7 @@ async function gasGet(pathQuery) {
       teams,
       team_members: teamMembers,
       roster,
+      roster_history: rosterHistory || [],
       tim_history: timHistory
     };
   }
@@ -1877,9 +1975,11 @@ async function loadInitialData(options = {}) {
     allTeams = (data.teams || []).map(t => ({ ...t, homebase_sa: normalizeSAName(t.homebase_sa) }));
     allTeamMembers = data.team_members || [];
     todayRoster = data.roster || [];
+    allRosterHistory = data.roster_history || todayRoster;
     allTimHistory = data.tim_history || [];
 
     rebuildMasterCaches();
+    rebuildRosterHistoryCache();
     rebuildTimHistoryCache();
     await loadKawalV40Extras(allOrders);
     if (currentRosterDate === getTodayYMD()) {
@@ -2380,12 +2480,54 @@ function getTaPeriodBounds() {
   return { start: null, end: null, label: 'Semua Periode' };
 }
 
+function setTaViewMode(mode) {
+  taViewMode = mode === 'teknisi' ? 'teknisi' : 'team';
+  const isTeam = taViewMode === 'team';
+
+  const bTeam = document.getElementById('tabTaTeam');
+  const bTek = document.getElementById('tabTaTeknisi');
+  if (bTeam) {
+    bTeam.className = isTeam
+      ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition cursor-pointer'
+      : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+  }
+  if (bTek) {
+    bTek.className = !isTeam
+      ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition cursor-pointer'
+      : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+  }
+
+  document.getElementById('taTeamTableWrap')?.classList.toggle('hidden', !isTeam);
+  document.getElementById('taTekTableWrap')?.classList.toggle('hidden', isTeam);
+  document.getElementById('taFilterRosterWrap')?.classList.toggle('hidden', !isTeam);
+  document.getElementById('taStatusLegend')?.classList.toggle('hidden', !isTeam);
+
+  const tblTitle = document.getElementById('taTableTitle');
+  if (tblTitle) tblTitle.textContent = isTeam ? 'Performa Tim' : 'Performa Teknisi';
+  const kpiTitle = document.getElementById('taKpiTeamsTitle');
+  if (kpiTitle) kpiTitle.textContent = isTeam ? 'Tim Aktif' : 'Teknisi Aktif';
+  const chartTitle = document.getElementById('taChartTitle');
+  if (chartTitle) chartTitle.textContent = isTeam ? 'Distribusi Order per Tim' : 'Distribusi Bobot PS per Teknisi';
+
+  renderTeamAnalysis();
+}
+
 function sortTeamAnalysis(col) {
   if (taSortCol === col) {
     taSortDir = taSortDir === 'desc' ? 'asc' : 'desc';
   } else {
     taSortCol = col;
     taSortDir = col === 'nama' ? 'asc' : 'desc';
+  }
+  renderTeamAnalysis();
+}
+
+function sortTekAnalysis(col) {
+  if (taTekSortCol === col) {
+    taTekSortDir = taTekSortDir === 'desc' ? 'asc' : 'desc';
+  } else {
+    taTekSortCol = col;
+    taTekSortDir = col === 'nama' ? 'asc' : 'desc';
   }
   renderTeamAnalysis();
 }
@@ -2458,7 +2600,19 @@ function renderTeamAnalysis() {
   const lblEl = document.getElementById('taPeriodLabel');
   if (lblEl) lblEl.textContent = label;
 
+  if (taViewMode === 'teknisi') {
+    renderTeknisiAnalysis(start, end);
+    return;
+  }
+
   const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
+  const loadColHead = document.getElementById('taLoadColHead');
+  if (loadColHead) {
+    loadColHead.textContent = taMode === 'today' ? 'Bobot / Org' : 'Bobot / Hr-Org';
+    loadColHead.title = taMode === 'today'
+      ? 'Total bobot PS dibagi jumlah orang hadir hari ini'
+      : 'Total bobot PS dibagi akumulasi orang-hari hadir pada periode terpilih';
+  }
   const selSAs = tsTaSA ? tsTaSA.getValue() : [];
   const selCat = taCategory || 'ALL';
   const selRoster = tsTaRoster ? tsTaRoster.getValue() : [];
@@ -2657,7 +2811,20 @@ function renderTeamAnalysis() {
     r.denom = denom;
     r.cr = denom > 0 ? Math.round((r.ps / denom) * 100) : -1;
     r.bobot = Math.round(r.bobot * 100) / 100;
-    r.load = r.roster.present > 0 ? Math.round((r.bobot / r.roster.present) * 100) / 100 : -1;
+    if (taMode === 'today') {
+      r.loadDenom = r.roster.present || 0;
+      r.loadUnit = 'org';
+    } else {
+      const md = getTeamManDaysInRange(r.id, startYMD, endYMD);
+      if (md.manDays > 0) {
+        r.loadDenom = md.manDays;
+        r.loadUnit = 'hr-org';
+      } else {
+        r.loadDenom = r.roster.present || 0;
+        r.loadUnit = 'org';
+      }
+    }
+    r.load = r.loadDenom > 0 ? Math.round((r.bobot / r.loadDenom) * 100) / 100 : -1;
     return r;
   });
 
@@ -2679,7 +2846,8 @@ function renderTeamAnalysis() {
   const totKendala = rows.reduce((s, r) => s + r.kendala, 0);
   const totBatal = rows.reduce((s, r) => s + r.canceled, 0);
   const totBobot = Math.round(rows.reduce((s, r) => s + r.bobot, 0) * 100) / 100;
-  const totBobotPerOrg = totPresentPeople > 0 ? (totBobot / totPresentPeople) : null;
+  const totLoadDenom = rows.reduce((s, r) => s + (r.loadDenom || 0), 0);
+  const totBobotPerOrg = totLoadDenom > 0 ? (totBobot / totLoadDenom) : null;
   const totCr = (totPs + totOpen + totOgp + totKendala) > 0 ? Math.round((totPs / (totPs + totOpen + totOgp + totKendala)) * 100) : 0;
 
   const totByCat = makeEmptyCats();
@@ -2710,9 +2878,9 @@ function renderTeamAnalysis() {
     tbody.innerHTML = rows.map((r, i) => {
       const membersStr = r.members.length > 0 ? r.members.map(esc).join(' • ') : '<span class="opacity-50">—</span>';
       const teamArg = encodeURIComponent(r.nama);
-      const bobotPerOrgHtml = r.roster.present > 0
+      const bobotPerOrgHtml = r.loadDenom > 0
         ? (r.bobot > 0
-            ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.load)}</div><div class="text-[9px] ta-text-muted">/${r.roster.present} org</div>`
+            ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.load)}</div><div class="text-[9px] ta-text-muted">/${r.loadDenom} ${r.loadUnit}</div>`
             : `<span class="ta-text-muted opacity-40 font-mono text-[11px]">0</span>`)
         : '<span class="ta-text-muted opacity-40">—</span>';
 
@@ -2859,6 +3027,277 @@ function renderTeamChart(topRows) {
   chartTeamBar.render();
 }
 
+function renderTeknisiAnalysis(start, end) {
+  const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
+  const selSAs = tsTaSA ? tsTaSA.getValue() : [];
+  const selCat = taCategory || 'ALL';
+  const q = (document.getElementById('taSearch')?.value || '').trim().toLowerCase();
+
+  const inRange = (isoStr) => {
+    if (!start || !end) return true;
+    if (!isoStr) return false;
+    const d = new Date(isoStr);
+    return !isNaN(d) && d >= start && d <= end;
+  };
+  const startYMD = start ? toLocalYMD(start) : '';
+  const endYMD = end ? toLocalYMD(end) : '';
+  const makeEmptyCats = () => ({ PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 });
+
+  const activeTeks = allTeknisi.filter(t => t.is_active !== false);
+  const tekStats = new Map();
+  activeTeks.forEach(t => {
+    const home = getTeamByTeknisiId(t.id);
+    tekStats.set(t.id, {
+      id: t.id,
+      nama: t.nama,
+      nik: t.nik || '',
+      homeTeamId: home ? home.id : null,
+      homeTeamName: home ? home.nama_tim : '',
+      area: home ? home.homebase_sa : 'LAINNYA',
+      days: 0,
+      absenDays: 0,
+      bantuDays: 0,
+      bantuTeams: new Map(),
+      todayStatus: '',
+      byCat: makeEmptyCats(),
+      ps: 0,
+      bobot: 0,
+      avg: -1
+    });
+  });
+
+  const todayKey = getTodayYMD();
+  rosterHistoryByDateMap.forEach((dateRows, tgl) => {
+    if (startYMD && tgl < startYMD) return;
+    if (endYMD && tgl > endYMD) return;
+    dateRows.forEach(rec => {
+      const st = tekStats.get(rec.teknisi_id);
+      if (!st) return;
+      const normStatus = normalizeRosterStatus(rec.status_hadir);
+      if (tgl === todayKey) st.todayStatus = normStatus;
+      if (PRESENT_STATUSES.has(normStatus)) {
+        st.days += 1;
+        if (rec.tim_id && st.homeTeamId && rec.tim_id !== st.homeTeamId) {
+          st.bantuDays += 1;
+          const targetTeam = teamByIdMap.get(rec.tim_id);
+          const tName = targetTeam ? targetTeam.nama_tim : 'Tim Lain';
+          if (!st.bantuTeams.has(tName)) st.bantuTeams.set(tName, { days: 0, bobot: 0 });
+          st.bantuTeams.get(tName).days += 1;
+        }
+      } else {
+        st.absenDays += 1;
+      }
+    });
+  });
+
+  const tabCounts = { ALL: 0, PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
+  let kpiAssigned = 0, kpiUnassigned = 0, kpiOpen = 0, kpiOgp = 0, kpiPs = 0, kpiKendala = 0;
+
+  allOrders.forEach(o => {
+    if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
+
+    const curSt = getTeamAnalysisStatus(o);
+    const curTeam = getOrderTeam(o);
+    const cat = getOrderCategory(o);
+
+    let includeOrder = false;
+    if (curSt === 'OPEN' || curSt === 'OGP') {
+      includeOrder = true;
+    } else if (curSt === 'PS') {
+      includeOrder = inRange(getEffectivePsDate(o) || o.date_created);
+    } else {
+      includeOrder = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
+    }
+    if (!includeOrder) return;
+
+    tabCounts[cat] = (tabCounts[cat] || 0) + 1;
+    tabCounts.ALL++;
+    if (selCat !== 'ALL' && cat !== selCat) return;
+
+    if (curTeam || o.teknisi_id) kpiAssigned++;
+    else kpiUnassigned++;
+
+    if (curSt === 'OPEN') kpiOpen++;
+    else if (curSt === 'OGP') kpiOgp++;
+    else if (curSt === 'KENDALA') kpiKendala++;
+    else if (curSt === 'PS') {
+      kpiPs++;
+      const psIso = getEffectivePsDate(o) || o.date_created || o.updated_at;
+      const psYMD = isoToLocalYMD(psIso) || todayKey;
+      const execTechs = getPresentTechniciansForTeamOnDate(curTeam ? curTeam.id : null, psYMD, o.teknisi_id);
+      if (execTechs.length > 0) {
+        const weight = getOrderWeight(o);
+        const share = weight / execTechs.length;
+        execTechs.forEach(tek => {
+          const st = tekStats.get(tek.id);
+          if (!st) return;
+          st.ps += 1;
+          st.bobot += share;
+          st.byCat[cat] = (st.byCat[cat] || 0) + 1;
+          if (curTeam && st.homeTeamId && curTeam.id !== st.homeTeamId) {
+            const tName = curTeam.nama_tim;
+            if (!st.bantuTeams.has(tName)) st.bantuTeams.set(tName, { days: 0, bobot: 0 });
+            st.bantuTeams.get(tName).bobot += share;
+          }
+        });
+      }
+    }
+  });
+
+  Object.entries(tabCounts).forEach(([k, v]) => {
+    const el = document.getElementById('taCnt' + k);
+    if (el) el.textContent = v;
+  });
+
+  let rows = Array.from(tekStats.values()).filter(r => {
+    if (selSAs.length > 0 && !selSAs.includes(r.area)) return false;
+    if (taMode === 'today' && r.days === 0 && r.ps === 0 && r.absenDays > 0) return false;
+    if (q) {
+      const bantuStr = Array.from(r.bantuTeams.keys()).join(' ');
+      const hay = `${r.nama} ${r.nik} ${r.homeTeamName} ${r.area} ${bantuStr}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).map(r => {
+    r.bobot = Math.round(r.bobot * 100) / 100;
+    r.avg = r.days > 0 ? Math.round((r.bobot / r.days) * 100) / 100 : -1;
+    return r;
+  });
+
+  rows.sort((a, b) => {
+    const dir = taTekSortDir === 'asc' ? 1 : -1;
+    if (taTekSortCol === 'nama') return a.nama.localeCompare(b.nama) * dir;
+    return ((a[taTekSortCol] ?? -1) - (b[taTekSortCol] ?? -1)) * dir;
+  });
+
+  const hadirTechs = rows.filter(r => r.days > 0).length;
+  const bantuTechs = rows.filter(r => r.bantuDays > 0 || r.bantuTeams.size > 0).length;
+  const totDays = rows.reduce((s, r) => s + r.days, 0);
+  const totBobot = Math.round(rows.reduce((s, r) => s + r.bobot, 0) * 100) / 100;
+  const totAvg = totDays > 0 ? Math.round((totBobot / totDays) * 100) / 100 : null;
+  const totCr = (kpiPs + kpiOpen + kpiOgp + kpiKendala) > 0
+    ? Math.round((kpiPs / (kpiPs + kpiOpen + kpiOgp + kpiKendala)) * 100)
+    : 0;
+
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('taKpiTeams', rows.length);
+  setTxt('taKpiTeamsMeta', `Hadir ${hadirTechs} • Bantu tim lain ${bantuTechs}`);
+  setTxt('taKpiAssigned', kpiAssigned);
+  setTxt('taKpiUnassignedMeta', `Unassigned: ${kpiUnassigned}`);
+  setTxt('taKpiOpen', kpiOpen);
+  setTxt('taKpiActiveMeta', `OGP: ${kpiOgp} • Kendala: ${kpiKendala}`);
+  setTxt('taKpiPs', kpiPs);
+  setTxt('taKpiBobotMeta', `${formatBobot(totBobot)} bbt`);
+  setTxt('taKpiCrMeta', `CR: ${totCr}% • Kendala: ${kpiKendala}`);
+
+  const tbody = document.getElementById('taTekBody');
+  const tfoot = document.getElementById('taTekFoot');
+  if (!tbody) return;
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+  } else {
+    tbody.innerHTML = rows.map((r, i) => {
+      const bantuNotes = Array.from(r.bantuTeams.entries()).map(([tName, info]) => {
+        const parts = [];
+        if (info.days > 0) parts.push(`${info.days} hr`);
+        if (info.bobot > 0) parts.push(`${formatBobot(info.bobot)} bbt`);
+        return `${esc(tName)}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+      });
+      const bantuBadge = bantuNotes.length > 0
+        ? `<div class="mt-0.5 text-[10px] text-[#5d87ff] font-semibold">Bantu: ${bantuNotes.join(' • ')}</div>`
+        : '';
+
+      let attHtml = '';
+      if (taMode === 'today') {
+        const st = r.todayStatus || (r.days > 0 ? 'HADIR' : 'BELUM');
+        const clsMap = {
+          HADIR: 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30',
+          BACKUP: 'bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30',
+          IZIN: 'bg-[#ffae1f]/15 text-[#d98a00] border-[#ffae1f]/30',
+          SAKIT: 'bg-[#fa896b]/15 text-[#fa896b] border-[#fa896b]/35',
+          CUTI: 'bg-purple-500/15 text-purple-500 border-purple-500/30',
+          OFF: 'bg-slate-500/15 ta-text-muted border-slate-500/30',
+          BELUM: 'bg-slate-500/10 ta-text-muted border-slate-500/20'
+        };
+        attHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${clsMap[st] || clsMap.BELUM}">${esc(st)}</span>`;
+      } else {
+        attHtml = r.days > 0
+          ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${r.days} hr</div>${r.absenDays > 0 ? `<div class="text-[9.5px] ta-text-muted">Absen: ${r.absenDays} hr</div>` : ''}`
+          : (r.absenDays > 0
+              ? `<span class="text-[10px] text-[#fa896b] font-semibold">Absen ${r.absenDays} hr</span>`
+              : `<span class="ta-text-muted opacity-40">—</span>`);
+      }
+
+      const avgHtml = r.days > 0
+        ? (r.bobot > 0
+            ? `<div class="font-mono font-bold ta-text-strong tabular-nums">${formatBobot(r.avg)}</div><div class="text-[9px] ta-text-muted">/${r.days} hr</div>`
+            : `<span class="ta-text-muted opacity-40 font-mono text-[11px]">0</span>`)
+        : '<span class="ta-text-muted opacity-40">—</span>';
+
+      return `<tr class="ta-row transition-colors">
+        <td class="py-3 px-3 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
+        <td class="py-3 px-3">
+          <div class="font-bold ta-text-strong">${esc(r.nama)}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(r.nik || '-')}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="font-semibold ta-text-strong">${esc(r.homeTeamName || 'Tanpa Tim')}</div>
+          <div class="text-[10px] ta-text-muted">${esc(r.area)}</div>
+          ${bantuBadge}
+        </td>
+        <td class="py-3 px-3">${attHtml}</td>
+        <td class="py-3 px-3">${renderCatChipsHtml(r.byCat)}</td>
+        <td class="py-3 px-3 text-center font-mono font-semibold tabular-nums ${r.ps > 0 ? 'ta-text-strong' : 'ta-text-muted opacity-35'}">${r.ps}</td>
+        <td class="py-3 px-3 text-center font-mono font-bold tabular-nums ${r.bobot > 0 ? 'text-[#0fa98c]' : 'ta-text-muted opacity-35'}">${formatBobot(r.bobot)}</td>
+        <td class="py-3 px-3 text-center">${avgHtml}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  if (tfoot) {
+    tfoot.innerHTML = `
+      <tr>
+        <td colspan="3" class="py-3 px-3 text-right uppercase text-[11px] tracking-wider">Total (${rows.length} Teknisi)</td>
+        <td class="py-3 px-3 font-mono text-[11px] tabular-nums">${totDays} hr</td>
+        <td class="py-3 px-3"></td>
+        <td class="py-3 px-3 text-center font-mono tabular-nums">${kpiPs}</td>
+        <td class="py-3 px-3 text-center font-mono text-[#0fa98c] tabular-nums">${formatBobot(totBobot)}</td>
+        <td class="py-3 px-3 text-center font-mono tabular-nums">${totAvg !== null ? formatBobot(totAvg) : '—'}</td>
+      </tr>`;
+  }
+
+  renderTeknisiChart(rows.filter(r => r.bobot > 0).slice(0, 15));
+}
+
+function renderTeknisiChart(topRows) {
+  if (typeof ApexCharts === 'undefined') return;
+  const dark = isDarkMode();
+  const gridColor = dark ? '#2d384e' : '#e5eaef';
+  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+
+  if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
+  const h = Math.max(280, topRows.length * 32 + 60);
+  chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
+    chart: { type: 'bar', height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
+    theme: { mode: dark ? 'dark' : 'light' },
+    series: [{ name: 'Bobot PS', data: topRows.map(r => r.bobot) }],
+    colors: ['#13deb9'],
+    plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '58%' } },
+    dataLabels: {
+      enabled: true,
+      textAnchor: 'start',
+      offsetX: 6,
+      formatter: (v) => formatBobot(v),
+      style: { fontSize: '10px', fontWeight: 600, colors: [dark ? '#eaeff4' : '#2a3547'] }
+    },
+    xaxis: { categories: topRows.map(r => r.nama), axisBorder: { color: gridColor } },
+    grid: { borderColor: gridColor, strokeDashArray: 4 },
+    noData: { text: 'Belum ada data', style: { color: foreColor } }
+  });
+  chartTeamBar.render();
+}
+
 // ==================== TIM & ROSTER VIEW (POINT 3) ====================
 function switchTeamTab(tab) {
   const isRoster = tab === 'roster';
@@ -2896,7 +3335,7 @@ function seedRosterDraft(rosterRows) {
 async function loadRosterForDate(dateStr) {
   try {
     const out = await gasGet(`roster&date=${encodeURIComponent(dateStr)}`);
-    if (dateStr === getTodayYMD()) todayRoster = out.roster || [];
+    upsertLocalRosterForDate(dateStr, out.roster || []);
     rosterTeamChangeDrafts = {};
     seedRosterDraft(out.roster || []);
     renderRosterTable();
@@ -3007,13 +3446,13 @@ async function saveRosterChanges() {
       if (historyError) throw new Error(`Roster tersimpan, tetapi histori penugasan gagal dicatat: ${historyError.message}`);
     }
     rosterTeamChangeDrafts = {};
+    upsertLocalRosterForDate(currentRosterDate, rows);
     if (currentRosterDate === getTodayYMD()) {
-      todayRoster = rows.map(r => ({ ...r, tanggal: currentRosterDate }));
-      rebuildTodayRosterCache();
       seedRosterDraft(todayRoster);
     }
     refreshDropdownOptions();
     renderRosterTable();
+    if (!document.getElementById('viewTeamAnalysis')?.classList.contains('hidden')) renderTeamAnalysis();
     Swal.fire({ icon: 'success', title: 'Roster Tersimpan', timer: 1000, showConfirmButton: false });
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
@@ -3397,6 +3836,14 @@ function isKproIndihome(order) {
   return prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
 }
 
+// Parameter KPRO PSB IndiHome (CREATE non-PDA), selaras dengan KPI Provisioning & Pareto Kendala
+function isKproPsbIndihome(order) {
+  if (!isKproIndihome(order)) return false;
+  const sc = String(order.sc_normalized || order.sc || '').toUpperCase();
+  const crm = String(order.crm_order_type || order.crmordertype || order.effective_crm_type || '').toUpperCase();
+  return crm === 'CREATE' && !sc.includes('PDA');
+}
+
 function renderOverviewAnalytics() {
   if (typeof ApexCharts === 'undefined') return;
   const now = new Date();
@@ -3415,7 +3862,7 @@ function renderOverviewAnalytics() {
 
   const ovOrders = allOrders.filter(o => {
     if (!SA_LIST.includes(getOrderSA(o))) return false;
-    if (!isKproIndihome(o)) return false;
+    if (!isKproPsbIndihome(o)) return false;
     const baseStr = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
       ? getEffectivePsDate(o)
       : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
@@ -3435,7 +3882,7 @@ function renderOverviewAnalytics() {
   const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
-    const saNames = ['SA BREBES', 'SA TEGAL', 'SA PEKALONGAN', 'SA PEMALANG'];
+    const saNames = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
     const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'PS').length);
     const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'OPEN').length);
     const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'KENDALA').length);
@@ -5378,7 +5825,7 @@ function getAnalyticsPeriodOrdersV45(orders) {
   const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
   const end = new Date(year, month - 1, lastDay, 23, 59, 59, 999);
   return (orders || []).filter(o => {
-    if (!SA_LIST.includes(getOrderSA(o)) || !isKproIndihome(o)) return false;
+    if (!SA_LIST.includes(getOrderSA(o)) || !isKproPsbIndihome(o)) return false;
     const base = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
       ? getEffectivePsDate(o) : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
     if (!base) return false;
@@ -5534,6 +5981,8 @@ window.renderSaSummaryModalTable = renderSaSummaryModalTable;
 window.renderKpiProvTableV40 = renderKpiProvTableV40;
 window.renderGlobalParetoV40 = renderGlobalParetoV40;
 window.renderSaParetoV40 = renderSaParetoV40;
+window.setTaViewMode = setTaViewMode;
+window.sortTekAnalysis = sortTekAnalysis;
 window.toggleParetoGroup = toggleParetoGroup;
 window.openParetoDetailModal = openParetoDetailModal;
 window.closeParetoDetailModal = closeParetoDetailModal;

@@ -991,10 +991,24 @@
 
         <!-- ==================== VIEW 2: ANALISA TIM ==================== -->
         <section id="viewTeamAnalysis" class="hidden space-y-5">
+          <!-- Mode Tabs -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex gap-1 ta-subtle p-1 rounded-lg border">
+              <button type="button" id="tabTaTeam" onclick="setTaViewMode('team')"
+                class="px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition cursor-pointer">
+                Per Tim
+              </button>
+              <button type="button" id="tabTaTeknisi" onclick="setTaViewMode('teknisi')"
+                class="px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
+                Per Teknisi
+              </button>
+            </div>
+          </div>
+
           <!-- KPI Row -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="rounded-xl p-4 tile-blue">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Tim Aktif</div>
+              <div id="taKpiTeamsTitle" class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Tim Aktif</div>
               <div id="taKpiTeams" class="text-2xl font-extrabold ta-text-strong tabular-nums mt-1">0</div>
               <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1">FULL 0 • SOLO 0 • ABSEN 0</div>
             </div>
@@ -1057,19 +1071,19 @@
                   class="w-full h-[38px] pl-8 pr-3 text-xs ta-input rounded-lg cursor-pointer transition" />
               </div>
               <div><select id="taFilterSA" multiple placeholder="Service Area"></select></div>
-              <div><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
+              <div id="taFilterRosterWrap"><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
             </div>
           </div>
 
-          <!-- Team Performance Table -->
+          <!-- Team / Technician Performance Table -->
           <div class="ta-card overflow-hidden">
             <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div class="flex items-center gap-2">
-                  <h3 class="text-sm font-bold ta-text-strong">Performa Tim</h3>
+                  <h3 id="taTableTitle" class="text-sm font-bold ta-text-strong">Performa Tim</h3>
                   <span id="taPeriodLabel" class="text-[11px] font-semibold text-[#5d87ff] font-mono">-</span>
                 </div>
-                <div class="hidden xl:flex items-center gap-2 text-[10px] font-semibold ta-text-muted">
+                <div id="taStatusLegend" class="hidden xl:flex items-center gap-2 text-[10px] font-semibold ta-text-muted">
                   <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Kritis</span>
                   <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#5d87ff]"></span>Open HI</span>
                   <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#49beff]"></span>OGP</span>
@@ -1088,7 +1102,9 @@
                 </button>
               </div>
             </div>
-            <div class="overflow-x-auto">
+
+            <!-- Table A: Per Tim -->
+            <div id="taTeamTableWrap" class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
@@ -1105,11 +1121,31 @@
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('canceled')">Batal</th>
                     <th class="py-3 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
                     <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')" title="Total bobot order PS (PSB &amp; PDA = 1, MO/DO/Orbit = 0.25)">Bobot PS</th>
-                    <th class="py-3 px-3 text-center sortable min-w-[95px]" onclick="sortTeamAnalysis('load')" title="Total bobot PS dibagi jumlah orang hadir di tim">Bobot / Org</th>
+                    <th id="taLoadColHead" class="py-3 px-3 text-center sortable min-w-[105px]" onclick="sortTeamAnalysis('load')" title="Total bobot PS dibagi orang hadir pada periode terpilih">Bobot / Org</th>
                   </tr>
                 </thead>
                 <tbody id="teamAnalysisBody" class="divide-y ta-border"></tbody>
                 <tfoot id="teamAnalysisFoot" class="ta-subtle border-t-2 ta-border font-bold"></tfoot>
+              </table>
+            </div>
+
+            <!-- Table B: Per Teknisi -->
+            <div id="taTekTableWrap" class="hidden overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-3 w-10 text-center">No</th>
+                    <th class="py-3 px-3 min-w-[205px] sortable" onclick="sortTekAnalysis('nama')">Teknisi</th>
+                    <th class="py-3 px-3 min-w-[170px]">Tim Asal &amp; Area</th>
+                    <th class="py-3 px-3 min-w-[130px] sortable" onclick="sortTekAnalysis('days')">Kehadiran</th>
+                    <th class="py-3 px-3 min-w-[165px]">Jenis Order (PS)</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTekAnalysis('ps')" title="Jumlah order PS yang dikerjakan bersama tim pada hari hadir">Order PS</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTekAnalysis('bobot')" title="Akumulasi porsi bobot PS individu berdasarkan kehadiran harian">Bobot PS</th>
+                    <th class="py-3 px-3 text-center sortable min-w-[105px]" onclick="sortTekAnalysis('avg')" title="Rata-rata bobot PS per hari hadir">Bobot / Hari</th>
+                  </tr>
+                </thead>
+                <tbody id="taTekBody" class="divide-y ta-border"></tbody>
+                <tfoot id="taTekFoot" class="ta-subtle border-t-2 ta-border font-bold"></tfoot>
               </table>
             </div>
           </div>
@@ -1117,7 +1153,7 @@
           <!-- Chart -->
           <div class="ta-card p-5">
             <div class="mb-2 flex items-center justify-between">
-              <h3 class="text-sm font-bold ta-text-strong">Distribusi Order per Tim</h3>
+              <h3 id="taChartTitle" class="text-sm font-bold ta-text-strong">Distribusi Order per Tim</h3>
               <span class="text-[11px] ta-text-muted">Top 15</span>
             </div>
             <div id="chartTeamBar" class="w-full min-h-[320px]"></div>
@@ -1595,7 +1631,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
