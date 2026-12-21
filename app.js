@@ -319,34 +319,51 @@ function getSystemStatusInfo(order) {
   const xproMapped = xproRaw
     ? (FE_STATUS_MAP[xproRaw] || xproRaw)
     : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
-  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS';
+  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || Boolean(order.ps_date_xpro);
   const xproIsCanceled = xproMapped === 'CANCELED' || xproKelompok === 'CANCEL' || xproKelompok === 'REVOKE' || xproKelompok === 'REJECT_FCC';
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
   const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
-  const kproIsPs = kproMapped === 'PS';
+  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
-  if (!order.status_date) {
-    if (kproMapped && kproMs >= xproMs) return { status: kproIsPs ? 'PS' : kproMapped, source: 'KPRO' };
-    if (xproMapped) return { status: xproIsPs ? 'PS' : xproMapped, source: 'XPRO' };
+  // Jika BIMA dan KPRO sama-sama OGP (mis. VALSTART), status global tetap OGP terlepas dari tanggal update
+  const bimaIsOgp = bimaStatus === 'OGP';
+  const kproIsOgp = kproMapped === 'OGP';
+  if (bimaIsOgp && kproIsOgp && !xproIsPs && !xproIsCanceled) {
+    return { status: 'OGP', source: 'KPRO' };
   }
 
-  // 1. Prioritas tertinggi: PS dari file resmi
-  if (bimaStatus === 'PS') return { status: 'PS', source: 'BIMA' };
-  if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
-  if (xproIsPs) return { status: 'PS', source: 'XPRO' };
+  // Jika ada data KPRO/XPRO yang lebih baru dari BIMA (atau BIMA tidak punya status_date),
+  // jangan biarkan ps_date_kpro / ps_date_xpro lama memaksa status menjadi PS jika status
+  // KPRO/XPRO terbaru sudah kembali ke non-PS (mis. VALSTART / OGP).
+  const hasKpro = Boolean(kproMapped || order.ps_date_kpro);
+  const hasXpro = Boolean(xproMapped || order.ps_date_xpro);
+  const kproFresh = hasKpro && (!order.status_date || kproMs >= bimaMs);
+  const xproFresh = hasXpro && (!order.status_date || xproMs >= bimaMs);
+
+  if (!order.status_date) {
+    if (kproMapped && kproMs >= xproMs) return { status: kproMapped, source: 'KPRO' };
+    if (xproMapped) return { status: xproMapped, source: 'XPRO' };
+    if (order.ps_date_kpro) return { status: 'PS', source: 'KPRO' };
+    if (order.ps_date_xpro) return { status: 'PS', source: 'XPRO' };
+  }
+
+  // 1. Prioritas tertinggi: PS dari file resmi (hanya jika tidak tertimpa update KPRO/XPRO yang lebih baru)
+  if (bimaStatus === 'PS' && !kproFresh && !xproFresh) return { status: 'PS', source: 'BIMA' };
+  if (kproIsPs && (!xproIsPs || kproMs >= xproMs) && (!xproFresh || xproIsPs)) return { status: 'PS', source: 'KPRO' };
+  if (xproIsPs && (!kproFresh || kproIsPs)) return { status: 'PS', source: 'XPRO' };
 
   // 2. Prioritas terminal kedua: CANCELED / REVOKE (mengalahkan OPEN/KENDALA yang stale)
   if (bimaStatus === 'CANCELED') return { status: 'CANCELED', source: 'BIMA' };
   if (xproIsCanceled && (!kproIsCanceled || xproMs >= kproMs)) return { status: 'CANCELED', source: 'XPRO' };
   if (kproIsCanceled) return { status: 'CANCELED', source: 'KPRO' };
 
-  // 3. Status non-terminal terbaru berdasarkan timestamp
-  const xproNewer = xproMapped && xproMs > bimaMs;
-  const kproNewer = kproMapped && kproMs > bimaMs;
+  // 3. Status non-terminal terbaru berdasarkan timestamp (mengalahkan BIMA/PS lama jika KPRO/XPRO lebih baru)
+  const xproNewer = xproMapped && (xproMs > bimaMs || (bimaStatus === 'PS' && xproMs >= bimaMs));
+  const kproNewer = kproMapped && (kproMs > bimaMs || (bimaStatus === 'PS' && kproMs >= bimaMs));
   if (xproNewer && (!kproNewer || xproMs >= kproMs)) return { status: xproMapped, source: 'XPRO' };
   if (kproNewer) return { status: kproMapped, source: 'KPRO' };
 
@@ -396,16 +413,15 @@ function getEffectiveBookingDate(order) {
 
 function getEffectivePsDate(order) {
   // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA termasuk WO terakhir non-canceled), Manual hanya fallback
+  const effStatus = getEffectiveStatus(order);
+  if (effStatus !== 'PS') return null;
   const sysInfo = getSystemStatusInfo(order);
   if (order.ps_date_kpro) return order.ps_date_kpro;
   if (order.ps_date_xpro) return order.ps_date_xpro;
   if (sysInfo.status === 'PS' && order.status_date) return order.status_date;
   if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
-  if (order.ps_date && getEffectiveStatus(order) === 'PS') return order.ps_date;
-  if (getEffectiveStatus(order) === 'PS') {
-    return order.last_updated_xpro || order.status_date_kpro || order.status_date || order.ps_date_manual || null;
-  }
-  return null;
+  if (order.ps_date) return order.ps_date;
+  return order.last_updated_xpro || order.status_date_kpro || order.status_date || order.ps_date_manual || null;
 }
 
 function getEffectiveStatusDate(order) {
@@ -2193,7 +2209,7 @@ function updateSummaryAndTabCounts() {
       }
     }
 
-    if (needsWorkfailAttention(o)) atensiCount++;
+    if (needsWorkfailAttentionV40(o)) atensiCount++;
 
     if (effStatus !== 'PS' && effStatus !== 'CANCELED') {
       const { bucket } = getSlaPriority(o);
@@ -3453,7 +3469,7 @@ function getFilteredOrders() {
   return allOrders.filter(o => {
     const sa = getOrderSA(o);
     const timName = getOrderTeamName(o);
-    if (filterAtensiOnly && !needsWorkfailAttention(o)) return false;
+    if (filterAtensiOnly && !needsWorkfailAttentionV40(o)) return false;
 
     if (activeCardFilter) {
       const cf = activeCardFilter;
@@ -3549,7 +3565,7 @@ function renderTable() {
       const secondaryTag = o.secondary_ref
         ? `<div class="text-[10px] font-mono text-[#d98a00] tile-amber px-1.5 py-0.5 rounded inline-block mt-1">Ref: ${esc(o.secondary_ref)}</div>` : '';
 
-      const atensiBadge = needsWorkfailAttention(o)
+      const atensiBadge = needsWorkfailAttentionV40(o)
         ? `<div class="mb-1"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/40"><i class="fa-solid fa-triangle-exclamation text-[9px]"></i> Belum WORKFAIL</span></div>` : '';
 
       const stInfo = getEffectiveStatusInfo(o);
@@ -3966,4 +3982,164 @@ async function deleteTeknisi(id, nama) {
   } catch (err) {
     Swal.fire('Gagal', err.message, 'error');
   }
+}
+
+
+
+// [v40] Pelurusan notifikasi Belum WORKFAIL:
+// Order yang sudah VALSTART / STARTWORK / ACTIVATE / COMPWORK tidak perlu notif Belum WORKFAIL
+const _origNeedsWf = typeof needsWorkfailAttention === 'function' ? needsWorkfailAttention : null;
+function needsWorkfailAttentionV40(o) {
+  if (!o) return false;
+  const stRaw = String(o.status_kpro || o.status_bima || o.status_wo || '').toUpperCase().trim();
+  const skipStatuses = ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK', 'COMPLETE', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'VALCOM', 'OGP', 'PS'];
+  if (skipStatuses.includes(stRaw)) return false;
+  const eff = typeof getEffectiveStatusInfo === 'function' ? getEffectiveStatusInfo(o) : null;
+  if (eff && ['OGP', 'PS', 'OPEN'].includes(String(eff.status || '').toUpperCase())) {
+    if (['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK'].includes(stRaw)) return false;
+  }
+  return _origNeedsWf ? _origNeedsWf(o) : false;
+}
+
+
+
+// =====================================================================
+// KAWAL v40 HELPERS: Transaksi, Aging, Tim/Teknisi, SA Summary, KPI
+// =====================================================================
+const V40_KPI_TARGETS = {
+  TTI: { tgt: 93.31, bbt: 30.00, label: 'TTI 3X24 JAM' },
+  FFG: { tgt: 98.29, bbt: 20.35, label: 'FFG' },
+  TTR_FFG: { tgt: 80.81, bbt: 12.37, label: 'TTR FFG' },
+  PS_RE: { tgt: 86.24, bbt: 37.28, label: 'PS / RE' }
+};
+
+function resolveJenisTransaksiV40(sc, crmOrderType) {
+  const scUp = String(sc || '').toUpperCase().trim();
+  const crmUp = String(crmOrderType || '').toUpperCase().trim();
+  if (/^PDA/i.test(scUp) || scUp.includes('PDA')) return 'Pindah Alamat';
+  if (/^MO/i.test(scUp)) return 'Modifikasi';
+  if (/^DO/i.test(scUp)) return 'Cabut/DO';
+  if (crmUp === 'CREATE') return 'Pasang Baru';
+  return crmUp || 'Lainnya';
+}
+
+function getPsBucketV40(o) {
+  if (!o) return 'LAINNYA';
+  const scUp = String(o.sc_normalized || o.sc || o.order_id || '').toUpperCase().trim();
+  const crmUp = String(o.crm_order_type || o.transaksi || '').toUpperCase().trim();
+  const prodUp = String(o.package_name || o.product || o.service_name || o.deskripsi || '').toUpperCase();
+
+  if (scUp.includes('PDA') || crmUp === 'MIGRATE' || crmUp === 'PDA') return 'PDA';
+  if (/^MO/i.test(scUp) || crmUp === 'MODIFY' || crmUp === 'MO') return 'MO';
+  if (/^DO/i.test(scUp) || crmUp === 'DISCONNECT' || crmUp === 'DO') return 'DO';
+  if (prodUp.includes('ORBIT')) return 'ORBIT';
+  if (prodUp.includes('VULA') || prodUp.includes('BITSTREAM') || prodUp.includes('METRONEXIA') || /^TIF/i.test(scUp)) return 'TIF';
+  if (prodUp.includes('ASTINET') || prodUp.includes('VPN') || prodUp.includes('METRO') || prodUp.includes('OLO')) return 'DATIN';
+  if ((crmUp === 'CREATE' || crmUp === 'NEW INSTALL') && (prodUp.includes('WIFI') || prodUp.includes('HSI') || /^SC/i.test(scUp))) return 'HSI';
+  if (crmUp === 'CREATE' || crmUp === 'NEW INSTALL' || /^AO/i.test(scUp)) return 'INDIHOME';
+  return 'LAINNYA';
+}
+
+function getServiceAreaV40(o) {
+  const sto = String(o.workzone || o.sto || '').toUpperCase().trim();
+  if (typeof SA_MAPPING !== 'undefined') {
+    for (const [sa, stos] of Object.entries(SA_MAPPING)) {
+      if (Array.isArray(stos) && stos.includes(sto)) return sa;
+    }
+  }
+  const org3 = String(o.org_3 || o.service_area || '').toUpperCase();
+  if (org3.includes('PEKALONGAN')) return 'SA PEKALONGAN';
+  if (org3.includes('PEMALANG')) return 'SA PEMALANG';
+  if (org3.includes('TEGAL') || org3.includes('SLAWI')) return 'SA TEGAL';
+  if (org3.includes('BREBES')) return 'SA BREBES';
+  return 'LAINNYA';
+}
+
+function formatAllTeknisiV40(o, timAnggotaMap) {
+  const timNama = o.tim_nama || o.tim_id_efektif || o.tim_id || '-';
+  let names = [];
+  if (Array.isArray(o.teknisi_list) && o.teknisi_list.length) {
+    names = o.teknisi_list.filter(Boolean);
+  } else if (o.teknisi_nama) {
+    names = String(o.teknisi_nama).split(/[,;/&]+/).map(s => s.trim()).filter(Boolean);
+  } else if (timAnggotaMap && o.tim_id && timAnggotaMap[o.tim_id]) {
+    names = timAnggotaMap[o.tim_id].filter(Boolean);
+  }
+  const uniq = [...new Set(names)];
+  return `<div class="font-semibold text-slate-800">${timNama}</div><div class="text-[11px] text-slate-500">${uniq.length ? uniq.join(', ') : '-'}</div>`;
+}
+
+// Compute Score with cap = bobot (sesuai sheet WSA-MSA)
+function calcKpiScoreV40(real, tgt, bbt) {
+  if (!tgt || tgt <= 0) return 0;
+  const raw = (real / tgt) * bbt;
+  return Math.min(bbt, Math.max(0, raw));
+}
+
+// Render Dashboard Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, LAINNYA) + Badge OGP
+function renderSaSummaryTableV40(orders, containerId = 'v40-sa-summary-container') {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const sas = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
+  const cats = ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'ORBIT', 'PDA', 'MO', 'DO', 'LAINNYA'];
+
+  const data = {};
+  sas.forEach(sa => {
+    data[sa] = { _total: { ord: 0, ps: 0, ogp: 0 } };
+    cats.forEach(c => { data[sa][c] = { ord: 0, ps: 0, ogp: 0 }; });
+  });
+
+  (orders || []).forEach(o => {
+    const sa = getServiceAreaV40(o);
+    if (!data[sa]) return;
+    const cat = getPsBucketV40(o);
+    const stInfo = typeof getEffectiveStatusInfo === 'function' ? getEffectiveStatusInfo(o) : { status: o.status || '' };
+    const st = String(stInfo.status || o.status_kpro || o.status_bima || '').toUpperCase();
+    const isPs = st === 'PS' || st === 'COMPWORK' || st === 'COMPLETE';
+    const isOgp = st === 'OGP' || st === 'VALSTART' || st === 'INSTCOMP' || st === 'ACTCOMP' || st === 'VALCOMP';
+
+    data[sa][cat].ord++;
+    data[sa]._total.ord++;
+    if (isPs) { data[sa][cat].ps++; data[sa]._total.ps++; }
+    if (isOgp) { data[sa][cat].ogp++; data[sa]._total.ogp++; }
+  });
+
+  const cellHtml = (item) => {
+    const ogpBadge = item.ogp > 0
+      ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">OGP:${item.ogp}</span>`
+      : '';
+    return `<td class="px-2 py-1.5 text-center border-l border-slate-100 text-xs">${item.ord}</td><td class="px-2 py-1.5 text-center text-xs whitespace-nowrap"><span class="font-semibold text-emerald-700">${item.ps}</span>${ogpBadge}</td>`;
+  };
+
+  let thead1 = `<th rowspan="2" class="sticky left-0 z-10 bg-slate-800 text-white px-3 py-2 text-left text-xs font-bold">Service Area</th>`;
+  let thead2 = '';
+  cats.forEach(c => {
+    thead1 += `<th colspan="2" class="bg-slate-700 text-white px-2 py-1.5 text-center text-[11px] font-bold border-l border-slate-600">${c}</th>`;
+    thead2 += `<th class="bg-slate-600 text-white px-2 py-1 text-center text-[10px] border-l border-slate-500">Ord</th><th class="bg-slate-600 text-white px-2 py-1 text-center text-[10px]">PS (+OGP)</th>`;
+  });
+  thead1 += `<th colspan="2" class="bg-red-700 text-white px-2 py-1.5 text-center text-[11px] font-bold border-l border-red-600">TOTAL</th>`;
+  thead2 += `<th class="bg-red-600 text-white px-2 py-1 text-center text-[10px] border-l border-red-500">Ord</th><th class="bg-red-600 text-white px-2 py-1 text-center text-[10px]">PS (+OGP)</th>`;
+
+  const totals = { _total: { ord: 0, ps: 0, ogp: 0 } };
+  cats.forEach(c => { totals[c] = { ord: 0, ps: 0, ogp: 0 }; });
+
+  let tbody = '';
+  sas.forEach(sa => {
+    tbody += `<tr class="border-b border-slate-200 hover:bg-slate-50"><td class="sticky left-0 z-10 bg-white px-3 py-1.5 text-xs font-bold text-slate-800 border-r border-slate-200 whitespace-nowrap">${sa}</td>`;
+    cats.forEach(c => {
+      const it = data[sa][c];
+      totals[c].ord += it.ord; totals[c].ps += it.ps; totals[c].ogp += it.ogp;
+      tbody += cellHtml(it);
+    });
+    totals._total.ord += data[sa]._total.ord;
+    totals._total.ps += data[sa]._total.ps;
+    totals._total.ogp += data[sa]._total.ogp;
+    tbody += cellHtml(data[sa]._total) + `</tr>`;
+  });
+
+  tbody += `<tr class="bg-slate-100 font-bold border-t-2 border-slate-400"><td class="sticky left-0 z-10 bg-slate-100 px-3 py-2 text-xs text-slate-900 border-r border-slate-300">TOTAL</td>`;
+  cats.forEach(c => { tbody += cellHtml(totals[c]); });
+  tbody += cellHtml(totals._total) + `</tr>`;
+
+  el.innerHTML = `<div class="overflow-x-auto rounded-lg border border-slate-200 shadow-sm"><table class="w-full border-collapse"><thead><tr>${thead1}</tr><tr>${thead2}</tr></thead><tbody>${tbody}</tbody></table></div>`;
 }
