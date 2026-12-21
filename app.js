@@ -4443,10 +4443,10 @@ function renderKpiProvTableV40(orders) {
 
     html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer ta-subtle hover:opacity-80 font-semibold">
       <td class="px-3 py-2 border-r ta-border whitespace-nowrap"><i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} mr-1.5 text-[10px]"></i>${sa}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttrComply}</td><td class="px-1.5 py-2 text-center">${k.ttrGgn}</td><td class="px-1.5 py-2 text-center">${f(k.ttrAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttrScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.psReJmlPs}</td><td class="px-1.5 py-2 text-center">${k.psReJmlRe}</td><td class="px-1.5 py-2 text-center">${f(k.psReAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.psReScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiReal)}%</td><td class="px-1.5 py-2 text-center">${f(k.ttiAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgReal)}%</td><td class="px-1.5 py-2 text-center">${f(k.ffgAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ttrComply}</td><td class="px-1.5 py-2 text-center">${k.ttrGgn}</td><td class="px-1.5 py-2 text-center">${f(k.ttrReal)}%</td><td class="px-1.5 py-2 text-center">${f(k.ttrAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttrScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.psReJmlPs}</td><td class="px-1.5 py-2 text-center">${k.psReJmlRe}</td><td class="px-1.5 py-2 text-center">${f(k.psReReal)}%</td><td class="px-1.5 py-2 text-center">${f(k.psReAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.psReScore)}</td>
       <td class="px-3 py-2 text-center font-bold text-[#d91e18]">${f(k.totalKpi)}</td>
     </tr>`;
 
@@ -4459,10 +4459,10 @@ function renderKpiProvTableV40(orders) {
         const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey);
         html += `<tr class="text-[10.5px] ta-row-hover">
           <td class="px-3 py-1.5 pl-7 border-r ta-border ta-text-muted">${sto}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttrGgn}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttrScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center">${sk.psReJmlRe}</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.psReScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiReal)}%</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgReal)}%</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttrGgn}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrReal)}%</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttrScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center">${sk.psReJmlRe}</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReReal)}%</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.psReScore)}</td>
           <td class="px-3 py-1.5 text-center font-semibold">${f(sk.totalKpi)}</td>
         </tr>`;
       });
