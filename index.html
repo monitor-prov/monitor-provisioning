@@ -1442,5 +1442,57 @@
     </div>
   </div>
 
+
+  <!-- Modal Detail Ringkasan Service Area -->
+  <div id="modalSaSummaryDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeSaSummaryModal()"></div>
+    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b ta-border flex items-center justify-between gap-3 ta-subtle shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="saModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail Order</h3>
+            <span id="saModalMetricBadge" class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"></span>
+          </div>
+          <p id="saModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+        </div>
+        <button type="button" onclick="closeSaSummaryModal()" class="w-8 h-8 rounded-lg hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div id="saModalChips" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+        <div class="relative w-full sm:w-64">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+          <input id="saModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderSaSummaryModalTable()"
+            class="w-full pl-8 pr-3 py-1.5 text-xs ta-input rounded-lg transition" />
+        </div>
+      </div>
+
+      <div class="overflow-auto flex-1">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold">
+            <tr>
+              <th class="py-2.5 px-3 w-10 text-center">No</th>
+              <th class="py-2.5 px-3 min-w-[180px]">SC / Workorder</th>
+              <th class="py-2.5 px-3 min-w-[80px]">SA / STO</th>
+              <th class="py-2.5 px-3 min-w-[120px]">Status</th>
+              <th class="py-2.5 px-3 min-w-[130px]">Produk / Paket</th>
+              <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
+              <th class="py-2.5 px-3 min-w-[180px]">Kendala / Catatan</th>
+              <th class="py-2.5 px-3 w-14 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="saModalTableBody" class="divide-y ta-border"></tbody>
+        </table>
+      </div>
+
+      <div class="px-5 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-xs shrink-0">
+        <span id="saModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
+        <button type="button" onclick="closeSaSummaryModal()" class="px-3.5 py-1.5 rounded-lg border ta-border ta-card ta-text-strong hover:border-[#5d87ff] text-xs font-semibold transition">Tutup</button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>

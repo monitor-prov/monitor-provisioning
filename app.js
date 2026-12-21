@@ -1351,6 +1351,7 @@ function initKeyboardShortcuts() {
     } else if (e.key === 'Escape') {
       closeEditDrawer();
       closeTeamModal();
+      closeSaSummaryModal();
       toggleMobileSidebar(false);
     }
   });
@@ -4287,6 +4288,9 @@ function renderLastDatesV40(orders) {
   setTxt('lastDateXpro', 'XPRO', xpro || KAWAL_V40.syncMeta.XPRO);
 }
 
+KAWAL_V40.saMatrixOrders = [];
+KAWAL_V40.saModalState = { sa: 'ALL', bucket: 'ALL', metric: 'ord', subFilter: 'ALL', rows: [] };
+
 function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
   if (!tbody) return;
@@ -4301,6 +4305,7 @@ function renderSaSummaryMatrixV40(orders) {
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const matrixRows = [];
 
   (orders || []).forEach(o => {
     const dayBucket = classifyDayBucket(o, start, end);
@@ -4311,6 +4316,8 @@ function renderSaSummaryMatrixV40(orders) {
     const b = getPsBucket(o);
     if (!stats[sa] || !stats[sa][b]) return;
 
+    matrixRows.push({ order: o, sa, bucket: b, dayBucket });
+
     stats[sa][b].ord += 1;
     grand[b].ord += 1;
     if (dayBucket === 'PS') { stats[sa][b].ps += 1; grand[b].ps += 1; }
@@ -4318,12 +4325,31 @@ function renderSaSummaryMatrixV40(orders) {
     else if (dayBucket === 'KENDALA') { stats[sa][b].kdl += 1; grand[b].kdl += 1; }
   });
 
-  const cellHtml = (c, isTotal, isLast = false) => {
+  KAWAL_V40.saMatrixOrders = matrixRows;
+
+  const cellHtml = (c, saKey, bucketKey, isTotal, isLast = false) => {
     const bg = isTotal ? 'ta-subtle font-bold' : '';
     const borderRight = isLast ? '' : 'border-r ta-border';
-    const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
-    const kdlHtml = c.kdl > 0 ? `<span class="text-[#d98a00] font-bold">${c.kdl}</span>` : `<span class="ta-text-muted opacity-40">0</span>`;
-    return `<td class="px-1.5 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-1.5 py-1.5 text-center whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td><td class="px-1.5 py-1.5 text-center ${borderRight} ${bg}">${kdlHtml}</td>`;
+    const saArg = esc(saKey);
+    const bArg = esc(bucketKey);
+
+    const ordBtn = c.ord > 0
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" class="px-1.5 py-0.5 rounded hover:bg-[#5d87ff]/15 hover:text-[#5d87ff] transition cursor-pointer tabular-nums">${c.ord}</button>`
+      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+
+    const psTotal = (c.ps || 0) + (c.ogp || 0);
+    const ogpBadge = c.ogp > 0
+      ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[9px] font-bold">OGP ${c.ogp}</span>`
+      : '';
+    const psBtn = psTotal > 0
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" class="px-1.5 py-0.5 rounded hover:bg-[#13deb9]/15 hover:text-[#0fa98c] transition cursor-pointer whitespace-nowrap tabular-nums">${c.ps || 0}${ogpBadge}</button>`
+      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+
+    const kdlBtn = c.kdl > 0
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" class="px-1.5 py-0.5 rounded text-[#d98a00] font-bold hover:bg-[#ffae1f]/20 transition cursor-pointer tabular-nums">${c.kdl}</button>`
+      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+
+    return `<td class="px-1 py-1 text-center ${bg}">${ordBtn}</td><td class="px-1 py-1 text-center whitespace-nowrap ${bg}">${psBtn}</td><td class="px-1 py-1 text-center ${borderRight} ${bg}">${kdlBtn}</td>`;
   };
 
   let rowsHtml = KAWAL_V40.saList.map(sa => {
@@ -4331,12 +4357,12 @@ function renderSaSummaryMatrixV40(orders) {
     const cols = KAWAL_V40.buckets.map(b => {
       const c = stats[sa][b];
       tOrd += c.ord; tPs += c.ps; tOgp += c.ogp; tKdl += c.kdl;
-      return cellHtml(c, false, false);
+      return cellHtml(c, sa, b, false, false);
     }).join('');
     return `<tr class="ta-row transition-colors">
       <td class="sticky left-0 z-10 ta-card px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
       ${cols}
-      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp, kdl: tKdl }, true, true)}
+      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp, kdl: tKdl }, sa, 'ALL', true, true)}
     </tr>`;
   }).join('');
 
@@ -4344,15 +4370,182 @@ function renderSaSummaryMatrixV40(orders) {
   const gCols = KAWAL_V40.buckets.map(b => {
     const c = grand[b];
     gOrd += c.ord; gPs += c.ps; gOgp += c.ogp; gKdl += c.kdl;
-    return cellHtml(c, true, false);
+    return cellHtml(c, 'ALL', b, true, false);
   }).join('');
   rowsHtml += `<tr class="border-t-2 ta-border ta-subtle font-bold">
     <td class="sticky left-0 z-10 ta-subtle px-3 py-2 border-r ta-border">TOTAL</td>
     ${gCols}
-    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp, kdl: gKdl }, true, true)}
+    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp, kdl: gKdl }, 'ALL', 'ALL', true, true)}
   </tr>`;
 
   tbody.innerHTML = rowsHtml;
+}
+
+function openSaSummaryModal(saKey, bucketKey, metricType) {
+  const modal = document.getElementById('modalSaSummaryDetail');
+  if (!modal) return;
+
+  const matched = (KAWAL_V40.saMatrixOrders || []).filter(item => {
+    if (saKey !== 'ALL' && item.sa !== saKey) return false;
+    if (bucketKey !== 'ALL' && item.bucket !== bucketKey) return false;
+    if (metricType === 'ps') return item.dayBucket === 'PS' || item.dayBucket === 'OGP';
+    if (metricType === 'kdl') return item.dayBucket === 'KENDALA';
+    return true;
+  });
+
+  KAWAL_V40.saModalState = {
+    sa: saKey,
+    bucket: bucketKey,
+    metric: metricType,
+    subFilter: 'ALL',
+    rows: matched
+  };
+
+  const titleEl = document.getElementById('saModalTitle');
+  const subEl = document.getElementById('saModalSubtitle');
+  const badgeEl = document.getElementById('saModalMetricBadge');
+  const searchEl = document.getElementById('saModalSearch');
+  if (searchEl) searchEl.value = '';
+
+  const saLabel = saKey === 'ALL' ? 'Semua Service Area' : saKey;
+  const bLabel = bucketKey === 'ALL' ? 'Semua Kategori' : bucketKey;
+  if (titleEl) titleEl.textContent = `${saLabel} • ${bLabel}`;
+
+  const todayStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (subEl) subEl.textContent = `Hari ini (${todayStr}) • ${matched.length} order`;
+
+  if (badgeEl) {
+    const badgeMap = {
+      ord: { txt: 'Order', cls: 'tile-blue text-[#5d87ff]' },
+      ps:  { txt: 'PS & OGP', cls: 'tile-green text-[#0fa98c]' },
+      kdl: { txt: 'Kendala', cls: 'tile-amber text-[#d98a00]' }
+    };
+    const cfg = badgeMap[metricType] || badgeMap.ord;
+    badgeEl.textContent = cfg.txt;
+    badgeEl.className = `px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${cfg.cls}`;
+  }
+
+  renderSaSummaryModalChips();
+  renderSaSummaryModalTable();
+  modal.classList.remove('hidden');
+}
+
+function closeSaSummaryModal() {
+  document.getElementById('modalSaSummaryDetail')?.classList.add('hidden');
+}
+
+function setSaModalSubFilter(subVal) {
+  KAWAL_V40.saModalState.subFilter = subVal;
+  renderSaSummaryModalChips();
+  renderSaSummaryModalTable();
+}
+
+function renderSaSummaryModalChips() {
+  const host = document.getElementById('saModalChips');
+  if (!host) return;
+  const { metric, subFilter, rows } = KAWAL_V40.saModalState;
+
+  const chipBtn = (val, label, cnt, activeCls) => {
+    const isAct = subFilter === val;
+    const cls = isAct
+      ? activeCls
+      : 'ta-subtle border ta-text-muted hover:border-[#5d87ff]';
+    return `<button type="button" onclick="setSaModalSubFilter('${val}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer tabular-nums ${cls}">${label} (${cnt})</button>`;
+  };
+
+  if (metric === 'ps') {
+    const cPs = rows.filter(r => r.dayBucket === 'PS').length;
+    const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
+    host.innerHTML = [
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+      chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]')
+    ].join('');
+  } else if (metric === 'ord') {
+    const cPs = rows.filter(r => r.dayBucket === 'PS').length;
+    const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
+    const cOpen = rows.filter(r => r.dayBucket === 'OPEN').length;
+    const cKdl = rows.filter(r => r.dayBucket === 'KENDALA').length;
+    host.innerHTML = [
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      cPs > 0 ? chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]') : '',
+      cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
+      cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
+      cKdl > 0 ? chipBtn('KENDALA', 'Kendala', cKdl, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]') : ''
+    ].join('');
+  } else {
+    host.innerHTML = `<span class="px-2.5 py-1 rounded-md tile-amber text-[#d98a00] text-[11px] font-semibold tabular-nums">Kendala (${rows.length})</span>`;
+  }
+}
+
+function renderSaSummaryModalTable() {
+  const tbody = document.getElementById('saModalTableBody');
+  const footer = document.getElementById('saModalFooterInfo');
+  if (!tbody) return;
+
+  const { subFilter, rows } = KAWAL_V40.saModalState;
+  const q = (document.getElementById('saModalSearch')?.value || '').trim().toLowerCase();
+
+  const filtered = rows.filter(item => {
+    if (subFilter !== 'ALL' && item.dayBucket !== subFilter) return false;
+    if (!q) return true;
+    const o = item.order;
+    const hay = [
+      o.sc_normalized, o.customer_name, o.workzone, item.sa, item.bucket,
+      getOrderProductName(o), o.package_name, getOrderTeamName(o), o.teknisi_nama,
+      o.kpro_error_code, o.kpro_suberror_code, o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((item, idx) => {
+    const o = item.order;
+    const scSafe = esc(o.sc_normalized);
+    const stInfo = getEffectiveStatusInfo(o);
+    const teamName = getOrderTeamName(o);
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.detail_kendala_manual || o.keterangan_manual || '';
+    const errLabel = o.kpro_suberror_code || o.kpro_error_code || o.xpro_suberror || o.kendala_sub || '';
+
+    return `<tr class="ta-row align-top transition-colors">
+      <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-mono font-semibold ta-text-strong">${scSafe}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
+        <div class="text-[10px] ta-text-muted">${esc(item.sa)}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        ${statusBadge(stInfo.status)}
+        <div class="text-[10px] ta-text-muted font-mono mt-0.5 tabular-nums">${fmtDate(stInfo.status === 'PS' ? getEffectivePsDate(o) : getEffectiveStatusDate(o))}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(getOrderProductName(o) || '-')}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[140px]" title="${esc(o.package_name || '')}">${esc(o.package_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(teamName || 'Unassigned')}</div>
+        ${o.teknisi_nama ? `<div class="text-[10px] ta-text-muted truncate max-w-[140px]">${esc(o.teknisi_nama)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        ${errLabel ? `<span class="inline-block px-1.5 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-semibold mb-0.5">${esc(errLabel)}</span>` : ''}
+        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[200px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errLabel ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
+      </td>
+      <td class="py-2.5 px-3 text-center">
+        <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
+          <i class="fa-solid fa-up-right-from-square text-[10px]"></i>
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
 }
 
 function toggleKpiSaV40(sa) {
@@ -4849,6 +5042,10 @@ window.getPsBucketV40 = getPsBucketV40;
 window.shouldSuppressBelumWorkfailV40 = shouldSuppressBelumWorkfailV40;
 window.loadKawalV40Extras = loadKawalV40Extras;
 window.renderSaSummaryMatrixV40 = renderSaSummaryMatrixV40;
+window.openSaSummaryModal = openSaSummaryModal;
+window.closeSaSummaryModal = closeSaSummaryModal;
+window.setSaModalSubFilter = setSaModalSubFilter;
+window.renderSaSummaryModalTable = renderSaSummaryModalTable;
 window.renderKpiProvTableV40 = renderKpiProvTableV40;
 window.renderSaParetoV40 = renderSaParetoV40;
 window.setRosterTeam = setRosterTeam;
