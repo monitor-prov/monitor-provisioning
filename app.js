@@ -3720,7 +3720,11 @@ function getFilteredOrders() {
       if (!matchUnassigned && !tims.includes(timName)) return false;
     }
     if (sts.length > 0 && !sts.includes(getEffectiveStatus(o))) return false;
-    if (slas.length > 0 && !slas.includes(getSlaPriority(o).bucket)) return false;
+    if (slas.length > 0) {
+      const effStForSla = getEffectiveStatus(o);
+      if (sts.length === 0 && (effStForSla === 'PS' || effStForSla === 'CANCELED')) return false;
+      if (!slas.includes(getSlaPriority(o).bucket)) return false;
+    }
     if (kds.length > 0 && !kds.includes(o.kendala_sub)) return false;
     if (prs.length > 0 && !prs.includes(getOrderProductName(o))) return false;
     if (q) {
