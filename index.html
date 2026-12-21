@@ -1068,30 +1068,43 @@
             </div>
           </div>
 
-      <!-- KAWAL v40: Tabel KPI Provisioning per Service Area (Dropdown STO/Workzone) -->
+      <!-- KPI Provisioning (SaaS Scorecard) -->
       <div id="kpiProvCard" class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning</h3>
-            <p class="text-[11px] ta-text-muted">TTI 93.31% (30) • FFG 98.29% (20.35) • TTR FFG 80.81% (12.37) • PS/RE 86.24% (37.28)</p>
+        <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-gauge-high text-xs"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold ta-text-strong leading-tight">KPI Provisioning</h3>
+              <p class="text-[11px] ta-text-muted mt-0.5">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-[10px] font-semibold ta-text-muted">
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>Tercapai (&ge;100%)</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Di bawah target</span>
           </div>
         </div>
+
+        <!-- Branch Pekalongan Summary Strip -->
+        <div id="kpiBranchSummaryStrip" class="grid grid-cols-2 md:grid-cols-5 gap-3 p-4 border-b ta-border ta-subtle/40"></div>
+
         <div class="overflow-x-auto">
-          <table class="w-full text-[11px] border-collapse">
+          <table class="w-full text-[11px] border-collapse tabular-nums">
             <thead class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted">
               <tr class="border-b ta-border">
-                <th rowspan="2" class="px-3 py-2 text-left border-r ta-border min-w-[150px]">Service Area / STO</th>
-                <th colspan="5" class="px-2 py-1.5 text-center border-r ta-border">TTI 3X24 JAM (30)</th>
-                <th colspan="5" class="px-2 py-1.5 text-center border-r ta-border">FFG (20.35)</th>
-                <th colspan="5" class="px-2 py-1.5 text-center border-r ta-border">TTR FFG (12.37)</th>
-                <th colspan="5" class="px-2 py-1.5 text-center border-r ta-border">PS / RE (37.28)</th>
-                <th rowspan="2" class="px-3 py-2 text-center font-bold">TOTAL KPI</th>
+                <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-4 py-2.5 text-left font-bold border-r ta-border min-w-[175px]">Service Area / STO</th>
+                <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-[#5d87ff] font-bold text-[#5d87ff]">TTI 3x24 Jam <span class="font-normal opacity-75">(30)</span></th>
+                <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-indigo-500 font-bold text-indigo-500">FFG <span class="font-normal opacity-75">(20.35)</span></th>
+                <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-[#ffae1f] font-bold text-[#d98a00]">TTR FFG <span class="font-normal opacity-75">(12.37)</span></th>
+                <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-[#13deb9] font-bold text-[#0fa98c]">PS / RE <span class="font-normal opacity-75">(37.28)</span></th>
+                <th rowspan="2" class="px-4 py-2.5 text-center font-bold border-t-2 border-t-slate-400 ta-text-strong min-w-[96px]">Total KPI</th>
               </tr>
-              <tr class="border-b ta-border">
-                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">Real</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
-                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">Real</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
-                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">GGN</th><th class="px-1.5 py-1 text-center">Real</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
-                <th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">RE</th><th class="px-1.5 py-1 text-center">Real</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
+              <tr class="border-b ta-border text-[9.5px]">
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">GGN</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">RE</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
               </tr>
             </thead>
             <tbody id="kpiProvTableBody" class="divide-y ta-border"></tbody>
@@ -1430,7 +1443,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
