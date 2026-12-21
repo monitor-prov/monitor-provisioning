@@ -95,11 +95,6 @@ function getWoDisplayStatus(wo, order, totalWos) {
 }
 
 function getOrderCategory(order) {
-  const scKey = String(order.sc_normalized || order.sc || order.order_id || '').trim().toUpperCase();
-  // Prefix SC adalah identitas transaksi yang lebih spesifik daripada CRM CREATE.
-  if (scKey.includes('PDA')) return 'PDA';
-  if (/^MO/.test(scKey)) return 'MO';
-  if (/^DO/.test(scKey)) return 'DO';
   const hasManualCrm = order.crm_order_type_manual && String(order.crm_order_type_manual).trim() !== '';
   const crmCat = hasManualCrm
     ? deriveCategoryFromCrm(order.crm_order_type_manual)
@@ -226,10 +221,7 @@ function isoToLocalYMD(isoStr) {
 const FE_STATUS_MAP = {
   'COMPWORK': 'PS',
   'COMPLETE': 'PS',
-  'STARTWORK': 'OGP',
-  'PI ULANG': 'OPEN',
-  'PIULANG': 'OPEN',
-  'REPI': 'OPEN',
+  'STARTWORK': 'OPEN',
   'CANCLWORK': 'CANCELED',
   'WAPPR': 'BELUM PI',
   'WORKFAIL': 'KENDALA',
@@ -263,7 +255,6 @@ function toTimeMs(isoStr) {
 function normalizeWoStatus(rawSt) {
   const u = String(rawSt || '').trim().toUpperCase();
   if (!u || u === '-') return '';
-  if (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(u)) return 'OGP';
   return FE_STATUS_MAP[u] || FE_XPRO_KELOMPOK_MAP[u] || u;
 }
 
@@ -333,7 +324,7 @@ function getSystemStatusInfo(order) {
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
-  const kproMapped = kproRaw ? (['VALSTART', 'STARTWORK', 'START_WORK', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
+  const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
   const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
@@ -462,7 +453,6 @@ function getSlaPriority(order) {
 }
 
 function needsWorkfailAttention(order) {
-  if (typeof shouldSuppressBelumWorkfailV40 === 'function' && shouldSuppressBelumWorkfailV40(order)) return false;
   const sysInfo = getSystemStatusInfo(order);
   const effStatus = getEffectiveStatus(order);
   const isClosed = effStatus === 'PS' || effStatus === 'CANCELED' || sysInfo.status === 'PS' || sysInfo.status === 'CANCELED';
@@ -513,7 +503,6 @@ let allTeamMembers = [];
 let todayRoster = [];        // Roster untuk hari berjalan (dipakai Analisa Tim & badge Monitoring)
 let allTimHistory = [];      // Histori penugasan tim per (tanggal, sc_normalized)
 let rosterDraftMap = {};     // teknisi_id -> { tim_id, status_hadir, catatan } untuk tab Roster Harian
-let rosterTeamChangeDrafts = {}; // perubahan tim operasional per tanggal, dicatat setelah roster berhasil disimpan
 let currentRosterDate = getTodayYMD();
 
 let selectedDateRange = [];
@@ -730,16 +719,6 @@ function getTeamMembersList(timId) {
   return teamMembersMap.get(timId) || [];
 }
 
-function getEffectiveTeamMembersList(timId, rosterSource = todayRoster) {
-  const rosterByTek = new Map((rosterSource || []).map(r => [r.teknisi_id, r]));
-  return allTeknisi.filter(t => t.is_active !== false).filter(t => {
-    const rec = rosterByTek.get(t.id);
-    const home = getTeamByTeknisiId(t.id);
-    const teamId = rec?.tim_id || home?.id || null;
-    return teamId === timId;
-  }).map(t => ({ ...t, peran: getTeamMembersList(getTeamByTeknisiId(t.id)?.id).find(m => m.teknisi_id === t.id)?.peran || 'ANGGOTA' }));
-}
-
 function getTeamByTeknisiId(tekId) {
   if (!tekId) return null;
   return teamByTeknisiMap.get(tekId) || null;
@@ -755,8 +734,6 @@ function getOrderTeam(order) {
     if (t) return t;
   }
   if (order.teknisi_id) {
-    const daily = (todayRoster || []).find(r => r.teknisi_id === order.teknisi_id);
-    if (daily?.tim_id && teamByIdMap.has(daily.tim_id)) return teamByIdMap.get(daily.tim_id);
     return teamByTeknisiMap.get(order.teknisi_id) || null;
   }
   return null;
@@ -778,31 +755,42 @@ function getTeamRosterStatus(timId, rosterSource = todayRoster) {
 }
 
 function computeTeamRosterStatus(timId, rosterSource = todayRoster) {
+  const members = getTeamMembersList(timId).filter(m => m.is_active !== false);
   const rosterByTek = new Map();
   (rosterSource || []).forEach(r => rosterByTek.set(r.teknisi_id, r));
-  // Roster tanggal terpilih menentukan tim operasional. Jika tidak ada override,
-  // teknisi tetap berada pada home team dari master_tim/tim_anggota.
-  const members = allTeknisi.filter(t => t.is_active !== false).filter(t => {
-    const rec = rosterByTek.get(t.id);
-    const home = getTeamByTeknisiId(t.id);
-    const effectiveTeamId = rec?.tim_id || home?.id || null;
-    return effectiveTeamId === timId;
-  });
+
+  // Hitung anggota mapping + backup eksternal yang hari ini ditempatkan ke timId
+  const extraBackup = (rosterSource || []).filter(
+    r => r.tim_id === timId && PRESENT_STATUSES.has(normalizeRosterStatus(r.status_hadir)) && !members.some(m => m.teknisi_id === r.teknisi_id)
+  );
+
   let recordedCount = 0;
   let presentCount = 0;
   members.forEach(m => {
-    const rec = rosterByTek.get(m.id);
+    const rec = rosterByTek.get(m.teknisi_id);
     if (rec) {
       recordedCount++;
-      if (PRESENT_STATUSES.has(rec.status_hadir)) presentCount++;
+      if (PRESENT_STATUSES.has(normalizeRosterStatus(rec.status_hadir))) presentCount++;
     }
   });
+  presentCount += extraBackup.length;
+
   const totalMapped = members.length;
-  if (totalMapped === 0) return { code: 'KOSONG', label: 'KOSONG', present: 0, total: 0 };
-  if (recordedCount === 0) return { code: 'BELUM', label: 'BELUM', present: 0, total: totalMapped };
-  if (presentCount === 0) return { code: 'ABSEN', label: 'ABSEN', present: 0, total: totalMapped };
-  if (presentCount >= 2) return { code: 'FULL', label: `FULL (${presentCount})`, present: presentCount, total: Math.max(totalMapped, presentCount) };
-  if (totalMapped <= 1) return { code: 'SOLO', label: 'SOLO (1)', present: 1, total: 1 };
+  if (totalMapped === 0 && extraBackup.length === 0) {
+    return { code: 'KOSONG', label: 'KOSONG', present: 0, total: 0 };
+  }
+  if (recordedCount === 0 && extraBackup.length === 0) {
+    return { code: 'BELUM', label: 'BELUM', present: 0, total: totalMapped };
+  }
+  if (presentCount === 0) {
+    return { code: 'ABSEN', label: 'ABSEN', present: 0, total: totalMapped };
+  }
+  if (presentCount >= 2) {
+    return { code: 'FULL', label: `FULL (${presentCount})`, present: presentCount, total: Math.max(totalMapped, presentCount) };
+  }
+  if (totalMapped <= 1) {
+    return { code: 'SOLO', label: 'SOLO (1)', present: 1, total: 1 };
+  }
   return { code: 'SOLO', label: `SOLO (1/${totalMapped})`, present: 1, total: totalMapped };
 }
 
@@ -863,6 +851,9 @@ function toggleTheme() {
 function applyTheme(mode) {
   document.documentElement.classList.toggle('dark', mode === 'dark');
   document.documentElement.classList.toggle('light', mode === 'light');
+  document.documentElement.dataset.theme = mode;
+  document.body?.classList.toggle('theme-dark', mode === 'dark');
+  document.body?.classList.toggle('theme-light', mode === 'light');
   document.querySelectorAll('.theme-icon').forEach(ic => {
     ic.className = mode === 'dark' ? 'theme-icon fa-solid fa-sun text-xs text-[#ffae1f]' : 'theme-icon fa-solid fa-moon text-xs';
   });
@@ -1727,7 +1718,7 @@ async function gasPost(payloadObj) {
       tanggal,
       teknisi_id: r.teknisi_id,
       tim_id: r.tim_id || null,
-      status_hadir: r.status_hadir || 'HADIR',
+      status_hadir: normalizeRosterStatus(r.status_hadir),
       catatan: r.catatan || null
     }));
     const { error } = await sbClient
@@ -1759,7 +1750,7 @@ async function gasPost(payloadObj) {
       tanggal: targetDate,
       teknisi_id: r.teknisi_id,
       tim_id: r.tim_id || null,
-      status_hadir: r.status_hadir || 'HADIR',
+      status_hadir: normalizeRosterStatus(r.status_hadir),
       catatan: r.catatan || null
     }));
     if (toCopy.length > 0) {
@@ -1784,24 +1775,8 @@ async function gasPost(payloadObj) {
   }
 
   if (action === 'delete_tim') {
-    const timId = payloadObj.id;
-    if (!timId) throw new Error('ID tim tidak ditemukan.');
-
-    // Hapus relasi anggota terlebih dahulu agar tidak meninggalkan mapping yatim
-    // atau bergantung pada konfigurasi ON DELETE CASCADE di database.
-    const { error: memberDeleteError } = await sbClient
-      .from('tim_anggota')
-      .delete()
-      .eq('tim_id', timId);
-    if (memberDeleteError) throw new Error(`Gagal menghapus anggota mapping tim: ${memberDeleteError.message}`);
-
-    // Record roster historis tidak dihapus. Jika FK roster_harian membatasi
-    // penghapusan tim, Supabase akan mengembalikan error yang terlihat oleh admin.
-    const { error: teamDeleteError } = await sbClient
-      .from('master_tim')
-      .delete()
-      .eq('id', timId);
-    if (teamDeleteError) throw new Error(`Mapping anggota sudah dibersihkan, tetapi tim gagal dihapus: ${teamDeleteError.message}`);
+    const { error } = await sbClient.from('master_tim').delete().eq('id', payloadObj.id);
+    if (error) throw new Error(error.message);
     return { status: 'ok' };
   }
 
@@ -1872,7 +1847,6 @@ async function loadInitialData(options = {}) {
 
     rebuildMasterCaches();
     rebuildTimHistoryCache();
-    await loadKawalV40Extras(allOrders);
     if (currentRosterDate === getTodayYMD()) {
       seedRosterDraft(todayRoster);
     }
@@ -2840,15 +2814,17 @@ function switchTeamTab(tab) {
 }
 
 function normalizeRosterStatus(value) {
-  const status = String(value || 'HADIR').trim().toUpperCase();
-  return ROSTER_STATUSES.includes(status) ? status : 'HADIR';
+  const raw = String(value ?? '').trim().toUpperCase();
+  return ROSTER_STATUSES.includes(raw) ? raw : '';
 }
 
 function seedRosterDraft(rosterRows) {
   rosterDraftMap = {};
   (rosterRows || []).forEach(r => {
-    rosterDraftMap[r.teknisi_id] = {
+    if (!r || !r.teknisi_id) return;
+    rosterDraftMap[String(r.teknisi_id)] = {
       tim_id: r.tim_id || null,
+      // NULL/kosong berarti belum dipilih, bukan otomatis HADIR.
       status_hadir: normalizeRosterStatus(r.status_hadir),
       catatan: r.catatan || ''
     };
@@ -2859,7 +2835,6 @@ async function loadRosterForDate(dateStr) {
   try {
     const out = await gasGet(`roster&date=${encodeURIComponent(dateStr)}`);
     if (dateStr === getTodayYMD()) todayRoster = out.roster || [];
-    rosterTeamChangeDrafts = {};
     seedRosterDraft(out.roster || []);
     renderRosterTable();
   } catch (err) {
@@ -2869,10 +2844,14 @@ async function loadRosterForDate(dateStr) {
 
 function setRosterStatus(tekId, timId, statusVal) {
   if (currentUserRole !== 'admin') return;
-  const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: statusVal, catatan: '' };
-  cur.tim_id = timId || cur.tim_id || null;
-  cur.status_hadir = statusVal;
-  rosterDraftMap[tekId] = cur;
+  const key = String(tekId || '');
+  if (!key || !ROSTER_STATUSES.includes(String(statusVal).toUpperCase())) return;
+  const previous = rosterDraftMap[key] || {};
+  rosterDraftMap[key] = {
+    tim_id: timId || previous.tim_id || getTeamByTeknisiId(key)?.id || null,
+    status_hadir: String(statusVal).toUpperCase(),
+    catatan: previous.catatan || ''
+  };
   renderRosterTable();
 }
 
@@ -2883,36 +2862,11 @@ function setRosterNote(tekId, timId, noteVal) {
   rosterDraftMap[tekId] = cur;
 }
 
-// Penugasan operasional bersifat harian. Mapping master tetap menjadi home team;
-// perubahan di roster hanya berlaku untuk tanggal yang sedang dibuka.
-function setRosterTeam(tekId, newTimId) {
-  if (currentUserRole !== 'admin') return;
-  const home = getTeamByTeknisiId(tekId);
-  const existingRoster = todayRoster.find(r => r.teknisi_id === tekId && r.tanggal === currentRosterDate);
-  const cur = rosterDraftMap[tekId] || { tim_id: existingRoster?.tim_id ?? home?.id ?? null, status_hadir: existingRoster?.status_hadir || 'HADIR', catatan: existingRoster?.catatan || '' };
-  const previousTeamId = cur.tim_id || home?.id || null;
-  const nextTeamId = newTimId || null;
-  if (previousTeamId !== nextTeamId) {
-    const prior = rosterTeamChangeDrafts[tekId];
-    rosterTeamChangeDrafts[tekId] = {
-      teknisi_id: tekId,
-      home_team_id: home?.id || null,
-      old_team_id: prior ? prior.old_team_id : previousTeamId,
-      new_team_id: nextTeamId
-    };
-  } else {
-    delete rosterTeamChangeDrafts[tekId];
-  }
-  cur.tim_id = nextTeamId;
-  rosterDraftMap[tekId] = cur;
-  renderRosterTable();
-}
-
 function markAllRosterPresent() {
   allTeknisi.filter(t => t.is_active).forEach(t => {
     const mappedTeam = getTeamByTeknisiId(t.id);
     rosterDraftMap[t.id] = {
-      tim_id: rosterDraftMap[t.id]?.tim_id || (mappedTeam ? mappedTeam.id : null),
+      tim_id: mappedTeam ? mappedTeam.id : null,
       status_hadir: 'HADIR',
       catatan: (rosterDraftMap[t.id]?.catatan) || ''
     };
@@ -2938,12 +2892,12 @@ async function saveRosterChanges() {
   const rows = [];
   allTeknisi.filter(t => t.is_active).forEach(t => {
     const draft = rosterDraftMap[t.id];
-    if (!draft) return;
+    if (!draft || !normalizeRosterStatus(draft.status_hadir)) return;
     const mappedTeam = getTeamByTeknisiId(t.id);
     rows.push({
       teknisi_id: t.id,
       tim_id: draft.tim_id || (mappedTeam ? mappedTeam.id : null),
-      status_hadir: draft.status_hadir || 'HADIR',
+      status_hadir: normalizeRosterStatus(draft.status_hadir),
       catatan: draft.catatan || null
     });
   });
@@ -2956,19 +2910,6 @@ async function saveRosterChanges() {
   try {
     markLocalWrite_();
     await gasPost({ action: 'upsert_roster', tanggal: currentRosterDate, rows });
-    const changeRows = Object.values(rosterTeamChangeDrafts).filter(x => x.old_team_id !== x.new_team_id).map(x => ({
-      tanggal: currentRosterDate,
-      teknisi_id: String(x.teknisi_id),
-      home_team_id: x.home_team_id ? String(x.home_team_id) : null,
-      old_team_id: x.old_team_id ? String(x.old_team_id) : null,
-      new_team_id: x.new_team_id ? String(x.new_team_id) : null,
-      changed_by: currentSession?.user?.id ? String(currentSession.user.id) : null
-    }));
-    if (changeRows.length) {
-      const { error: historyError } = await sbClient.from('roster_penugasan_history').insert(changeRows);
-      if (historyError) throw new Error(`Roster tersimpan, tetapi histori penugasan gagal dicatat: ${historyError.message}`);
-    }
-    rosterTeamChangeDrafts = {};
     if (currentRosterDate === getTodayYMD()) {
       todayRoster = rows.map(r => ({ ...r, tanggal: currentRosterDate }));
       rebuildTodayRosterCache();
@@ -3004,9 +2945,10 @@ function renderRosterTable() {
   activeTeks.forEach(t => {
     const d = rosterDraftMap[t.id];
     if (!d) return;
-    if (normalizeRosterStatus(d.status_hadir) === 'HADIR') cHadir++;
-    else if (normalizeRosterStatus(d.status_hadir) === 'BACKUP') cBackup++;
-    else cOff++;
+    const status = normalizeRosterStatus(d.status_hadir);
+    if (status === 'HADIR') cHadir++;
+    else if (status === 'BACKUP') cBackup++;
+    else if (status) cOff++;
   });
   let cFull = 0, cSolo = 0, cAbsen = 0;
   allTeams.filter(t => t.is_active !== false).forEach(t => {
@@ -3029,15 +2971,7 @@ function renderRosterTable() {
   // 1) Baris per tim
   allTeams.filter(t => t.is_active !== false).forEach(tim => {
     if (selSAs.length > 0 && !selSAs.includes(tim.homebase_sa)) return;
-    const members = activeTeks.filter(t => {
-      const draft = rosterDraftMap[t.id];
-      const effectiveTeamId = draft?.tim_id || getTeamByTeknisiId(t.id)?.id || null;
-      return effectiveTeamId === tim.id;
-    }).map(t => {
-      const home = getTeamByTeknisiId(t.id);
-      const homeMember = home ? getTeamMembersList(home.id).find(m => m.teknisi_id === t.id) : null;
-      return { ...t, peran: homeMember?.peran || 'ANGGOTA', homeTeamName: home?.nama_tim || 'Tanpa Tim' };
-    });
+    const members = getTeamMembersList(tim.id).filter(m => m.is_active !== false);
     const matchesQuery = !q || tim.nama_tim.toLowerCase().includes(q) ||
       members.some(m => m.nama.toLowerCase().includes(q) || String(m.nik || '').includes(q));
     if (!matchesQuery) return;
@@ -3053,10 +2987,11 @@ function renderRosterTable() {
     }
 
     members.forEach((m, idx) => {
-      const d = rosterDraftMap[m.teknisi_id] || { status_hadir: '', catatan: '' };
+      const d = rosterDraftMap[String(m.teknisi_id)] || { status_hadir: '', catatan: '' };
+      const selectedStatus = normalizeRosterStatus(d.status_hadir);
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${m.teknisi_id}', '${tim.id}', '${sv}')"
-          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+          class="att-btn ${selectedStatus === sv ? 'active-' + sv : ''}" aria-pressed="${selectedStatus === sv ? 'true' : 'false'}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">
           ${idx === 0 ? `<div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div>` : `<span class="text-[10px] ta-text-muted pl-2">↳ ${esc(tim.nama_tim)}</span>`}
@@ -3066,11 +3001,7 @@ function renderRosterTable() {
         </td>
         <td class="py-2.5 px-3 align-middle">
           <div class="font-semibold ta-text-strong">${esc(m.nama)}</div>
-          <div class="text-[10px] ta-text-muted font-mono">${esc(m.nik || '-')} • ${esc(m.peran)}${m.homeTeamName !== tim.nama_tim ? ` • Home: ${esc(m.homeTeamName)}` : ''}</div>
-          <select ${isAdmin ? '' : 'disabled'} onchange="setRosterTeam('${m.id}', this.value)" class="mt-1 w-full max-w-[190px] px-2 py-1 text-[10px] ta-input rounded-md">
-            <option value="">Ikuti Mapping Tim</option>
-            ${allTeams.filter(x => x.is_active !== false).map(x => `<option value="${esc(x.id)}" ${x.id === (d.tim_id || getTeamByTeknisiId(m.id)?.id) ? 'selected' : ''}>${esc(x.nama_tim)}</option>`).join('')}
-          </select>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(m.nik || '-')} • ${m.peran}</div>
         </td>
         <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
         <td class="py-2.5 px-3 align-middle">
@@ -3089,10 +3020,11 @@ function renderRosterTable() {
   );
   if (selSAs.length === 0 && unmapped.length > 0) {
     unmapped.forEach((t, idx) => {
-      const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
+      const d = rosterDraftMap[String(t.id)] || { status_hadir: '', catatan: '' };
+      const selectedStatus = normalizeRosterStatus(d.status_hadir);
       const btns = ROSTER_STATUSES.map(sv => `
         <button type="button" ${isAdmin ? '' : 'disabled'} onclick="setRosterStatus('${t.id}', '', '${sv}')"
-          class="att-btn ${normalizeRosterStatus(d.status_hadir) === sv ? 'active-' + sv : ''}">${sv}</button>`).join('');
+          class="att-btn ${selectedStatus === sv ? 'active-' + sv : ''}" aria-pressed="${selectedStatus === sv ? 'true' : 'false'}">${sv}</button>`).join('');
       rowsHtml.push(`<tr class="ta-row transition-colors ${idx === 0 ? 'border-t-2 ta-border' : ''}">
         <td class="py-2.5 px-3 align-middle">${idx === 0 ? '<span class="px-2 py-0.5 rounded ta-subtle border text-[10px] font-bold ta-text-muted">TANPA TIM</span>' : ''}</td>
         <td class="py-2.5 px-3 align-middle ta-text-muted">—</td>
@@ -3456,31 +3388,6 @@ function renderOverviewAnalytics() {
   } catch (err) {
     console.error('Chart render error:', err);
   }
-  // Perubahan filter bulan/tahun harus langsung memperbarui KPI dan Pareto.
-  const sourceOrders = window.__kawalAllOrdersV40 || allOrders || [];
-  const periodOrders = getAnalyticsPeriodOrdersV45(sourceOrders);
-  renderKpiProvTableV40(periodOrders);
-  renderSaParetoV40(periodOrders);
-}
-
-// Klik bucket SLA: filter tetap mengikuti tab jenis transaksi yang sedang aktif.
-function applySlaBucketFilter(bucket) {
-  activeCardFilter = null;
-  filterAtensiOnly = false;
-  suppressFilterEvents = true;
-  try {
-    if (tsSlaPriority) {
-      const current = tsSlaPriority.getValue();
-      if (current.length === 1 && current[0] === bucket) tsSlaPriority.clear(true);
-      else tsSlaPriority.setValue([bucket], true);
-    }
-    if (tsStatus) tsStatus.clear(true);
-    if (document.getElementById('searchInput')) document.getElementById('searchInput').value = '';
-  } finally { suppressFilterEvents = false; }
-  currentPage = 1;
-  syncAllSearchClearBtns();
-  updateSummaryAndTabCounts();
-  renderTable();
 }
 
 // ==================== FORMATTERS & RENDER TABEL MONITORING ====================
@@ -3686,14 +3593,14 @@ function renderTable() {
       const srcPill = stInfo.source !== 'BIMA'
         ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${stInfo.source}</span>` : '';
 
-      const kproErrChip = (o.kpro_error_code || o.kpro_suberror_code)
-        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${esc(o.kpro_error_code || '-')} / ${esc(o.kpro_suberror_code || '-')}</span></div>` : '';
+      const kproErrChip = o.kpro_suberror_code
+        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-blue text-[#5d87ff]">KPRO: ${esc(o.kpro_suberror_code)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kpro_error_code || '')}</span></div>` : '';
       const xproErrChip = !o.kpro_suberror_code && o.xpro_suberror
         ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-cyan text-[#0e88c2]">XPRO: ${esc(o.xpro_suberror)}</span></div>` : '';
       const kendalaChip = atensiBadge + kproErrChip + xproErrChip + (o.kendala_sub
         ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${esc(o.kendala_sub)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kendala_kategori || '')}</span></div>` : '');
 
-      const previewTxt = o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || '';
+      const previewTxt = o.engineer_memo_short || o.xpro_memo || o.xpro_comment || '';
       const memoPreview = previewTxt
         ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${esc(previewTxt)}"><i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${esc(previewTxt)}</div>` : '';
 
@@ -3705,11 +3612,9 @@ function renderTable() {
         return `<span class="inline-block w-1.5 h-1.5 rounded-full mr-1" style="background:${col}" title="${esc(rs.label)}"></span>`;
       })() : '';
 
-      const allTeamTechNames = teamObj ? getEffectiveTeamMembersList(teamObj.id).map(m => m.nama) : [];
-      const displayedTechNames = [...new Set([...(o.teknisi_nama ? String(o.teknisi_nama).split(/[,/|]+/).map(x => x.trim()).filter(Boolean) : []), ...allTeamTechNames])];
       const teamCellHtml = teamName
         ? `<div class="font-bold ta-text-strong flex items-center">${teamRosterDot}${esc(teamName)}</div>
-           <div class="text-[10px] ta-text-muted mt-0.5 whitespace-normal">${esc(displayedTechNames.join(' / '))}</div>`
+           <div class="text-[10px] ta-text-muted mt-0.5">${esc(o.teknisi_nama || getTeamMembersList(teamObj?.id).map(m => m.nama).join(' / ') || '')}</div>`
         : (o.teknisi_nama
             ? `<div class="font-medium ta-text-strong">${esc(o.teknisi_nama)}</div>`
             : `<span class="ta-text-muted opacity-60 font-normal">Unassigned</span>`);
@@ -4131,7 +4036,7 @@ function resolveJenisTransaksiV40(sc, crmOrderType) {
 
 function getPsBucketV40(o) {
   const sc = String(o.sc_normalized || o.sc || o.order_id || '').toUpperCase().trim();
-  const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase().trim();
+  const crm = String(o.crm_order_type || o.crmordertype || '').toUpperCase().trim();
   const prod = String(o.product_name || o.produk || o.package_name || '').toUpperCase();
   if (sc.includes('PDA') || crm === 'MIGRATE' || crm === 'PDA') return 'PDA';
   if (sc.startsWith('MO') || crm === 'MODIFY' || crm === 'MO') return 'MO';
@@ -4145,18 +4050,18 @@ function getPsBucketV40(o) {
 }
 
 function isOgpStatusV40(o) {
-  const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'STARTWORK', 'ACTIVATE', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP'].some(k => st.includes(k)));
+  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
+  return ['VALSTART', 'STARTWORK', 'ACTIVATE', 'OGP', 'PROGRESS'].some(k => st.includes(k));
 }
 
 function isPsStatusV40(o) {
-  const statuses = [o.status_wo, o.status_kpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => st === 'COMPWORK' || st === 'PS' || st === 'COMPLETED');
+  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
+  return st === 'COMPWORK' || st === 'PS' || st === 'COMPLETED';
 }
 
 function shouldSuppressBelumWorkfailV40(o) {
-  const statuses = [o.status_wo, o.status_kpro, o.status_xpro, o.raw_status, o.status].map(v => String(v || '').toUpperCase().trim());
-  return statuses.some(st => ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK', 'OGP', 'PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'PI ULANG', 'PIULANG', 'REPI'].some(k => st.includes(k)));
+  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
+  return ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK'].some(k => st.includes(k));
 }
 
 function getOrderSaV40(o) {
@@ -4166,7 +4071,7 @@ function getOrderSaV40(o) {
   if (raw.includes('BREBES')) return 'SA BREBES';
   if (raw.includes('TEGAL') || raw.includes('SLAWI')) return 'SA TEGAL';
   const sto = String(o.sto || o.workzone || '').toUpperCase().trim();
-  return KAWAL_V40.stoToSa[sto] || normalizeSAName(o.org_3 || o.service_area || o.sa || 'LAINNYA');
+  return KAWAL_V40.stoToSa[sto] || 'SA TEGAL';
 }
 
 function fmtShortDateV40(val) {
@@ -4177,33 +4082,23 @@ function fmtShortDateV40(val) {
 }
 
 function renderLastDatesV40(orders) {
-  const pickDate = (o, keys) => {
-    for (const key of keys) {
-      const value = o && o[key];
-      if (value !== undefined && value !== null && String(value).trim() !== '') return value;
-    }
-    return null;
-  };
-  const newest = values => values.filter(Boolean).sort((a,b) => new Date(b)-new Date(a))[0] || null;
-  const rows = Array.isArray(orders) ? orders : [];
-  // Gunakan kolom yang memang disimpan pada tabel orders KAWAL.
-  const bima = newest(rows.flatMap(o => [
-    pickDate(o, ['date_modified','Date Modified','DATE_MODIFIED','updated_at']),
-    pickDate(o, ['date_created','Date Created','DATE_CREATED'])
-  ]));
-  const kpro = newest(rows.flatMap(o => [
-    pickDate(o, ['status_date_kpro','ps_date_kpro','statusdate','STATUSDATE','status_date','STATUS_DATE'])
-  ]));
-  const xpro = newest(rows.flatMap(o => [
-    pickDate(o, ['last_updated_xpro','ps_date_xpro','last_updated_date','LAST_UPDATED_DATE','lastUpdatedDate'])
-  ]));
   const setTxt = (id, label, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = `${label}: ${fmtShortDateV40(val)}`;
   };
-  setTxt('lastDateBima', 'BIMA', bima || KAWAL_V40.syncMeta.BIMA);
-  setTxt('lastDateKpro', 'KPRO', kpro || KAWAL_V40.syncMeta.KPRO);
-  setTxt('lastDateXpro', 'XPRO', xpro || KAWAL_V40.syncMeta.XPRO);
+  let maxBima = null, maxKpro = null, maxXpro = null;
+  (orders || []).forEach(o => {
+    const dt = o.updated_at || o.status_date || o.date_created;
+    const src = String(o.source || o.sumber || '').toUpperCase();
+    if (src.includes('BIMA') && (!maxBima || dt > maxBima)) maxBima = dt;
+    if (src.includes('KPRO') && (!maxKpro || dt > maxKpro)) maxKpro = dt;
+    if (src.includes('XPRO') && (!maxXpro || dt > maxXpro)) maxXpro = dt;
+  });
+  setTxt('lastDateBima', 'BIMA', KAWAL_V40.syncMeta.BIMA || maxBima);
+  setTxt('lastDateKpro', 'KPRO', KAWAL_V40.syncMeta.KPRO || maxKpro);
+  setTxt('lastDateXpro', 'XPRO', KAWAL_V40.syncMeta.XPRO || maxXpro);
+  setTxt('lastDateFfg', 'FFG', KAWAL_V40.syncMeta.FFG);
+  setTxt('lastDateFfgnc', 'TTR FFG', KAWAL_V40.syncMeta.FFGNC);
 }
 
 function renderSaSummaryMatrixV40(orders) {
@@ -4228,7 +4123,7 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   const cellHtml = (c, isTotal) => {
-    const bg = isTotal ? 'ta-subtle font-bold' : '';
+    const bg = isTotal ? 'bg-slate-50 dark:bg-slate-800/60 font-bold' : '';
     const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
     return `<td class="px-2 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-2 py-1.5 text-center border-r ta-border whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td>`;
   };
@@ -4241,7 +4136,7 @@ function renderSaSummaryMatrixV40(orders) {
       return cellHtml(c, false);
     }).join('');
     return `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-      <td class="sticky left-0 z-10 ta-card px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
+      <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
       ${cols}
       ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp }, true)}
     </tr>`;
@@ -4253,8 +4148,8 @@ function renderSaSummaryMatrixV40(orders) {
     gOrd += c.ord; gPs += c.ps; gOgp += c.ogp;
     return cellHtml(c, true);
   }).join('');
-  rowsHtml += `<tr class="border-t-2 ta-border ta-subtle font-bold">
-    <td class="sticky left-0 z-10 ta-subtle px-3 py-2 border-r ta-border">TOTAL</td>
+  rowsHtml += `<tr class="border-t-2 ta-border bg-slate-100/80 dark:bg-slate-800 font-bold">
+    <td class="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 px-3 py-2 border-r ta-border">TOTAL</td>
     ${gCols}
     ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp }, true)}
   </tr>`;
@@ -4267,72 +4162,46 @@ function toggleKpiSaV40(sa) {
   renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
 }
 
-function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey) {
-  const base = reportingMonthKey ? new Date(`${reportingMonthKey}-01T12:00:00`) : new Date();
-  base.setMonth(base.getMonth() - 2);
-  const monthKey = `${base.getFullYear()}-${String(base.getMonth()+1).padStart(2,'0')}`;
-  const eligibleCreate = (orders || []).filter(o => {
+function calcKpiRowV40(orders, ffgRows, ffgncRows) {
+  const createNonPda = orders.filter(o => {
     const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
-    const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
+    const crm = String(o.crm_order_type || o.crmordertype || '').toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA');
   });
-  const psOrders = eligibleCreate.filter(o => String(o.status_kpro || o.status_wo || o.raw_status || '').toUpperCase() === 'COMPWORK');
-  const orderDuration = (o) => {
-    const directRaw = o.durasi_tti ?? o.kpi_durasi ?? o.sla_elapsed_hours;
-    const direct = Number(directRaw);
-    if (directRaw !== null && directRaw !== undefined && directRaw !== '' && Number.isFinite(direct) && direct >= 0) return direct;
-    const a = new Date(o.date_created || o.booking_date || o.effective_booking_date || '').getTime();
-    const b = new Date(o.ps_date_kpro || o.ps_date || o.status_date || '').getTime();
-    return a > 0 && b >= a ? (b-a)/3600000 : null;
-  };
-  const ttiComply = psOrders.filter(o => { const d = orderDuration(o); return d !== null && d <= 72; }).length;
+  const psOrders = createNonPda.filter(isPsStatusV40);
   const ttiPs = psOrders.length;
-  const ttiReal = ttiPs ? (ttiComply / ttiPs) * 100 : 0;
-  const ttiAch = 93.31 > 0 ? (ttiReal / 93.31) * 100 : 0;
-  const ttiScore = (ttiAch / 100) * 30;
+  const ttiComply = psOrders.filter(o => {
+    const dur = Number(o.durasi_tti ?? o.kpi_durasi ?? 0);
+    return dur > 0 ? dur <= 72 : true;
+  }).length;
+  const ttiReal = ttiPs > 0 ? (ttiComply / ttiPs) * 100 : 0;
+  const ttiScore = Math.min(30, (ttiReal / 93.31) * 30);
 
-  // FFG universe: PS TSEL-FFG pada bulan dua bulan sebelum periode berjalan.
-  const inMonth = (v) => {
-    if (!v) return false;
-    const d = new Date(v);
-    return !isNaN(d) && `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` === monthKey;
-  };
-  const ffgUniverse = (ffgRows || []).filter(r => inMonth(r.tgl_ps));
-  const ffgIds = new Set(ffgUniverse.map(r => String(r.order_id || '').trim()).filter(Boolean));
-  const ffgIncidents = (ffgncRows || []).filter(g => {
-    const id = String(g.order_id || '').trim();
-    if (!id || !ffgIds.has(id) || Number(g.flag_exclude_all || 0) !== 0) return false;
-    let age = Number(g.umur_psb_ggn);
-    if (!Number.isFinite(age) || age <= 0) {
-      const ps = ffgUniverse.find(r => String(r.order_id || '').trim() === id);
-      const p = new Date(ps?.tgl_ps || '').getTime();
-      const t = new Date(g.trouble_opentime || '').getTime();
-      age = p > 0 && t >= p ? (t-p)/86400000 : null;
-    }
-    return age !== null && age >= 0 && age < 90;
-  });
-  const incidentIds = new Set(ffgIncidents.map(g => String(g.order_id || '').trim()));
-  const ffgPs = ffgUniverse.length;
-  const ffgComply = ffgUniverse.filter(r => !incidentIds.has(String(r.order_id || '').trim())).length;
-  const ffgReal = ffgPs ? (ffgComply / ffgPs) * 100 : 0;
-  const ffgAch = 98.29 > 0 ? (ffgReal / 98.29) * 100 : 0;
-  const ffgScore = (ffgAch / 100) * 20.35;
+  const ffgPs = ffgRows.length;
+  const ggnIds = new Set(ffgncRows.filter(g => Number(g.flag_exclude_all || 0) === 0).map(g => g.order_id));
+  const ffgComply = ffgRows.filter(r => !ggnIds.has(r.order_id)).length;
+  const ffgReal = ffgPs > 0 ? (ffgComply / ffgPs) * 100 : 100;
+  const ffgScore = Math.min(20.35, (ffgReal / 98.29) * 20.35);
 
-  const ttrGgn = ffgIncidents.length;
-  const ttrComply = ffgIncidents.filter(g => String(g.f_ttr || '').toUpperCase() === 'TTR-COMP').length;
-  const ttrReal = ttrGgn ? (ttrComply / ttrGgn) * 100 : 0;
-  const ttrAch = 80.81 > 0 ? (ttrReal / 80.81) * 100 : 0;
-  const ttrScore = (ttrAch / 100) * 12.37;
+  const validGgn = ffgncRows.filter(g => Number(g.flag_exclude_all || 0) === 0);
+  const ttrGgn = validGgn.length;
+  const ttrComply = validGgn.filter(g => String(g.f_ttr || '').toUpperCase() === 'TTR-COMP').length;
+  const ttrReal = ttrGgn > 0 ? (ttrComply / ttrGgn) * 100 : 100;
+  const ttrScore = Math.min(12.37, (ttrReal / 80.81) * 12.37);
 
   const psReJmlPs = psOrders.length;
-  const psReJmlRe = eligibleCreate.length;
-  const psReReal = psReJmlRe ? (psReJmlPs / psReJmlRe) * 100 : 0;
-  const psReAch = 86.24 > 0 ? (psReReal / 86.24) * 100 : 0;
-  const psReScore = (psReAch / 100) * 37.28;
+  const psReJmlRe = createNonPda.length;
+  const psReReal = psReJmlRe > 0 ? (psReJmlPs / psReJmlRe) * 100 : 0;
+  const psReScore = Math.min(37.28, (psReReal / 86.24) * 37.28);
 
   const totalKpi = ttiScore + ffgScore + ttrScore + psReScore;
-  return { ttiComply, ttiPs, ttiReal, ttiAch, ttiScore, ffgComply, ffgPs, ffgReal, ffgAch, ffgScore,
-    ttrComply, ttrGgn, ttrReal, ttrAch, ttrScore, psReJmlPs, psReJmlRe, psReReal, psReAch, psReScore, totalKpi };
+  return {
+    ttiComply, ttiPs, ttiReal, ttiScore,
+    ffgComply, ffgPs, ffgReal, ffgScore,
+    ttrComply, ttrGgn, ttrReal, ttrScore,
+    psReJmlPs, psReJmlRe, psReReal, psReScore,
+    totalKpi
+  };
 }
 
 function renderKpiProvTableV40(orders) {
@@ -4341,23 +4210,21 @@ function renderKpiProvTableV40(orders) {
   window.__kawalAllOrdersV40 = orders || [];
 
   const f = (n) => Number(n || 0).toFixed(2);
-  const now = new Date();
-  const reportMonthKey = `${Number(tsOvYear?.getValue() || now.getFullYear())}-${String(Number(tsOvMonth?.getValue() || now.getMonth()+1)).padStart(2,'0')}`;
   let html = '';
 
   KAWAL_V40.saList.forEach(sa => {
     const saOrders = (orders || []).filter(o => getOrderSaV40(o) === sa);
     const saFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === sa);
     const saFfgnc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === sa);
-    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey);
+    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc);
     const open = !!KAWAL_V40.expandedSa[sa];
 
-    html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer ta-subtle hover:opacity-80 font-semibold">
+    html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 font-semibold">
       <td class="px-3 py-2 border-r ta-border whitespace-nowrap"><i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} mr-1.5 text-[10px]"></i>${sa}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttrComply}</td><td class="px-1.5 py-2 text-center">${k.ttrGgn}</td><td class="px-1.5 py-2 text-center">${f(k.ttrAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttrScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.psReJmlPs}</td><td class="px-1.5 py-2 text-center">${k.psReJmlRe}</td><td class="px-1.5 py-2 text-center">${f(k.psReAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.psReScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.ttrComply}</td><td class="px-1.5 py-2 text-center">${k.ttrGgn}</td><td class="px-1.5 py-2 text-center">${f(k.ttrReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttrScore)}</td>
+      <td class="px-1.5 py-2 text-center">${k.psReJmlPs}</td><td class="px-1.5 py-2 text-center">${k.psReJmlRe}</td><td class="px-1.5 py-2 text-center">${f(k.psReReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.psReScore)}</td>
       <td class="px-3 py-2 text-center font-bold text-[#d91e18]">${f(k.totalKpi)}</td>
     </tr>`;
 
@@ -4367,13 +4234,13 @@ function renderKpiProvTableV40(orders) {
         const sOrd = saOrders.filter(o => String(o.sto || o.workzone || '').toUpperCase().trim() === sto);
         const sFfg = saFfg.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
         const sNc = saFfgnc.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
-        const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey);
-        html += `<tr class="text-[10.5px] ta-row-hover">
+        const sk = calcKpiRowV40(sOrd, sFfg, sNc);
+        html += `<tr class="text-[10.5px] hover:bg-slate-50 dark:hover:bg-slate-800/30">
           <td class="px-3 py-1.5 pl-7 border-r ta-border ta-text-muted">${sto}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttrGgn}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttrScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center">${sk.psReJmlRe}</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.psReScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttrGgn}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttrScore)}</td>
+          <td class="px-1.5 py-1.5 text-center">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center">${sk.psReJmlRe}</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.psReScore)}</td>
           <td class="px-3 py-1.5 text-center font-semibold">${f(sk.totalKpi)}</td>
         </tr>`;
       });
@@ -4381,11 +4248,6 @@ function renderKpiProvTableV40(orders) {
   });
 
   tbody.innerHTML = html;
-}
-
-function payloadMaxDate_(rows, field) {
-  const vals = (rows || []).map(r => r?.[field]).filter(Boolean).map(v => new Date(v)).filter(d => !isNaN(d));
-  return vals.length ? new Date(Math.max(...vals.map(d => d.getTime()))).toISOString() : null;
 }
 
 // Manual Upload FFG & TTR FFG via Frontend (SheetJS -> Supabase)
@@ -4399,10 +4261,6 @@ function closeFfgUploadModal() {
 }
 
 async function processFfgExcelUpload() {
-  if (currentUserRole !== 'admin') {
-    Swal.fire('Akses Ditolak', 'Hanya administrator yang dapat mengunggah data FFG dan TTR FFG.', 'warning');
-    return;
-  }
   const input = document.getElementById('ffgFileInput');
   const status = document.getElementById('ffgUploadStatus');
   const btn = document.getElementById('btnProcessFfgUpload');
@@ -4422,7 +4280,6 @@ async function processFfgExcelUpload() {
     const wb = XLSX.read(buf, { type: 'array', cellDates: true });
     const ffgSheet = wb.Sheets['TSEL-FFG'];
     const ncSheet = wb.Sheets['TSEL-FFGNC'];
-    if (!ffgSheet || !ncSheet) throw new Error('File harus memiliki dua sheet: TSEL-FFG dan TSEL-FFGNC.');
 
     const toIso = (v) => {
       if (!v) return null;
@@ -4430,7 +4287,7 @@ async function processFfgExcelUpload() {
       return isNaN(d.getTime()) ? null : d.toISOString();
     };
 
-    const sb = (typeof sbClient !== 'undefined' ? sbClient : null) || window.supabaseClient || window.sb || null;
+    const sb = window.supabaseClient || window.sb || null;
     let ffgCount = 0, ncCount = 0;
 
     if (ffgSheet) {
@@ -4452,7 +4309,7 @@ async function processFfgExcelUpload() {
       if (sb && payload.length) {
         const { error } = await sb.from('kpi_ffg').upsert(payload, { onConflict: 'order_id' });
         if (error) throw error;
-        await sb.from('sync_metadata').upsert({ source: 'FFG', last_data_date: payloadMaxDate_(payload, 'last_update') || new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
+        await sb.from('sync_metadata').upsert({ source: 'FFG', last_data_date: new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
       }
       KAWAL_V40.ffgRows = payload;
       ffgCount = payload.length;
@@ -4467,16 +4324,11 @@ async function processFfgExcelUpload() {
         sto: r.sto,
         umur_psb_ggn: r.umur_psb_ggn != null ? Number(r.umur_psb_ggn) : null,
         trouble_opentime: toIso(r.trouble_opentime),
-        first_cust_assign: toIso(r.first_cust_assign),
-        last_cust_assign: toIso(r.last_cust_assign),
-        first_cust_assign_ref: r.first_cust_assign_ref,
-        first_cust_assign_wib: toIso(r.first_cust_assign_wib),
         date_close: toIso(r.date_close),
         ttr_open_tclose: r.ttr_open_tclose != null ? Number(r.ttr_open_tclose) : null,
         ttr_first_assign_freeze: r.ttr_first_assign_freeze != null ? Number(r.ttr_first_assign_freeze) : null,
         trouble_headline: r.trouble_headline,
         jenis_ggn_baru: r.jenis_ggn_baru,
-        desc_solution: r.desc_solution,
         actual_solution_code: r.actual_solution_code,
         actual_solution: r.actual_solution,
         is_gamas: Number(r.is_gamas || 0),
@@ -4486,29 +4338,20 @@ async function processFfgExcelUpload() {
         f_ttr: r.f_ttr,
         periode_ttr: r.periode_ttr ? String(r.periode_ttr) : null,
         periode_tti: r.periode_tti ? String(r.periode_tti) : null,
-        trouble_no_gamas: r.trouble_no_gamas,
-        incident_domain: r.incident_domain,
-        alpro_info: r.alpro_info,
         odc: r.odc,
-        channel: r.channel,
-        last_assign_by: r.last_assign_by,
-        tgl_pc: toIso(r.tgl_pc),
-        subsegmentasi_id: r.subsegmentasi_id,
-        last_update: toIso(r.last_update),
-        ba_rekon_periode: r.ba_rekon_periode ? String(r.ba_rekon_periode) : null,
-        ba_rekon_approved_date: toIso(r.ba_rekon_approved_date)
+        last_update: toIso(r.last_update)
       }));
       if (sb && payload.length) {
         const { error } = await sb.from('kpi_ffgnc').upsert(payload, { onConflict: 'trouble_no' });
         if (error) throw error;
-        await sb.from('sync_metadata').upsert({ source: 'FFGNC', last_data_date: payloadMaxDate_(payload, 'last_update') || new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
+        await sb.from('sync_metadata').upsert({ source: 'FFGNC', last_data_date: new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
       }
       KAWAL_V40.ffgncRows = payload;
       ncCount = payload.length;
     }
 
-    KAWAL_V40.syncMeta.FFG = payloadMaxDate_(KAWAL_V40.ffgRows, 'last_update') || new Date().toISOString();
-    KAWAL_V40.syncMeta.FFGNC = payloadMaxDate_(KAWAL_V40.ffgncRows, 'last_update') || new Date().toISOString();
+    KAWAL_V40.syncMeta.FFG = new Date().toISOString();
+    KAWAL_V40.syncMeta.FFGNC = new Date().toISOString();
     renderLastDatesV40(window.__kawalAllOrdersV40 || []);
     renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
     if (status) status.textContent = `Berhasil upload! TSEL-FFG: ${ffgCount} baris, TSEL-FFGNC: ${ncCount} baris.`;
@@ -4519,79 +4362,9 @@ async function processFfgExcelUpload() {
   }
 }
 
-const kawalSaParetoChartsV40 = {};
-function renderSaParetoV40(orders) {
-  const host = document.getElementById('saParetoContainer');
-  if (!host || typeof ApexCharts === 'undefined') return;
-  Object.values(kawalSaParetoChartsV40).forEach(c => { try { c.destroy(); } catch (_) {} });
-  Object.keys(kawalSaParetoChartsV40).forEach(k => delete kawalSaParetoChartsV40[k]);
-  const eligible = (orders || []).filter(o => {
-    const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
-    const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
-    const product = getOrderProductName(o).toUpperCase();
-    return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
-  });
-  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border bg-white dark:bg-slate-900 shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto PSB IndiHome CREATE non-PDA — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
-  KAWAL_V40.saList.forEach((sa, i) => {
-    const pool = eligible.filter(o => getOrderSaV40(o) === sa);
-    const meta = document.getElementById(`saParetoMeta${i}`);
-    if (meta) meta.textContent = `Denominator: ${pool.length} seluruh order PSB IndiHome CREATE non-PDA pada ${sa}`;
-    const draw = (field, targetId, key) => {
-      const counts = {};
-      pool.forEach(o => { const v = String(o[field] || '').trim(); if (v) counts[v] = (counts[v] || 0) + 1; });
-      const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10);
-      const percentages = rows.map(x => pool.length ? Number((x[1] / pool.length * 100).toFixed(2)) : 0);
-      const el = document.getElementById(targetId);
-      if (!el) return;
-      kawalSaParetoChartsV40[key] = new ApexCharts(el, {
-        chart: { type: 'bar', height: Math.max(250, rows.length * 29), toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif' },
-        series: [{ name: 'Jumlah order', data: rows.map(x => x[1]) }],
-        plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '60%' } },
-        dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${percentages[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px' } },
-        xaxis: { categories: rows.map(x => x[0]) },
-        tooltip: { y: { formatter: (v, opts) => `${v} order • ${percentages[opts.dataPointIndex] || 0}% dari seluruh order eligible SA` } },
-        noData: { text: pool.length ? 'Tidak ada data error' : 'Tidak ada data eligible' }
-      });
-      kawalSaParetoChartsV40[key].render();
-    };
-    draw('kpro_error_code', `saParetoError${i}`, `${sa}-error`);
-    draw('kpro_suberror_code', `saParetoSub${i}`, `${sa}-sub`);
-  });
-}
-
-function rowsForTodayV40(orders, todayKey) {
-  const dateKeys = ['date_created','Date Created','DATE_CREATED','created_at','order_date','ORDERDATE','tgl_order','booking_date','effective_booking_date'];
-  return (orders || []).filter(o => {
-    let raw = null;
-    for (const k of dateKeys) if (o && o[k]) { raw = o[k]; break; }
-    if (!raw) return false;
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return String(raw).slice(0,10) === todayKey;
-    return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) === todayKey;
-  });
-}
-
-function getAnalyticsPeriodOrdersV45(orders) {
-  const now = new Date();
-  const year = Number(tsOvYear?.getValue() || now.getFullYear());
-  const month = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
-  const current = year === now.getFullYear() && month === now.getMonth() + 1;
-  const lastDay = current ? Math.max(1, now.getDate() - 1) : new Date(year, month, 0).getDate();
-  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
-  const end = new Date(year, month - 1, lastDay, 23, 59, 59, 999);
-  return (orders || []).filter(o => {
-    if (!SA_LIST.includes(getOrderSA(o)) || !isKproIndihome(o)) return false;
-    const base = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
-      ? getEffectivePsDate(o) : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
-    if (!base) return false;
-    const d = new Date(base);
-    return !isNaN(d) && d >= start && d <= end;
-  });
-}
-
 async function loadKawalV40Extras(orders) {
   try {
-    const sb = (typeof sbClient !== 'undefined' ? sbClient : null) || window.supabaseClient || window.sb || null;
+    const sb = window.supabaseClient || window.sb || null;
     if (sb) {
       const [metaRes, ffgRes, ncRes] = await Promise.all([
         sb.from('sync_metadata').select('*'),
@@ -4608,12 +4381,8 @@ async function loadKawalV40Extras(orders) {
     console.warn('KAWAL v40 extras load:', e);
   }
   renderLastDatesV40(orders);
-  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  const todayOrders = rowsForTodayV40(orders, todayKey);
-  renderSaSummaryMatrixV40(todayOrders);
-  const periodOrders = getAnalyticsPeriodOrdersV45(orders);
-  renderKpiProvTableV40(periodOrders);
-  renderSaParetoV40(periodOrders);
+  renderSaSummaryMatrixV40(orders);
+  renderKpiProvTableV40(orders);
 }
 
 window.resolveJenisTransaksiV40 = resolveJenisTransaksiV40;
@@ -4622,10 +4391,6 @@ window.shouldSuppressBelumWorkfailV40 = shouldSuppressBelumWorkfailV40;
 window.loadKawalV40Extras = loadKawalV40Extras;
 window.renderSaSummaryMatrixV40 = renderSaSummaryMatrixV40;
 window.renderKpiProvTableV40 = renderKpiProvTableV40;
-window.renderSaParetoV40 = renderSaParetoV40;
-window.setRosterTeam = setRosterTeam;
-window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
-window.applySlaBucketFilter = applySlaBucketFilter;
 window.toggleKpiSaV40 = toggleKpiSaV40;
 window.openFfgUploadModal = openFfgUploadModal;
 window.closeFfgUploadModal = closeFfgUploadModal;

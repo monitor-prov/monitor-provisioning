@@ -350,9 +350,53 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--border-input); border-radius: 99px; }
+
+
+    /* KAWAL V49 — GLOBAL THEME COVERAGE */
+    html, body { background: var(--bg-canvas); color: var(--text-main); }
+    .ta-card, .ta-panel, .modal-panel { background-color: var(--bg-card); color: var(--text-main); border-color: var(--border-color); }
+    input:not([type="checkbox"]):not([type="radio"]), textarea, button[data-theme-control="input"] {
+      color: var(--text-strong);
+    }
+    table { color: var(--text-main); }
+    table thead th { background-color: var(--bg-subtle); color: var(--text-strong); border-color: var(--border-color); }
+    table tbody td { border-color: var(--border-color); }
+    table tbody tr:hover td { background-color: var(--bg-hover); }
+    .att-btn { background: var(--bg-input); color: var(--text-muted); border-color: var(--border-input); }
+    .att-btn[aria-pressed="true"] { font-weight: 800; box-shadow: 0 0 0 1px rgba(15,23,42,.08) inset; }
+    .att-btn:not([aria-pressed="true"]) { filter: none; }
+    html.dark .att-btn:not([aria-pressed="true"]) { background: #171c28; color: #aab8cc; border-color: #43516a; }
+    html.light .att-btn:not([aria-pressed="true"]) { background: #ffffff; color: #5a6a85; border-color: #dfe5ef; }
+
+    /* Normalize common Tailwind surface utilities inside structural UI containers. */
+    html.dark :is(div, section, article, aside, header, footer).bg-white,
+    html.dark :is(div, section, article, aside, header, footer)[class*="bg-white/"],
+    html.dark :is(div, section, article, aside, header, footer)[class*="bg-slate-"] {
+      background-color: var(--bg-card) !important;
+    }
+    html.light :is(div, section, article, aside, header, footer).bg-white,
+    html.light :is(div, section, article, aside, header, footer)[class*="bg-white/"] {
+      background-color: var(--bg-card) !important;
+    }
+    html.dark :is(div, section, article, aside, header, footer)[class*="text-slate-"] { color: var(--text-muted) !important; }
+    html.dark :is(div, section, article, aside, header, footer)[class*="border-slate-"] { border-color: var(--border-color) !important; }
+    html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+    html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border-color) !important; }
+    html.dark .shadow, html.dark .shadow-sm, html.dark .shadow-md, html.dark .shadow-lg { box-shadow: 0 4px 18px rgba(0,0,0,.22); }
+
+    /* Native controls and browser autofill remain readable in both modes. */
+    select, option { background-color: var(--bg-input); color: var(--text-strong); }
+    input, textarea { accent-color: #5d87ff; }
+    html.dark input:-webkit-autofill, html.dark textarea:-webkit-autofill {
+      -webkit-text-fill-color: var(--text-strong) !important;
+      box-shadow: 0 0 0 1000px var(--bg-input) inset !important;
+    }
+    .flatpickr-calendar, .ts-dropdown, .swal2-popup { color-scheme: light; }
+    html.dark .flatpickr-calendar, html.dark .ts-dropdown, html.dark .swal2-popup { color-scheme: dark; }
+
   </style>
 </head>
-<body class="antialiased selection:bg-[#5d87ff] selection:text-white">
+<body class="antialiased selection:bg-[#5d87ff] selection:text-white theme-light">
 
   <!-- ==================== LOGIN SCREEN ==================== -->
   <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
@@ -755,6 +799,62 @@
             </div>
 
             
+      <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
+      <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border bg-white/90 dark:bg-slate-900/80 px-3 py-2 text-[11px] shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-bold uppercase tracking-wider ta-text-muted">Last Data:</span>
+          <span id="lastDateBima" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">BIMA: -</span>
+          <span id="lastDateKpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">KPRO: -</span>
+          <span id="lastDateXpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">XPRO: -</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="openFfgUploadModal()"
+            class="admin-only hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white font-semibold transition">
+            <i class="fa-solid fa-file-excel"></i> Upload FFG / TTR FFG
+          </button>
+        </div>
+      </div>
+
+      <!-- KAWAL v40: Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP) -->
+      <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan per Service Area (Order / PS / OGP)</h3>
+          <span class="text-[10px] ta-text-muted">Badge OGP menampilkan order status VALSTART/STARTWORK/OGP di dalam kolom PS</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted">
+              <tr class="border-b ta-border">
+                <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-3 py-2 text-left font-bold border-r ta-border min-w-[130px]">Service Area</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">INDIHOME</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">HSI</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DATIN</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">TIF</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">ORBIT</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">PDA</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">MO</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DO</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">LAINNYA</th>
+                <th colspan="2" class="px-2 py-1.5 text-center font-bold ta-subtle">TOTAL</th>
+              </tr>
+              <tr class="border-b ta-border">
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center ta-subtle">Ord</th><th class="px-2 py-1 text-center ta-subtle">PS</th>
+              </tr>
+            </thead>
+            <tbody id="saSummaryMatrixBody" class="divide-y ta-border"></tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Service Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
               <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
@@ -981,63 +1081,6 @@
 
         <!-- ==================== VIEW 3: ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1) ==================== -->
         <section id="viewOverview" class="hidden space-y-5">
-      <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
-      <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border bg-white/90 dark:bg-slate-900/80 px-3 py-2 text-[11px] shadow-sm">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="font-bold uppercase tracking-wider ta-text-muted">Last Data:</span>
-          <span id="lastDateBima" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">BIMA: -</span>
-          <span id="lastDateKpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">KPRO: -</span>
-          <span id="lastDateXpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">XPRO: -</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" onclick="openFfgUploadModal()"
-            class="admin-only hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white font-semibold transition">
-            <i class="fa-solid fa-file-excel"></i> Upload FFG / TTR FFG
-          </button>
-        </div>
-      </div>
-
-      <!-- KAWAL v40: Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP) -->
-      <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
-        <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan per Service Area (Order / PS / OGP)</h3>
-          <span class="text-[10px] ta-text-muted">Badge OGP menampilkan order status VALSTART/STARTWORK/OGP di dalam kolom PS</span>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-[11px] border-collapse">
-            <thead class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted">
-              <tr class="border-b ta-border">
-                <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-3 py-2 text-left font-bold border-r ta-border min-w-[130px]">Service Area</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">INDIHOME</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">HSI</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DATIN</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">TIF</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">ORBIT</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">PDA</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">MO</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DO</th>
-                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">LAINNYA</th>
-                <th colspan="2" class="px-2 py-1.5 text-center font-bold ta-subtle">TOTAL</th>
-              </tr>
-              <tr class="border-b ta-border">
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
-                <th class="px-2 py-1 text-center ta-subtle">Ord</th><th class="px-2 py-1 text-center ta-subtle">PS</th>
-              </tr>
-            </thead>
-            <tbody id="saSummaryMatrixBody" class="divide-y ta-border"></tbody>
-          </table>
-        </div>
-      </div>
-
-
           <div class="ta-card p-4 flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
