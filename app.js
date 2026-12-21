@@ -331,6 +331,7 @@ function getSystemStatusInfo(order) {
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
   const kproMapped = kproRaw ? (FE_STATUS_MAP[kproRaw] || kproRaw) : '';
+  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
