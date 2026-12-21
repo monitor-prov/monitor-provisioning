@@ -3436,6 +3436,11 @@ function renderOverviewAnalytics() {
   } catch (err) {
     console.error('Chart render error:', err);
   }
+  // Perubahan filter bulan/tahun harus langsung memperbarui KPI dan Pareto.
+  const sourceOrders = window.__kawalAllOrdersV40 || allOrders || [];
+  const periodOrders = getAnalyticsPeriodOrdersV45(sourceOrders);
+  renderKpiProvTableV40(periodOrders);
+  renderSaParetoV40(periodOrders);
 }
 
 // Klik bucket SLA: filter tetap mengikuti tab jenis transaksi yang sedang aktif.
@@ -4161,9 +4166,17 @@ function renderLastDatesV40(orders) {
   };
   const newest = values => values.filter(Boolean).sort((a,b) => new Date(b)-new Date(a))[0] || null;
   const rows = Array.isArray(orders) ? orders : [];
-  const bima = newest(rows.flatMap(o => [pickDate(o, ['date_created','Date Created','DATE_CREATED']), pickDate(o, ['date_modified','Date Modified','DATE_MODIFIED'])]));
-  const kpro = newest(rows.map(o => pickDate(o, ['statusdate','STATUSDATE','status_date','STATUS_DATE'])));
-  const xpro = newest(rows.map(o => pickDate(o, ['last_updated_date','LAST_UPDATED_DATE','lastUpdatedDate'])));
+  // Gunakan kolom yang memang disimpan pada tabel orders KAWAL.
+  const bima = newest(rows.flatMap(o => [
+    pickDate(o, ['date_modified','Date Modified','DATE_MODIFIED','updated_at']),
+    pickDate(o, ['date_created','Date Created','DATE_CREATED'])
+  ]));
+  const kpro = newest(rows.flatMap(o => [
+    pickDate(o, ['status_date_kpro','ps_date_kpro','statusdate','STATUSDATE','status_date','STATUS_DATE'])
+  ]));
+  const xpro = newest(rows.flatMap(o => [
+    pickDate(o, ['last_updated_xpro','ps_date_xpro','last_updated_date','LAST_UPDATED_DATE','lastUpdatedDate'])
+  ]));
   const setTxt = (id, label, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = `${label}: ${fmtShortDateV40(val)}`;
@@ -4195,7 +4208,7 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   const cellHtml = (c, isTotal) => {
-    const bg = isTotal ? 'bg-slate-50 dark:bg-slate-800/60 font-bold' : '';
+    const bg = isTotal ? 'ta-subtle font-bold' : '';
     const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
     return `<td class="px-2 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-2 py-1.5 text-center border-r ta-border whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td>`;
   };
@@ -4208,7 +4221,7 @@ function renderSaSummaryMatrixV40(orders) {
       return cellHtml(c, false);
     }).join('');
     return `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-      <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
+      <td class="sticky left-0 z-10 ta-card px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
       ${cols}
       ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp }, true)}
     </tr>`;
@@ -4220,8 +4233,8 @@ function renderSaSummaryMatrixV40(orders) {
     gOrd += c.ord; gPs += c.ps; gOgp += c.ogp;
     return cellHtml(c, true);
   }).join('');
-  rowsHtml += `<tr class="border-t-2 ta-border bg-slate-100/80 dark:bg-slate-800 font-bold">
-    <td class="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 px-3 py-2 border-r ta-border">TOTAL</td>
+  rowsHtml += `<tr class="border-t-2 ta-border ta-subtle font-bold">
+    <td class="sticky left-0 z-10 ta-subtle px-3 py-2 border-r ta-border">TOTAL</td>
     ${gCols}
     ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp }, true)}
   </tr>`;
@@ -4234,8 +4247,10 @@ function toggleKpiSaV40(sa) {
   renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
 }
 
-function calcKpiRowV40(orders, ffgRows, ffgncRows) {
-  const monthKey = (() => { const d = new Date(); d.setMonth(d.getMonth() - 2); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })();
+function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey) {
+  const base = reportingMonthKey ? new Date(`${reportingMonthKey}-01T12:00:00`) : new Date();
+  base.setMonth(base.getMonth() - 2);
+  const monthKey = `${base.getFullYear()}-${String(base.getMonth()+1).padStart(2,'0')}`;
   const eligibleCreate = (orders || []).filter(o => {
     const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
     const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
@@ -4306,16 +4321,18 @@ function renderKpiProvTableV40(orders) {
   window.__kawalAllOrdersV40 = orders || [];
 
   const f = (n) => Number(n || 0).toFixed(2);
+  const now = new Date();
+  const reportMonthKey = `${Number(tsOvYear?.getValue() || now.getFullYear())}-${String(Number(tsOvMonth?.getValue() || now.getMonth()+1)).padStart(2,'0')}`;
   let html = '';
 
   KAWAL_V40.saList.forEach(sa => {
     const saOrders = (orders || []).filter(o => getOrderSaV40(o) === sa);
     const saFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === sa);
     const saFfgnc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === sa);
-    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc);
+    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey);
     const open = !!KAWAL_V40.expandedSa[sa];
 
-    html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 font-semibold">
+    html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer ta-subtle hover:opacity-80 font-semibold">
       <td class="px-3 py-2 border-r ta-border whitespace-nowrap"><i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} mr-1.5 text-[10px]"></i>${sa}</td>
       <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
       <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgAch)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
@@ -4330,8 +4347,8 @@ function renderKpiProvTableV40(orders) {
         const sOrd = saOrders.filter(o => String(o.sto || o.workzone || '').toUpperCase().trim() === sto);
         const sFfg = saFfg.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
         const sNc = saFfgnc.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
-        const sk = calcKpiRowV40(sOrd, sFfg, sNc);
-        html += `<tr class="text-[10.5px] hover:bg-slate-50 dark:hover:bg-slate-800/30">
+        const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey);
+        html += `<tr class="text-[10.5px] ta-row-hover">
           <td class="px-3 py-1.5 pl-7 border-r ta-border ta-text-muted">${sto}</td>
           <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
           <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgAch)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
@@ -4523,7 +4540,7 @@ function renderSaParetoV40(orders) {
 }
 
 function rowsForTodayV40(orders, todayKey) {
-  const dateKeys = ['date_created','Date Created','DATE_CREATED','created_at','order_date','ORDERDATE','tgl_order'];
+  const dateKeys = ['date_created','Date Created','DATE_CREATED','created_at','order_date','ORDERDATE','tgl_order','booking_date','effective_booking_date'];
   return (orders || []).filter(o => {
     let raw = null;
     for (const k of dateKeys) if (o && o[k]) { raw = o[k]; break; }
@@ -4531,6 +4548,24 @@ function rowsForTodayV40(orders, todayKey) {
     const d = new Date(raw);
     if (isNaN(d.getTime())) return String(raw).slice(0,10) === todayKey;
     return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }) === todayKey;
+  });
+}
+
+function getAnalyticsPeriodOrdersV45(orders) {
+  const now = new Date();
+  const year = Number(tsOvYear?.getValue() || now.getFullYear());
+  const month = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
+  const current = year === now.getFullYear() && month === now.getMonth() + 1;
+  const lastDay = current ? Math.max(1, now.getDate() - 1) : new Date(year, month, 0).getDate();
+  const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
+  const end = new Date(year, month - 1, lastDay, 23, 59, 59, 999);
+  return (orders || []).filter(o => {
+    if (!SA_LIST.includes(getOrderSA(o)) || !isKproIndihome(o)) return false;
+    const base = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
+      ? getEffectivePsDate(o) : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
+    if (!base) return false;
+    const d = new Date(base);
+    return !isNaN(d) && d >= start && d <= end;
   });
 }
 
@@ -4553,29 +4588,12 @@ async function loadKawalV40Extras(orders) {
     console.warn('KAWAL v40 extras load:', e);
   }
   renderLastDatesV40(orders);
-  const analyticsView = document.getElementById('viewOverview');
-  const summaryCard = document.getElementById('saSummaryMatrixCard');
-  const kpiCard = document.getElementById('kpiProvCard');
-  const uploadButton = document.querySelector('#kawalV40TopBar button[onclick="openFfgUploadModal()"]');
-  if (analyticsView && summaryCard && summaryCard.parentElement !== analyticsView) {
-    const anchor = analyticsView.querySelector('#kpiProvCard') || analyticsView.querySelector('#chartSaBar')?.parentElement;
-    if (anchor) anchor.before(summaryCard);
-    else analyticsView.appendChild(summaryCard);
-  }
-  if (analyticsView && kpiCard && kpiCard.parentElement !== analyticsView) analyticsView.appendChild(kpiCard);
-  if (uploadButton && kpiCard && !kpiCard.querySelector('#btnFfgUploadAnalytics')) {
-    const header = kpiCard.querySelector('.px-4.py-3');
-    if (header) {
-      uploadButton.id = 'btnFfgUploadAnalytics';
-      uploadButton.classList.remove('hidden');
-      header.appendChild(uploadButton);
-    }
-  }
   const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   const todayOrders = rowsForTodayV40(orders, todayKey);
   renderSaSummaryMatrixV40(todayOrders);
-  renderKpiProvTableV40(orders);
-  renderSaParetoV40(orders);
+  const periodOrders = getAnalyticsPeriodOrdersV45(orders);
+  renderKpiProvTableV40(periodOrders);
+  renderSaParetoV40(periodOrders);
 }
 
 window.resolveJenisTransaksiV40 = resolveJenisTransaksiV40;
