@@ -18,8 +18,6 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
@@ -507,71 +505,6 @@
         <!-- ==================== VIEW 1: MONITORING ORDERS ==================== -->
         <section id="viewOrders" class="space-y-5">
 
-          
-          <!-- LAST DATA DATE BAR (BIMA / KPRO / XPRO / FFG) -->
-          <div class="ta-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div class="flex items-center gap-2 font-semibold ta-text-strong">
-              <i class="fa-solid fa-clock-rotate-left text-[#5d87ff]"></i>
-              <span>Last Data Update</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2" id="lastDataDateBadges">
-              <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 ta-text-strong font-medium">BIMA: <strong id="lastDateBima">-</strong></span>
-              <span class="px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-medium">KPRO: <strong id="lastDateKpro">-</strong></span>
-              <span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 font-medium">XPRO: <strong id="lastDateXpro">-</strong></span>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 font-medium">FFG: <strong id="lastDateFfg">-</strong></span>
-            </div>
-          </div>
-
-          <!-- DASHBOARD RINGKASAN PER SERVICE AREA (INDIHOME, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, LAINNYA) -->
-          <div class="ta-card p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-sm font-bold ta-text-strong flex items-center gap-2">
-                  <i class="fa-solid fa-sitemap text-[#5d87ff]"></i>
-                  Ringkasan Order & PS per Service Area
-                </h3>
-                <p class="text-[11px] ta-text-muted">Mencakup seluruh kategori transaksi beserta badge <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">OGP</span> (termasuk VALSTART / aktifasi). Klik angka untuk filter cepat.</p>
-              </div>
-              <button type="button" onclick="renderSaSummaryMatrix_()" class="px-2.5 py-1.5 rounded-lg border ta-border text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-                <i class="fa-solid fa-rotate mr-1"></i>Refresh Matriks
-              </button>
-            </div>
-            <div class="overflow-x-auto rounded-lg border ta-border">
-              <table class="w-full text-[11px] border-collapse" id="saSummaryMatrixTable">
-                <thead class="bg-slate-50 dark:bg-slate-800/70 ta-text-strong">
-                  <tr>
-                    <th rowspan="2" class="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-left border-b border-r ta-border whitespace-nowrap">Service Area</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">IndiHome</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">HSI</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">DATIN</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">TIF</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">Orbit</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">PDA</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">MO</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">DO</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b border-r ta-border">Lainnya</th>
-                    <th colspan="2" class="px-2 py-1.5 text-center border-b ta-border bg-blue-50/70 dark:bg-blue-900/20">Total</th>
-                  </tr>
-                  <tr class="text-[10px] ta-text-muted">
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border">Ord</th><th class="px-2 py-1 border-b border-r ta-border">PS (+OGP)</th>
-                    <th class="px-2 py-1 border-b border-r ta-border bg-blue-50/70 dark:bg-blue-900/20">Ord</th><th class="px-2 py-1 border-b ta-border bg-blue-50/70 dark:bg-blue-900/20">PS (+OGP)</th>
-                  </tr>
-                </thead>
-                <tbody id="saSummaryMatrixBody">
-                  <tr><td colspan="21" class="text-center py-4 ta-text-muted">Memuat ringkasan per Service Area...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
           <!-- SUMMARY STRIP (Clickable Crosscheck Cards) -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3.5">
             <!-- CARD 1: TOTAL ORDER HARI BERJALAN -->
@@ -821,7 +754,66 @@
               </div>
             </div>
 
-            <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Service Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
+            
+      <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
+      <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border bg-white/90 dark:bg-slate-900/80 px-3 py-2 text-[11px] shadow-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-bold uppercase tracking-wider ta-text-muted">Last Data:</span>
+          <span id="lastDateBima" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">BIMA: -</span>
+          <span id="lastDateKpro" class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold">KPRO: -</span>
+          <span id="lastDateXpro" class="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold">XPRO: -</span>
+          <span id="lastDateFfg" class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">FFG: -</span>
+          <span id="lastDateFfgnc" class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-semibold">TTR FFG: -</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="openFfgUploadModal()"
+            class="admin-only inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white font-semibold transition">
+            <i class="fa-solid fa-file-excel"></i> Upload FFG / TTR FFG
+          </button>
+        </div>
+      </div>
+
+      <!-- KAWAL v40: Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP) -->
+      <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan per Service Area (Order / PS / OGP)</h3>
+          <span class="text-[10px] ta-text-muted">Badge OGP menampilkan order status VALSTART/STARTWORK/OGP di dalam kolom PS</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-[10px] uppercase tracking-wider ta-text-muted">
+              <tr class="border-b ta-border">
+                <th rowspan="2" class="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-left font-bold border-r ta-border min-w-[130px]">Service Area</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">INDIHOME</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">HSI</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DATIN</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">TIF</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">ORBIT</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">PDA</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">MO</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">DO</th>
+                <th colspan="2" class="px-2 py-1.5 text-center border-r ta-border">LAINNYA</th>
+                <th colspan="2" class="px-2 py-1.5 text-center font-bold bg-slate-100 dark:bg-slate-800">TOTAL</th>
+              </tr>
+              <tr class="border-b ta-border">
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center">Ord</th><th class="px-2 py-1 text-center border-r ta-border">PS</th>
+                <th class="px-2 py-1 text-center bg-slate-100 dark:bg-slate-800">Ord</th><th class="px-2 py-1 text-center bg-slate-100 dark:bg-slate-800">PS</th>
+              </tr>
+            </thead>
+            <tbody id="saSummaryMatrixBody" class="divide-y ta-border"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Row 3: 7-COLUMN MULTI-SELECT FILTERS (Service Area, Workzone, Tim, Status, SLA, Sub-Kendala, Produk) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
               <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
               <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
@@ -849,11 +841,11 @@
                 <span id="smartAxisBadge" class="hidden px-2 py-1 rounded-md ta-subtle border ta-text-muted text-[10px] font-semibold"></span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                <span class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30">&gt;3H: <b id="cntLate3">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30">&gt;2H: <b id="cntLate2">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30">&gt;1H: <b id="cntLate1">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30">HI: <b id="cntHI">0</b></span>
-                <span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30">H+: <b id="cntHPlus">0</b></span>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 3 Hari')" title="Filter >3 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-rose-600/15 text-rose-500 border border-rose-500/30 hover:bg-rose-600/25 cursor-pointer">&gt;3H: <b id="cntLate3">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 2 Hari')" title="Filter >2 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 hover:bg-[#fa896b]/25 cursor-pointer">&gt;2H: <b id="cntLate2">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('LATE > 1 Hari')" title="Filter >1 hari sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 hover:bg-[#ffae1f]/25 cursor-pointer">&gt;1H: <b id="cntLate1">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('ORDER HI')" title="Filter order HI sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-[#5d87ff]/15 text-[#5d87ff] border border-[#5d87ff]/30 hover:bg-[#5d87ff]/25 cursor-pointer">HI: <b id="cntHI">0</b></button>
+                <button type="button" onclick="applySlaBucketFilter('ORDER H+')" title="Filter order H+ sesuai jenis transaksi aktif" class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-500 border border-purple-500/30 hover:bg-purple-500/25 cursor-pointer">H+: <b id="cntHPlus">0</b></button>
               </div>
             </div>
           </div>
@@ -1101,83 +1093,41 @@
             </div>
           </div>
         
-          <!-- TABEL KPI PROVISIONING PER SERVICE AREA (DROPDOWN STO/WORKZONE) + UPLOAD FFG/TTR FFG -->
-          <div class="ta-card p-4 space-y-3" id="kpiProvCard">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold ta-text-strong flex items-center gap-2">
-                  <i class="fa-solid fa-gauge-high text-[#5d87ff]"></i>
-                  KPI Provisioning per Service Area (Klik SA untuk Dropdown STO / Workzone)
-                </h3>
-                <p class="text-[11px] ta-text-muted">
-                  TTI 3x24 Jam (TGT 93.31% | BBT 30) &bull;
-                  FFG (TGT 98.29% | BBT 20.35) &bull;
-                  TTR FFG (TGT 80.81% | BBT 12.37) &bull;
-                  PS/RE (TGT 86.24% | BBT 37.28)
-                </p>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <input type="file" id="ffgExcelInput" accept=".xlsx,.xls" class="hidden" onchange="handleFfgExcelUpload(event)" />
-                <button type="button" onclick="triggerFfgUpload_()"
-                  class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1.5 shadow-sm">
-                  <i class="fa-solid fa-file-excel"></i> Upload FFG / TTR FFG
-                </button>
-                <button type="button" onclick="loadKpiFfgData_()"
-                  class="px-2.5 py-1.5 rounded-lg border ta-border text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition">
-                  <i class="fa-solid fa-rotate mr-1"></i>Refresh KPI
-                </button>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto rounded-lg border ta-border">
-              <table class="w-full text-[11px] border-collapse" id="kpiProvTable">
-                <thead class="bg-slate-50 dark:bg-slate-800/70 ta-text-strong">
-                  <tr>
-                    <th rowspan="2" class="px-3 py-2 text-left border-b border-r ta-border whitespace-nowrap">SA / STO</th>
-                    <th colspan="4" class="px-2 py-1.5 text-center border-b border-r ta-border">TTI 3x24J (93.31% | 30)</th>
-                    <th colspan="4" class="px-2 py-1.5 text-center border-b border-r ta-border">FFG (98.29% | 20.35)</th>
-                    <th colspan="4" class="px-2 py-1.5 text-center border-b border-r ta-border">TTR FFG (80.81% | 12.37)</th>
-                    <th colspan="4" class="px-2 py-1.5 text-center border-b border-r ta-border">PS / RE (86.24% | 37.28)</th>
-                    <th rowspan="2" class="px-3 py-2 text-center border-b ta-border bg-blue-50/70 dark:bg-blue-900/20">Total KPI</th>
-                  </tr>
-                  <tr class="text-[10px] ta-text-muted">
-                    <th class="px-1.5 py-1 border-b border-r ta-border">Comp/PS</th><th class="px-1.5 py-1 border-b border-r ta-border">Real%</th><th class="px-1.5 py-1 border-b border-r ta-border">Ach%</th><th class="px-1.5 py-1 border-b border-r ta-border">Score</th>
-                    <th class="px-1.5 py-1 border-b border-r ta-border">Comp/PS</th><th class="px-1.5 py-1 border-b border-r ta-border">Real%</th><th class="px-1.5 py-1 border-b border-r ta-border">Ach%</th><th class="px-1.5 py-1 border-b border-r ta-border">Score</th>
-                    <th class="px-1.5 py-1 border-b border-r ta-border">Comp/GGN</th><th class="px-1.5 py-1 border-b border-r ta-border">Real%</th><th class="px-1.5 py-1 border-b border-r ta-border">Ach%</th><th class="px-1.5 py-1 border-b border-r ta-border">Score</th>
-                    <th class="px-1.5 py-1 border-b border-r ta-border">PS/RE</th><th class="px-1.5 py-1 border-b border-r ta-border">Real%</th><th class="px-1.5 py-1 border-b border-r ta-border">Ach%</th><th class="px-1.5 py-1 border-b border-r ta-border">Score</th>
-                  </tr>
-                </thead>
-                <tbody id="kpiProvTableBody">
-                  <tr><td colspan="18" class="text-center py-4 ta-text-muted">Klik Refresh KPI atau upload file Excel FFG/TTR FFG...</td></tr>
-                </tbody>
-              </table>
-            </div>
+      <!-- KAWAL v40: Tabel KPI Provisioning per Service Area (Dropdown STO/Workzone) -->
+      <div id="kpiProvCard" class="rounded-xl border ta-border bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning per Service Area (Klik SA untuk STO/Workzone)</h3>
+            <p class="text-[11px] ta-text-muted">TTI 3x24 Jam (TGT 93.31% | BBT 30) • FFG (TGT 98.29% | BBT 20.35) • TTR FFG (TGT 80.81% | BBT 12.37) • PS/RE (TGT 86.24% | BBT 37.28)</p>
           </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-[11px] border-collapse">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-[10px] uppercase tracking-wider ta-text-muted">
+              <tr class="border-b ta-border">
+                <th rowspan="2" class="px-3 py-2 text-left border-r ta-border min-w-[150px]">Service Area / STO</th>
+                <th colspan="4" class="px-2 py-1.5 text-center border-r ta-border">TTI 3X24 JAM (30)</th>
+                <th colspan="4" class="px-2 py-1.5 text-center border-r ta-border">FFG (20.35)</th>
+                <th colspan="4" class="px-2 py-1.5 text-center border-r ta-border">TTR FFG (12.37)</th>
+                <th colspan="4" class="px-2 py-1.5 text-center border-r ta-border">PS / RE (37.28)</th>
+                <th rowspan="2" class="px-3 py-2 text-center font-bold">TOTAL KPI</th>
+              </tr>
+              <tr class="border-b ta-border">
+                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
+                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
+                <th class="px-1.5 py-1 text-center">Comply</th><th class="px-1.5 py-1 text-center">GGN</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
+                <th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center">RE</th><th class="px-1.5 py-1 text-center">ACH</th><th class="px-1.5 py-1 text-center border-r ta-border">Score</th>
+              </tr>
+            </thead>
+            <tbody id="kpiProvTableBody" class="divide-y ta-border"></tbody>
+          </table>
+        </div>
+      </div>
 
-          <!-- PARETO ANALYTICS PER SERVICE AREA (PSB INDIHOME: CREATE NON-PDA) -->
-          <div class="ta-card p-4 space-y-3" id="saParetoCard">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 class="text-sm font-bold ta-text-strong flex items-center gap-2">
-                  <i class="fa-solid fa-chart-simple text-[#5d87ff]"></i>
-                  Pareto & Analisa Kendala per Service Area (PSB IndiHome: CREATE non-PDA)
-                </h3>
-                <p class="text-[11px] ta-text-muted">Menampilkan jumlah & persentase terhadap total semua order PSB IndiHome di masing-masing Service Area.</p>
-              </div>
-              <div class="flex items-center gap-2">
-                <select id="paretoSaFilter" onchange="renderSaParetoSection_()" class="px-2.5 py-1.5 rounded-lg border ta-border text-xs ta-input">
-                  <option value="ALL">Semua Service Area</option>
-                  <option value="SA PEKALONGAN">SA PEKALONGAN</option>
-                  <option value="SA PEMALANG">SA PEMALANG</option>
-                  <option value="SA TEGAL">SA TEGAL</option>
-                  <option value="SA BREBES">SA BREBES</option>
-                </select>
-              </div>
-            </div>
-            <div id="saParetoGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
-          </div>
+      <!-- KAWAL v40: Pareto per Service Area (PSB IndiHome CREATE non-PDA) -->
+      <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
 
-        </section>
+    </section>
 
         <!-- ==================== VIEW 4: TIM & ROSTER ==================== -->
         <section id="viewTeamRoster" class="hidden space-y-4">
@@ -1475,6 +1425,25 @@
     </div>
   </div>
 
-  <script src="app.js?v=40"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="app.js?v=42"></script>
+
+  <!-- Modal Upload Manual FFG & TTR FFG -->
+  <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border ta-border shadow-xl w-full max-w-lg p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold ta-text-strong"><i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i>Upload Manual FFG &amp; TTR FFG</h3>
+        <button type="button" onclick="closeFfgUploadModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <p class="text-[11px] ta-text-muted">Pilih file Excel KPI PROV (sheet <b>TSEL-FFG</b> &amp; <b>TSEL-FFGNC</b>). Data akan langsung di-upsert ke tabel <code>kpi_ffg</code> &amp; <code>kpi_ffgnc</code> di Supabase.</p>
+      <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-lg p-2 bg-slate-50 dark:bg-slate-800" />
+      <div id="ffgUploadStatus" class="hidden text-[11px] rounded-lg p-2.5 bg-slate-100 dark:bg-slate-800 ta-text-strong"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeFfgUploadModal()" class="px-3 py-1.5 rounded-lg border ta-border text-xs font-semibold">Tutup</button>
+        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-3 py-1.5 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white text-xs font-semibold">Proses &amp; Upload</button>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>
