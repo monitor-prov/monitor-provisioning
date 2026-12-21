@@ -3045,10 +3045,24 @@ function renderRosterTable() {
 
     const st = getTeamRosterStatus(tim.id, draftArr);
     if (members.length === 0) {
-      rowsHtml.push(`<tr class="ta-row opacity-70">
-        <td class="py-3 px-3"><div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${rosterBadgeHtml(st)}</div></td>
+      const homeMembers = getTeamMembersList(tim.id).filter(m => m.is_active !== false);
+      let emptyMsg = 'Belum ada teknisi. Atur di tab Mapping Tim.';
+      let badgeHtml = rosterBadgeHtml(st);
+
+      if (homeMembers.length > 0) {
+        const movedInfo = homeMembers.map(hm => {
+          const targetId = rosterDraftMap[hm.teknisi_id]?.tim_id;
+          const targetTeam = targetId ? teamByIdMap.get(targetId)?.nama_tim : null;
+          return targetTeam ? `${esc(hm.nama)} &rarr; ${esc(targetTeam)}` : esc(hm.nama);
+        }).join(', ');
+        emptyMsg = `Teknisi dipindahkan ke tim lain hari ini: <b class="ta-text-strong">${movedInfo}</b>`;
+        badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30 whitespace-nowrap">DIPINDAH</span>`;
+      }
+
+      rowsHtml.push(`<tr class="ta-row opacity-80">
+        <td class="py-3 px-3"><div class="font-bold ta-text-strong">${esc(tim.nama_tim)}</div><div class="mt-1">${badgeHtml}</div></td>
         <td class="py-3 px-3"><div class="font-semibold ta-text-strong">${esc(tim.homebase_sa)}</div></td>
-        <td colspan="3" class="py-3 px-3 ta-text-muted text-[11px]">Belum ada teknisi. Atur di tab Mapping Tim.</td>
+        <td colspan="3" class="py-3 px-3 ta-text-muted text-[11px]">${emptyMsg}</td>
       </tr>`);
       return;
     }
@@ -3461,6 +3475,7 @@ function renderOverviewAnalytics() {
   }
   // Perubahan filter bulan/tahun harus langsung memperbarui KPI dan Pareto.
   const sourceOrders = window.__kawalAllOrdersV40 || allOrders || [];
+  renderSaSummaryMatrixV40(allOrders);
   const periodOrders = getAnalyticsPeriodOrdersV45(sourceOrders);
   renderKpiProvTableV40(periodOrders);
   renderSaParetoV40(periodOrders);
@@ -4220,16 +4235,23 @@ function renderSaSummaryMatrixV40(orders) {
     KAWAL_V40.buckets.forEach(b => { stats[sa][b] = { ord: 0, ps: 0, ogp: 0 }; });
   });
 
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
   (orders || []).forEach(o => {
+    const dayBucket = classifyDayBucket(o, start, end);
+    if (dayBucket === null) return;
+
     const saPrimary = getOrderSA(o);
     const sa = stats[saPrimary] ? saPrimary : getOrderSaV40(o);
     const b = getPsBucket(o);
     if (!stats[sa] || !stats[sa][b]) return;
-    const effSt = getEffectiveStatus(o);
+
     stats[sa][b].ord += 1;
     grand[b].ord += 1;
-    if (effSt === 'PS') { stats[sa][b].ps += 1; grand[b].ps += 1; }
-    else if (effSt === 'OGP') { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
+    if (dayBucket === 'PS') { stats[sa][b].ps += 1; grand[b].ps += 1; }
+    else if (dayBucket === 'OGP') { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
   });
 
   const cellHtml = (c, isTotal) => {
@@ -4618,9 +4640,7 @@ async function loadKawalV40Extras(orders) {
     console.warn('KAWAL v40 extras load:', e);
   }
   renderLastDatesV40(orders);
-  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
-  const todayOrders = rowsForTodayV40(orders, todayKey);
-  renderSaSummaryMatrixV40(todayOrders);
+  renderSaSummaryMatrixV40(orders);
   const periodOrders = getAnalyticsPeriodOrdersV45(orders);
   renderKpiProvTableV40(periodOrders);
   renderSaParetoV40(periodOrders);
