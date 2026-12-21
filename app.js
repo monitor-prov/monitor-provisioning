@@ -1522,10 +1522,10 @@ function updateDrawerTeamWarning(timId) {
   }
   const st = getTeamRosterStatus(timId, todayRoster);
   if (st.code === 'ABSEN') {
-    box.querySelector('span').textContent = 'Tim ini tercatat ABSEN pada roster hari ini.';
+    box.querySelector('span').textContent = 'Tim tercatat absen hari ini.';
     box.classList.remove('hidden');
   } else if (st.code === 'SOLO' && st.total >= 2) {
-    box.querySelector('span').textContent = `Tim ini hanya hadir 1 dari ${st.total} teknisi (SOLO).`;
+    box.querySelector('span').textContent = `Hadir 1 dari ${st.total} teknisi (Solo).`;
     box.classList.remove('hidden');
   } else {
     box.classList.add('hidden');
@@ -3075,7 +3075,7 @@ function renderRosterTable() {
     const st = getTeamRosterStatus(tim.id, draftArr);
     if (members.length === 0) {
       const homeMembers = getTeamMembersList(tim.id).filter(m => m.is_active !== false);
-      let emptyMsg = 'Belum ada teknisi. Atur di tab Mapping Tim.';
+      let emptyMsg = 'Belum ada teknisi.';
       let badgeHtml = rosterBadgeHtml(st);
 
       if (homeMembers.length > 0) {
@@ -3084,7 +3084,7 @@ function renderRosterTable() {
           const targetTeam = targetId ? teamByIdMap.get(targetId)?.nama_tim : null;
           return targetTeam ? `${esc(hm.nama)} &rarr; ${esc(targetTeam)}` : esc(hm.nama);
         }).join(', ');
-        emptyMsg = `Teknisi dipindahkan ke tim lain hari ini: <b class="ta-text-strong">${movedInfo}</b>`;
+        emptyMsg = `Dipindahkan: <b class="ta-text-strong">${movedInfo}</b>`;
         badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#5d87ff]/15 text-[#5d87ff] border-[#5d87ff]/30 whitespace-nowrap">DIPINDAH</span>`;
       }
 
@@ -3938,7 +3938,7 @@ function openEditDrawer(sc) {
   }
   notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
   if (manualSuperseded) {
-    notes.push(`<div class="text-[#0fa98c]"><i class="fa-solid fa-circle-check mr-1"></i>Sudah terkonfirmasi oleh file ${esc(sysInfo.source)} (input manual lama digantikan).</div>`);
+    notes.push(`<div class="text-[#0fa98c]"><i class="fa-solid fa-circle-check mr-1"></i>Terkonfirmasi dari ${esc(sysInfo.source)}.</div>`);
   }
   notesBox.innerHTML = notes.join('');
   notesBox.classList.toggle('hidden', notes.length === 0);
@@ -4625,7 +4625,7 @@ async function processFfgExcelUpload() {
     KAWAL_V40.syncMeta.FFGNC = payloadMaxDate_(KAWAL_V40.ffgncRows, 'last_update') || new Date().toISOString();
     renderLastDatesV40(window.__kawalAllOrdersV40 || []);
     renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
-    if (status) status.textContent = `Berhasil upload! TSEL-FFG: ${ffgCount} baris, TSEL-FFGNC: ${ncCount} baris.`;
+    if (status) status.textContent = `Impor selesai. FFG: ${ffgCount} baris, FFGNC: ${ncCount} baris.`;
   } catch (err) {
     if (status) status.textContent = `Gagal: ${err.message || err}`;
   } finally {
@@ -4645,11 +4645,11 @@ function renderSaParetoV40(orders) {
     const product = getOrderProductName(o).toUpperCase();
     return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
   });
-  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto PSB IndiHome CREATE non-PDA — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
+  host.innerHTML = KAWAL_V40.saList.map((sa, i) => `<div class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden"><div class="px-3 py-2 border-b ta-border"><div class="text-xs font-bold ta-text-strong">Pareto Kendala — ${sa}</div><div id="saParetoMeta${i}" class="text-[10px] ta-text-muted">Total eligible order: 0</div></div><div class="grid grid-cols-1 xl:grid-cols-2 gap-2 p-2"><div><div class="text-[10px] font-bold ta-text-muted px-1">ERROR CODE</div><div id="saParetoError${i}" class="min-h-[250px]"></div></div><div><div class="text-[10px] font-bold ta-text-muted px-1">SUB-ERROR</div><div id="saParetoSub${i}" class="min-h-[250px]"></div></div></div></div>`).join('');
   KAWAL_V40.saList.forEach((sa, i) => {
     const pool = eligible.filter(o => getOrderSaV40(o) === sa);
     const meta = document.getElementById(`saParetoMeta${i}`);
-    if (meta) meta.textContent = `Denominator: ${pool.length} seluruh order PSB IndiHome CREATE non-PDA pada ${sa}`;
+    if (meta) meta.textContent = `Total order: ${pool.length}`;
     const draw = (field, targetId, key) => {
       const counts = {};
       pool.forEach(o => {

@@ -985,7 +985,7 @@
       <!-- KAWAL v40: Last Data Date & Upload Manual FFG / TTR FFG -->
       <div id="kawalV40TopBar" class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border ta-border ta-card px-3 py-2 text-[11px] shadow-sm">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="font-bold uppercase tracking-wider ta-text-muted">Last Data:</span>
+          <span class="font-bold uppercase tracking-wider ta-text-muted">Sinkronisasi:</span>
           <span id="lastDateBima" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">BIMA: -</span>
           <span id="lastDateKpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">KPRO: -</span>
           <span id="lastDateXpro" class="px-2 py-0.5 rounded-md ta-subtle ta-text-strong font-semibold">XPRO: -</span>
@@ -993,7 +993,7 @@
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="openFfgUploadModal()"
             class="admin-only hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white font-semibold transition">
-            <i class="fa-solid fa-file-excel"></i> Upload FFG / TTR FFG
+            <i class="fa-solid fa-file-excel"></i> Impor FFG
           </button>
         </div>
       </div>
@@ -1001,8 +1001,8 @@
       <!-- KAWAL v40: Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP) -->
       <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
         <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan per Service Area (Order / PS / OGP / Kendala)</h3>
-          <span class="text-[10px] ta-text-muted">Badge OGP menampilkan order status VALSTART/OGP • Kdl mencakup kendala sistem &amp; manual</span>
+          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan Service Area</h3>
+          <span class="text-[10px] ta-text-muted">Hari ini • Ord / PS / Kdl</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-[11px] border-collapse">
@@ -1097,8 +1097,8 @@
       <div id="kpiProvCard" class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
         <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning per Service Area (Klik SA untuk STO/Workzone)</h3>
-            <p class="text-[11px] ta-text-muted">TTI 3x24 Jam (TGT 93.31% | BBT 30) • FFG (TGT 98.29% | BBT 20.35) • TTR FFG (TGT 80.81% | BBT 12.37) • PS/RE (TGT 86.24% | BBT 37.28)</p>
+            <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning</h3>
+            <p class="text-[11px] ta-text-muted">TTI 93.31% (30) • FFG 98.29% (20.35) • TTR FFG 80.81% (12.37) • PS/RE 86.24% (37.28)</p>
           </div>
         </div>
         <div class="overflow-x-auto">
@@ -1306,7 +1306,7 @@
           </div>
           <div id="editOgpTeamWarn" class="hidden px-2.5 py-1.5 rounded-md tile-cyan text-[#0e88c2] text-[11px] font-semibold flex items-center gap-1.5">
             <i class="fa-solid fa-circle-info"></i>
-            <span>Order OGP sebaiknya sudah memiliki Tim/Teknisi eksekutor.</span>
+            <span>Lengkapi Tim atau Teknisi untuk order OGP.</span>
           </div>
           <div id="editPsDateManualWrap" class="hidden">
             <label class="block font-semibold ta-text-strong mb-1.5">Tanggal PS</label>
@@ -1432,15 +1432,15 @@
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
     <div class="ta-card rounded-2xl border ta-border shadow-xl w-full max-w-lg p-5 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold ta-text-strong"><i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i>Upload Manual FFG &amp; TTR FFG</h3>
+        <h3 class="text-sm font-bold ta-text-strong"><i class="fa-solid fa-file-excel text-emerald-600 mr-1.5"></i>Impor Data FFG</h3>
         <button type="button" onclick="closeFfgUploadModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-[11px] ta-text-muted">Pilih file Excel KPI PROV (sheet <b>TSEL-FFG</b> &amp; <b>TSEL-FFGNC</b>). Data akan langsung di-upsert ke tabel <code>kpi_ffg</code> &amp; <code>kpi_ffgnc</code> di Supabase.</p>
+      <p class="text-[11px] ta-text-muted">Unggah file Excel dengan sheet <b>TSEL-FFG</b> dan <b>TSEL-FFGNC</b>.</p>
       <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-lg p-2 ta-subtle" />
       <div id="ffgUploadStatus" class="hidden text-[11px] rounded-lg p-2.5 ta-subtle ta-text-strong"></div>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeFfgUploadModal()" class="px-3 py-1.5 rounded-lg border ta-border text-xs font-semibold">Tutup</button>
-        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-3 py-1.5 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white text-xs font-semibold">Proses &amp; Upload</button>
+        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-3 py-1.5 rounded-lg bg-[#d91e18] hover:bg-[#b81914] text-white text-xs font-semibold">Impor</button>
       </div>
     </div>
   </div>
