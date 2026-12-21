@@ -4514,6 +4514,21 @@ function renderKpiProvTableV40(orders) {
     }
   });
 
+  // Baris agregat BRANCH PEKALONGAN (gabungan seluruh 4 Service Area)
+  const branchOrders = (orders || []).filter(o => KAWAL_V40.saList.includes(getOrderSaV40(o)));
+  const branchFfg = KAWAL_V40.ffgRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
+  const branchFfgnc = KAWAL_V40.ffgncRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
+  const bk = calcKpiRowV40(branchOrders, branchFfg, branchFfgnc, reportMonthKey, periodStart, periodEnd);
+
+  html += `<tr class="border-t-2 ta-border ta-subtle font-bold">
+    <td class="px-3 py-2.5 border-r ta-border whitespace-nowrap ta-text-strong">BRANCH PEKALONGAN</td>
+    <td class="px-1.5 py-2.5 text-center">${bk.ttiComply}</td><td class="px-1.5 py-2.5 text-center">${bk.ttiPs}</td>${kpiCell(bk.ttiReal, bk.ttiAch < 100, 'py-2.5')}${kpiCell(bk.ttiAch, bk.ttiAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border">${f(bk.ttiScore)}</td>
+    <td class="px-1.5 py-2.5 text-center">${bk.ffgComply}</td><td class="px-1.5 py-2.5 text-center">${bk.ffgPs}</td>${kpiCell(bk.ffgReal, bk.ffgAch < 100, 'py-2.5')}${kpiCell(bk.ffgAch, bk.ffgAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border">${f(bk.ffgScore)}</td>
+    <td class="px-1.5 py-2.5 text-center">${bk.ttrComply}</td><td class="px-1.5 py-2.5 text-center">${bk.ttrGgn}</td>${kpiCell(bk.ttrReal, bk.ttrAch < 100, 'py-2.5')}${kpiCell(bk.ttrAch, bk.ttrAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border">${f(bk.ttrScore)}</td>
+    <td class="px-1.5 py-2.5 text-center">${bk.psReJmlPs}</td><td class="px-1.5 py-2.5 text-center">${bk.psReJmlRe}</td>${kpiCell(bk.psReReal, bk.psReAch < 100, 'py-2.5')}${kpiCell(bk.psReAch, bk.psReAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border">${f(bk.psReScore)}</td>
+    ${totalKpiCell(bk.totalKpi, 'py-2.5', true)}
+  </tr>`;
+
   tbody.innerHTML = html;
 }
 
