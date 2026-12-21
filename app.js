@@ -3986,395 +3986,524 @@ async function deleteTeknisi(id, nama) {
 
 
 // =====================================================================
-// KAWAL v40 ADDON — Last Data Date, SA Summary Matrix (IndiHome, HSI,
-// DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP), Jenis Transaksi Fix,
-// VALSTART -> OGP (no Belum WORKFAIL), All Teknisi Names, Aging Filter,
-// KPI Provisioning Table (TTI/FFG/TTR FFG/PS-RE) & Manual FFG Upload
+// KAWAL v40 — ENHANCEMENTS MODULE
+// 1. Last Data Date (BIMA, KPRO, XPRO, FFG)
+// 2. Pelurusan Jenis Transaksi (PDA, MO, DO sebelum CREATE)
+// 3. VALSTART / STARTWORK -> OGP (tanpa notif Belum WORKFAIL)
+// 4. Semua nama teknisi tampil di kolom Tim/Teknisi (support pairing harian)
+// 5. Ringkasan Order & PS per Service Area (IndiHome, HSI, DATIN, TIF, Orbit, PDA, MO, DO, Lainnya) + Badge OGP
+// 6. Pareto per Service Area (PSB IndiHome: CREATE non-PDA) dengan Jumlah + %
+// 7. Tabel KPI Provisioning per SA (Dropdown STO/Workzone): TTI 3x24J, FFG, TTR FFG, PS/RE
+// 8. Manual Upload FFG / TTR FFG via frontend (SheetJS) langsung ke Supabase
 // =====================================================================
 
-const KAWAL_V40 = {
-  saList: ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'],
-  buckets: ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'ORBIT', 'PDA', 'MO', 'DO', 'LAINNYA'],
-  ffgRows: [],
-  ffgncRows: [],
-  syncMeta: {},
-  expandedSa: {},
-  stoToSa: {
-    PKL: 'SA PEKALONGAN', BTG: 'SA PEKALONGAN', SBA: 'SA PEKALONGAN', BDY: 'SA PEKALONGAN',
-    KDW: 'SA PEMALANG', KJE: 'SA PEMALANG', PML: 'SA PEMALANG', RDD: 'SA PEMALANG', CMA: 'SA PEMALANG',
-    TEG: 'SA TEGAL', MGN: 'SA TEGAL', SLW: 'SA TEGAL', ADW: 'SA TEGAL', BLU: 'SA TEGAL',
-    BRB: 'SA BREBES', BMU: 'SA BREBES', BKA: 'SA BREBES', KTM: 'SA BREBES', TTL: 'SA BREBES'
-  }
+const KAWAL_SA_STO_MAP_V40 = {
+  'SA PEKALONGAN': ['PKL', 'BTG', 'SBA', 'BDY'],
+  'SA PEMALANG':   ['PML', 'RDD', 'CMA', 'KDW', 'KJE'],
+  'SA TEGAL':      ['TEG', 'MGN', 'SLW', 'ADW', 'BLU'],
+  'SA BREBES':     ['BRB', 'BMU', 'BKA', 'KTM', 'TTL'],
 };
 
-function resolveJenisTransaksiV40(sc, crmOrderType) {
+const KAWAL_SA_LIST_V40 = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
+
+const KAWAL_BUCKETS_V40 = ['INDIHOME', 'HSI', 'DATIN', 'TIF', 'ORBIT', 'PDA', 'MO', 'DO', 'LAINNYA'];
+
+const KPI_TARGETS_V40 = {
+  tti:    { target: 93.31, weight: 30.00 },
+  ffg:    { target: 98.29, weight: 20.35 },
+  ttrFfg: { target: 80.81, weight: 12.37 },
+  psRe:   { target: 86.24, weight: 37.28 },
+};
+
+window.__kawalKpiFfg = window.__kawalKpiFfg || [];
+window.__kawalKpiFfgnc = window.__kawalKpiFfgnc || [];
+window.__kawalExpandedSa = window.__kawalExpandedSa || {};
+window.__kawalSaParetoCharts = window.__kawalSaParetoCharts || {};
+
+function resolveServiceAreaV40_(stoOrWz) {
+  const s = String(stoOrWz || '').toUpperCase().trim();
+  for (const [sa, stos] of Object.entries(KAWAL_SA_STO_MAP_V40)) {
+    if (stos.includes(s)) return sa;
+  }
+  if (s.includes('PEKALONGAN')) return 'SA PEKALONGAN';
+  if (s.includes('PEMALANG')) return 'SA PEMALANG';
+  if (s.includes('TEGAL') || s.includes('SLAWI')) return 'SA TEGAL';
+  if (s.includes('BREBES') || s.includes('WILSUS')) return 'SA BREBES';
+  return 'LAINNYA';
+}
+
+function resolveJenisTransaksiV40_(sc, crmOrderType) {
   const scUp = String(sc || '').toUpperCase().trim();
   const crmUp = String(crmOrderType || '').toUpperCase().trim();
   if (/^PDA/i.test(scUp) || scUp.includes('PDA')) return 'Pindah Alamat';
   if (/^MO/i.test(scUp)) return 'Modifikasi';
   if (/^DO/i.test(scUp)) return 'Cabut/DO';
-  if (crmUp === 'CREATE') return 'Pasang Baru';
+  if (crmUp === 'CREATE' || crmUp === 'NEW INSTALL') return 'Pasang Baru';
   return crmUp || 'Lainnya';
 }
 
-function getPsBucketV40(o) {
-  const sc = String(o.sc_normalized || o.sc || o.order_id || '').toUpperCase().trim();
-  const crm = String(o.crm_order_type || o.crmordertype || '').toUpperCase().trim();
-  const prod = String(o.product_name || o.produk || o.package_name || '').toUpperCase();
-  if (sc.includes('PDA') || crm === 'MIGRATE' || crm === 'PDA') return 'PDA';
-  if (sc.startsWith('MO') || crm === 'MODIFY' || crm === 'MO') return 'MO';
-  if (sc.startsWith('DO') || crm === 'DISCONNECT' || crm === 'DO') return 'DO';
-  if (prod.includes('ORBIT')) return 'ORBIT';
-  if (prod.includes('VULA') || prod.includes('BITSTREAM') || prod.includes('METRONEXIA') || sc.startsWith('TIF')) return 'TIF';
-  if (prod.includes('ASTINET') || prod.includes('VPN') || prod.includes('METRO') || prod.includes('OLO')) return 'DATIN';
-  if (prod.includes('WIFI') || prod.includes('HSI') || sc.startsWith('SC')) return 'HSI';
-  if (prod.includes('INDIHOME') || sc.startsWith('AO') || crm === 'CREATE') return 'INDIHOME';
+function getBucketV40_(order) {
+  const sc = String(order.sc_normalized || order.sc_order_no || order.sc || '').toUpperCase().trim();
+  const crm = String(order.crm_order_type || order.order_type || '').toUpperCase().trim();
+  const prod = String(order.produk || order.product_name || order.paket || order.layanan || order.desc_wo || '').toUpperCase();
+
+  if (/^PDA/.test(sc) || sc.includes('PDA') || crm.includes('MIGRATE') || crm === 'PDA') return 'PDA';
+  if (/^MO/.test(sc) || crm === 'MODIFY' || crm === 'MO') return 'MO';
+  if (/^DO/.test(sc) || crm === 'DISCONNECT' || crm === 'DO') return 'DO';
+  if (prod.includes('ORBIT') || sc.includes('ORBIT')) return 'ORBIT';
+  if (prod.includes('VULA') || prod.includes('BITSTREAM') || prod.includes('METRONEXIA') || /^TIF/.test(sc)) return 'TIF';
+  if (prod.includes('ASTINET') || prod.includes('VPN') || prod.includes('METRO') || prod.includes('OLO') || prod.includes('DATIN')) return 'DATIN';
+  if (prod.includes('HSI') || prod.includes('WIFI')) return 'HSI';
+  if (crm === 'CREATE' || crm === 'NEW INSTALL' || /^AO/.test(sc)) return 'INDIHOME';
   return 'LAINNYA';
 }
 
-function isOgpStatusV40(o) {
-  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
-  return ['VALSTART', 'STARTWORK', 'ACTIVATE', 'OGP', 'PROGRESS'].some(k => st.includes(k));
+function isOrderPsV40_(order) {
+  const st = String(order.status_kpro || order.status_wo || order.status || '').toUpperCase();
+  return st.includes('COMPWORK') || st === 'PS' || st === 'COMPLETE' || st === 'COMPLETED';
 }
 
-function isPsStatusV40(o) {
-  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
-  return st === 'COMPWORK' || st === 'PS' || st === 'COMPLETED';
+function isOrderOgpV40_(order) {
+  const st = String(order.status_kpro || order.status_wo || order.status || '').toUpperCase();
+  return st.includes('VALSTART') || st.includes('STARTWORK') || st.includes('ACTIVATE') || st.includes('OGP');
 }
 
-function shouldSuppressBelumWorkfailV40(o) {
-  const st = String(o.status_wo || o.status || '').toUpperCase().trim();
-  return ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK'].some(k => st.includes(k));
+function shouldSuppressBelumWorkfailV40_(order) {
+  const st = String(order.status_kpro || order.status_wo || order.status || '').toUpperCase();
+  return ['VALSTART', 'STARTWORK', 'ACTIVATE', 'COMPWORK', 'COMPLETE', 'COMPLETED'].some(k => st.includes(k));
 }
 
-function getOrderSaV40(o) {
-  const raw = String(o.service_area || o.sa || o.org_3 || '').toUpperCase().trim();
-  if (raw.includes('PEKALONGAN')) return 'SA PEKALONGAN';
-  if (raw.includes('PEMALANG')) return 'SA PEMALANG';
-  if (raw.includes('BREBES')) return 'SA BREBES';
-  if (raw.includes('TEGAL') || raw.includes('SLAWI')) return 'SA TEGAL';
-  const sto = String(o.sto || o.workzone || '').toUpperCase().trim();
-  return KAWAL_V40.stoToSa[sto] || 'SA TEGAL';
+function formatAllTeknisiV40_(order) {
+  const tim = order.tim_nama || order.tim_id || '-';
+  const rawNames = order.teknisi_nama_all || order.teknisi_nama || order.nama_teknisi || '';
+  if (!rawNames) return tim;
+  return `${tim} — ${rawNames}`;
 }
 
-function fmtShortDateV40(val) {
-  if (!val) return '-';
-  const d = new Date(val);
-  if (isNaN(d.getTime())) return String(val).slice(0, 16);
-  return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+function fmtDateShortV40_(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso).slice(0, 16);
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function renderLastDatesV40(orders) {
-  const setTxt = (id, label, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = `${label}: ${fmtShortDateV40(val)}`;
-  };
-  let maxBima = null, maxKpro = null, maxXpro = null;
-  (orders || []).forEach(o => {
-    const dt = o.updated_at || o.status_date || o.date_created;
-    const src = String(o.source || o.sumber || '').toUpperCase();
-    if (src.includes('BIMA') && (!maxBima || dt > maxBima)) maxBima = dt;
-    if (src.includes('KPRO') && (!maxKpro || dt > maxKpro)) maxKpro = dt;
-    if (src.includes('XPRO') && (!maxXpro || dt > maxXpro)) maxXpro = dt;
-  });
-  setTxt('lastDateBima', 'BIMA', KAWAL_V40.syncMeta.BIMA || maxBima);
-  setTxt('lastDateKpro', 'KPRO', KAWAL_V40.syncMeta.KPRO || maxKpro);
-  setTxt('lastDateXpro', 'XPRO', KAWAL_V40.syncMeta.XPRO || maxXpro);
-  setTxt('lastDateFfg', 'FFG', KAWAL_V40.syncMeta.FFG);
-  setTxt('lastDateFfgnc', 'TTR FFG', KAWAL_V40.syncMeta.FFGNC);
+function calcKpiMetric_(comply, total, target, weight) {
+  const real = total > 0 ? (comply / total) * 100 : (target === 80.81 ? 100 : 0);
+  const ach = target > 0 ? (real / target) * 100 : 0;
+  const score = Math.min(weight, (real / target) * weight);
+  return { comply, total, real, ach, score };
 }
 
-function renderSaSummaryMatrixV40(orders) {
+function getAllOrdersV40_() {
+  return (typeof state !== 'undefined' && Array.isArray(state.orders)) ? state.orders :
+         (typeof allOrders !== 'undefined' && Array.isArray(allOrders)) ? allOrders : [];
+}
+
+function updateLastDataDatesV40_(orders) {
+  const list = orders || getAllOrdersV40_();
+  let maxBima = null, maxKpro = null, maxXpro = null, maxFfg = null;
+  for (const o of list) {
+    const db = o.bima_date || o.date_created || o.status_date;
+    const dk = o.kpro_date || o.updated_at || o.status_date;
+    const dx = o.xpro_date || o.tgl_xpro;
+    if (db && (!maxBima || db > maxBima)) maxBima = db;
+    if (dk && (!maxKpro || dk > maxKpro)) maxKpro = dk;
+    if (dx && (!maxXpro || dx > maxXpro)) maxXpro = dx;
+  }
+  for (const r of (window.__kawalKpiFfg || [])) {
+    if (r.last_update && (!maxFfg || r.last_update > maxFfg)) maxFfg = r.last_update;
+  }
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = fmtDateShortV40_(v); };
+  setTxt('lastDateBima', maxBima);
+  setTxt('lastDateKpro', maxKpro);
+  setTxt('lastDateXpro', maxXpro);
+  setTxt('lastDateFfg', maxFfg);
+}
+
+function renderSaSummaryMatrix_() {
   const tbody = document.getElementById('saSummaryMatrixBody');
   if (!tbody) return;
-  const stats = {};
+  const orders = getAllOrdersV40_();
+  updateLastDataDatesV40_(orders);
+
+  const matrix = {};
+  for (const sa of KAWAL_SA_LIST_V40) {
+    matrix[sa] = {};
+    for (const b of KAWAL_BUCKETS_V40) matrix[sa][b] = { ord: 0, ps: 0, ogp: 0 };
+  }
+
+  for (const o of orders) {
+    const sa = resolveServiceAreaV40_(o.sto || o.workzone || o.service_area);
+    if (!matrix[sa]) continue;
+    const b = getBucketV40_(o);
+    matrix[sa][b].ord += 1;
+    if (isOrderPsV40_(o)) matrix[sa][b].ps += 1;
+    else if (isOrderOgpV40_(o)) matrix[sa][b].ogp += 1;
+  }
+
   const grand = {};
-  KAWAL_V40.buckets.forEach(b => { grand[b] = { ord: 0, ps: 0, ogp: 0 }; });
-  KAWAL_V40.saList.forEach(sa => {
-    stats[sa] = {};
-    KAWAL_V40.buckets.forEach(b => { stats[sa][b] = { ord: 0, ps: 0, ogp: 0 }; });
-  });
+  for (const b of KAWAL_BUCKETS_V40) grand[b] = { ord: 0, ps: 0, ogp: 0 };
 
-  (orders || []).forEach(o => {
-    const sa = getOrderSaV40(o);
-    const b = getPsBucketV40(o);
-    if (!stats[sa]) return;
-    stats[sa][b].ord += 1;
-    grand[b].ord += 1;
-    if (isPsStatusV40(o)) { stats[sa][b].ps += 1; grand[b].ps += 1; }
-    else if (isOgpStatusV40(o)) { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
-  });
-
-  const cellHtml = (c, isTotal) => {
-    const bg = isTotal ? 'bg-slate-50 dark:bg-slate-800/60 font-bold' : '';
-    const ogpBadge = c.ogp > 0 ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">OGP ${c.ogp}</span>` : '';
-    return `<td class="px-2 py-1.5 text-center ${bg}">${c.ord || 0}</td><td class="px-2 py-1.5 text-center border-r ta-border whitespace-nowrap ${bg}">${c.ps || 0}${ogpBadge}</td>`;
-  };
-
-  let rowsHtml = KAWAL_V40.saList.map(sa => {
-    let tOrd = 0, tPs = 0, tOgp = 0;
-    const cols = KAWAL_V40.buckets.map(b => {
-      const c = stats[sa][b];
-      tOrd += c.ord; tPs += c.ps; tOgp += c.ogp;
-      return cellHtml(c, false);
+  const rowsHtml = KAWAL_SA_LIST_V40.map(sa => {
+    let rowOrd = 0, rowPs = 0, rowOgp = 0;
+    const cells = KAWAL_BUCKETS_V40.map(b => {
+      const c = matrix[sa][b];
+      rowOrd += c.ord; rowPs += c.ps; rowOgp += c.ogp;
+      grand[b].ord += c.ord; grand[b].ps += c.ps; grand[b].ogp += c.ogp;
+      const ogpBadge = c.ogp > 0
+        ? ` <span class="ml-0.5 px-1 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-semibold">OGP ${c.ogp}</span>`
+        : '';
+      return `
+        <td class="px-2 py-1.5 text-center border-b border-r ta-border tabular-nums">${c.ord || '-'}</td>
+        <td class="px-2 py-1.5 text-center border-b border-r ta-border tabular-nums whitespace-nowrap">${c.ps || 0}${ogpBadge}</td>
+      `;
     }).join('');
-    return `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-      <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
-      ${cols}
-      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp }, true)}
-    </tr>`;
+    const totalOgpBadge = rowOgp > 0
+      ? ` <span class="ml-0.5 px-1 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-semibold">OGP ${rowOgp}</span>`
+      : '';
+    return `
+      <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+        <td class="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold ta-text-strong border-b border-r ta-border whitespace-nowrap">${sa}</td>
+        ${cells}
+        <td class="px-2 py-1.5 text-center font-bold border-b border-r ta-border bg-blue-50/40 dark:bg-blue-900/10 tabular-nums">${rowOrd}</td>
+        <td class="px-2 py-1.5 text-center font-bold border-b ta-border bg-blue-50/40 dark:bg-blue-900/10 tabular-nums whitespace-nowrap">${rowPs}${totalOgpBadge}</td>
+      </tr>
+    `;
   }).join('');
 
   let gOrd = 0, gPs = 0, gOgp = 0;
-  const gCols = KAWAL_V40.buckets.map(b => {
+  const gCells = KAWAL_BUCKETS_V40.map(b => {
     const c = grand[b];
     gOrd += c.ord; gPs += c.ps; gOgp += c.ogp;
-    return cellHtml(c, true);
+    const ogpBadge = c.ogp > 0
+      ? ` <span class="ml-0.5 px-1 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-semibold">OGP ${c.ogp}</span>`
+      : '';
+    return `
+      <td class="px-2 py-2 text-center font-bold border-r ta-border tabular-nums">${c.ord}</td>
+      <td class="px-2 py-2 text-center font-bold border-r ta-border tabular-nums whitespace-nowrap">${c.ps}${ogpBadge}</td>
+    `;
   }).join('');
-  rowsHtml += `<tr class="border-t-2 ta-border bg-slate-100/80 dark:bg-slate-800 font-bold">
-    <td class="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 px-3 py-2 border-r ta-border">TOTAL</td>
-    ${gCols}
-    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp }, true)}
-  </tr>`;
+  const gTotalOgp = gOgp > 0
+    ? ` <span class="ml-0.5 px-1 py-0.5 rounded bg-amber-200 text-amber-900 text-[9px] font-semibold">OGP ${gOgp}</span>`
+    : '';
 
-  tbody.innerHTML = rowsHtml;
+  tbody.innerHTML = rowsHtml + `
+    <tr class="bg-slate-100/80 dark:bg-slate-800/80 ta-text-strong">
+      <td class="sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 px-3 py-2 font-bold border-r ta-border whitespace-nowrap">TOTAL</td>
+      ${gCells}
+      <td class="px-2 py-2 text-center font-bold border-r ta-border bg-blue-100/60 dark:bg-blue-900/30 tabular-nums">${gOrd}</td>
+      <td class="px-2 py-2 text-center font-bold bg-blue-100/60 dark:bg-blue-900/30 tabular-nums whitespace-nowrap">${gPs}${gTotalOgp}</td>
+    </tr>
+  `;
 }
 
-function toggleKpiSaV40(sa) {
-  KAWAL_V40.expandedSa[sa] = !KAWAL_V40.expandedSa[sa];
-  renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
+// =====================================================================
+// UPLOAD MANUAL FFG / TTR FFG VIA FRONTEND (SheetJS -> Supabase)
+// =====================================================================
+function triggerFfgUpload_() {
+  const input = document.getElementById('ffgExcelInput');
+  if (input) { input.value = ''; input.click(); }
 }
 
-function calcKpiRowV40(orders, ffgRows, ffgncRows) {
-  const createNonPda = orders.filter(o => {
-    const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
-    const crm = String(o.crm_order_type || o.crmordertype || '').toUpperCase();
-    return crm === 'CREATE' && !sc.includes('PDA');
+function getSupabaseClientV40_() {
+  if (typeof sb !== 'undefined' && sb) return sb;
+  if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+  if (window.sb) return window.sb;
+  return null;
+}
+
+function toIsoOrNullV40_(val) {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'number') {
+    // Excel serial date
+    const utcDays = Math.floor(val - 25569);
+    const d = new Date(utcDays * 86400 * 1000);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+async function handleFfgExcelUpload(evt) {
+  const file = evt.target && evt.target.files ? evt.target.files[0] : null;
+  if (!file) return;
+  if (typeof XLSX === 'undefined') {
+    Swal.fire('Library belum siap', 'SheetJS (xlsx) gagal dimuat. Muat ulang halaman.', 'error');
+    return;
+  }
+
+  Swal.fire({
+    title: 'Membaca file Excel...',
+    text: file.name,
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading()
   });
-  const psOrders = createNonPda.filter(isPsStatusV40);
-  const ttiPs = psOrders.length;
-  const ttiComply = psOrders.filter(o => {
-    const dur = Number(o.durasi_tti ?? o.kpi_durasi ?? 0);
-    return dur > 0 ? dur <= 72 : true;
-  }).length;
-  const ttiReal = ttiPs > 0 ? (ttiComply / ttiPs) * 100 : 0;
-  const ttiScore = Math.min(30, (ttiReal / 93.31) * 30);
 
-  const ffgPs = ffgRows.length;
-  const ggnIds = new Set(ffgncRows.filter(g => Number(g.flag_exclude_all || 0) === 0).map(g => g.order_id));
-  const ffgComply = ffgRows.filter(r => !ggnIds.has(r.order_id)).length;
-  const ffgReal = ffgPs > 0 ? (ffgComply / ffgPs) * 100 : 100;
-  const ffgScore = Math.min(20.35, (ffgReal / 98.29) * 20.35);
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
 
-  const validGgn = ffgncRows.filter(g => Number(g.flag_exclude_all || 0) === 0);
-  const ttrGgn = validGgn.length;
-  const ttrComply = validGgn.filter(g => String(g.f_ttr || '').toUpperCase() === 'TTR-COMP').length;
-  const ttrReal = ttrGgn > 0 ? (ttrComply / ttrGgn) * 100 : 100;
-  const ttrScore = Math.min(12.37, (ttrReal / 80.81) * 12.37);
+    const ffgSheet = wb.SheetNames.find(n => n.toUpperCase().includes('TSEL-FFG') && !n.toUpperCase().includes('FFGNC'));
+    const ffgncSheet = wb.SheetNames.find(n => n.toUpperCase().includes('TSEL-FFGNC'));
 
-  const psReJmlPs = psOrders.length;
-  const psReJmlRe = createNonPda.length;
-  const psReReal = psReJmlRe > 0 ? (psReJmlPs / psReJmlRe) * 100 : 0;
-  const psReScore = Math.min(37.28, (psReReal / 86.24) * 37.28);
+    if (!ffgSheet && !ffgncSheet) {
+      throw new Error('Sheet TSEL-FFG atau TSEL-FFGNC tidak ditemukan di file ini.');
+    }
 
-  const totalKpi = ttiScore + ffgScore + ttrScore + psReScore;
-  return {
-    ttiComply, ttiPs, ttiReal, ttiScore,
-    ffgComply, ffgPs, ffgReal, ffgScore,
-    ttrComply, ttrGgn, ttrReal, ttrScore,
-    psReJmlPs, psReJmlRe, psReReal, psReScore,
-    totalKpi
-  };
+    const ffgRows = ffgSheet
+      ? XLSX.utils.sheet_to_json(wb.Sheets[ffgSheet], { defval: null })
+          .filter(r => r.order_id)
+          .map(r => ({
+            order_id: String(r.order_id).trim(),
+            org_1: r.org_1 || null,
+            org_2: r.org_2 || null,
+            org_3: r.org_3 || null,
+            org_4: r.org_4 || null,
+            sto: r.sto ? String(r.sto).toUpperCase().trim() : null,
+            transaksi: r.transaksi || null,
+            tgl_reg: toIsoOrNullV40_(r.tgl_reg),
+            tgl_pi: toIsoOrNullV40_(r.tgl_pi),
+            tgl_manja_awal: toIsoOrNullV40_(r.tgl_manja_awal),
+            tgl_pc: toIsoOrNullV40_(r.tgl_pc),
+            tgl_ps: toIsoOrNullV40_(r.tgl_ps),
+            no_inet: r.no_inet ? String(r.no_inet) : null,
+            kpi_durasi: r.kpi_durasi !== null && r.kpi_durasi !== '' ? Number(r.kpi_durasi) : null,
+            kpi_start_tti: toIsoOrNullV40_(r.kpi_start_tti),
+            kpi_start_tti_reff: r.kpi_start_tti_reff || null,
+            periode_tti: r.periode_tti ? String(r.periode_tti) : null,
+            last_update: toIsoOrNullV40_(r.last_update),
+            f_tti: r.f_tti || null
+          }))
+      : [];
+
+    const ffgncRows = ffgncSheet
+      ? XLSX.utils.sheet_to_json(wb.Sheets[ffgncSheet], { defval: null })
+          .filter(r => r.trouble_no)
+          .map(r => ({
+            trouble_no: String(r.trouble_no).trim(),
+            order_id: r.order_id ? String(r.order_id).trim() : null,
+            org_1: r.org_1 || null,
+            org_2: r.org_2 || null,
+            org_3: r.org_3 || null,
+            org_4: r.org_4 || null,
+            sto: r.sto ? String(r.sto).toUpperCase().trim() : null,
+            umur_psb_ggn: r.umur_psb_ggn !== null && r.umur_psb_ggn !== '' ? Number(r.umur_psb_ggn) : null,
+            trouble_opentime: toIsoOrNullV40_(r.trouble_opentime),
+            date_close: toIsoOrNullV40_(r.date_close),
+            ttr_open_tclose: r.ttr_open_tclose !== null && r.ttr_open_tclose !== '' ? Number(r.ttr_open_tclose) : null,
+            ttr_first_assign_freeze: r.ttr_first_assign_freeze !== null && r.ttr_first_assign_freeze !== '' ? Number(r.ttr_first_assign_freeze) : null,
+            trouble_headline: r.trouble_headline ? String(r.trouble_headline).slice(0, 1000) : null,
+            jenis_ggn_baru: r.jenis_ggn_baru || null,
+            actual_solution_code: r.actual_solution_code || null,
+            actual_solution: r.actual_solution || null,
+            is_gamas: Number(r.is_gamas || 0),
+            flag_exclude: Number(r.flag_exclude || 0),
+            ket_exclude: r.ket_exclude || null,
+            flag_exclude_all: Number(r.flag_exclude_all || 0),
+            f_ttr: r.f_ttr ? String(r.f_ttr).toUpperCase().trim() : null,
+            periode_ttr: r.periode_ttr ? String(r.periode_ttr) : null,
+            periode_tti: r.periode_tti ? String(r.periode_tti) : null,
+            odc: r.odc || null,
+            last_update: toIsoOrNullV40_(r.last_update)
+          }))
+      : [];
+
+    const client = getSupabaseClientV40_();
+    if (client) {
+      // Upload bertahap per 250 baris
+      for (let i = 0; i < ffgRows.length; i += 250) {
+        const { error } = await client.from('kpi_ffg').upsert(ffgRows.slice(i, i + 250), { onConflict: 'order_id' });
+        if (error) throw error;
+      }
+      for (let i = 0; i < ffgncRows.length; i += 250) {
+        const { error } = await client.from('kpi_ffgnc').upsert(ffgncRows.slice(i, i + 250), { onConflict: 'trouble_no' });
+        if (error) throw error;
+      }
+    }
+
+    window.__kawalKpiFfg = ffgRows;
+    window.__kawalKpiFfgnc = ffgncRows;
+    renderKpiProvTableV40_();
+    updateLastDataDatesV40_();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Upload FFG & TTR FFG Berhasil',
+      html: `TSEL-FFG: <b>${ffgRows.length}</b> baris<br>TSEL-FFGNC: <b>${ffgncRows.length}</b> baris`
+    });
+  } catch (err) {
+    Swal.fire('Gagal Upload FFG', err.message || String(err), 'error');
+  }
 }
 
-function renderKpiProvTableV40(orders) {
+async function loadKpiFfgData_() {
+  const client = getSupabaseClientV40_();
+  if (client) {
+    try {
+      const [{ data: ffgData }, { data: ffgncData }] = await Promise.all([
+        client.from('kpi_ffg').select('*').limit(5000),
+        client.from('kpi_ffgnc').select('*').limit(2000)
+      ]);
+      if (Array.isArray(ffgData) && ffgData.length) window.__kawalKpiFfg = ffgData;
+      if (Array.isArray(ffgncData) && ffgncData.length) window.__kawalKpiFfgnc = ffgncData;
+    } catch (e) {
+      console.warn('loadKpiFfgData_ fallback to memory:', e);
+    }
+  }
+  renderKpiProvTableV40_();
+  updateLastDataDatesV40_();
+}
+
+function toggleKpiSaV40_(sa) {
+  window.__kawalExpandedSa[sa] = !window.__kawalExpandedSa[sa];
+  renderKpiProvTableV40_();
+}
+
+function renderKpiProvTableV40_() {
   const tbody = document.getElementById('kpiProvTableBody');
   if (!tbody) return;
-  window.__kawalAllOrdersV40 = orders || [];
+  const orders = getAllOrdersV40_();
+  const ffg = window.__kawalKpiFfg || [];
+  const ffgnc = window.__kawalKpiFfgnc || [];
 
-  const f = (n) => Number(n || 0).toFixed(2);
-  let html = '';
+  const rowsHtml = [];
 
-  KAWAL_V40.saList.forEach(sa => {
-    const saOrders = (orders || []).filter(o => getOrderSaV40(o) === sa);
-    const saFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === sa);
-    const saFfgnc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === sa);
-    const k = calcKpiRowV40(saOrders, saFfg, saFfgnc);
-    const open = !!KAWAL_V40.expandedSa[sa];
-
-    html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100 font-semibold">
-      <td class="px-3 py-2 border-r ta-border whitespace-nowrap"><i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} mr-1.5 text-[10px]"></i>${sa}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttiComply}</td><td class="px-1.5 py-2 text-center">${k.ttiPs}</td><td class="px-1.5 py-2 text-center">${f(k.ttiReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttiScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ffgComply}</td><td class="px-1.5 py-2 text-center">${k.ffgPs}</td><td class="px-1.5 py-2 text-center">${f(k.ffgReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ffgScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.ttrComply}</td><td class="px-1.5 py-2 text-center">${k.ttrGgn}</td><td class="px-1.5 py-2 text-center">${f(k.ttrReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.ttrScore)}</td>
-      <td class="px-1.5 py-2 text-center">${k.psReJmlPs}</td><td class="px-1.5 py-2 text-center">${k.psReJmlRe}</td><td class="px-1.5 py-2 text-center">${f(k.psReReal)}%</td><td class="px-1.5 py-2 text-center border-r ta-border">${f(k.psReScore)}</td>
-      <td class="px-3 py-2 text-center font-bold text-[#d91e18]">${f(k.totalKpi)}</td>
-    </tr>`;
-
-    if (open) {
-      const stos = Object.keys(KAWAL_V40.stoToSa).filter(s => KAWAL_V40.stoToSa[s] === sa);
-      stos.forEach(sto => {
-        const sOrd = saOrders.filter(o => String(o.sto || o.workzone || '').toUpperCase().trim() === sto);
-        const sFfg = saFfg.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
-        const sNc = saFfgnc.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
-        const sk = calcKpiRowV40(sOrd, sFfg, sNc);
-        html += `<tr class="text-[10.5px] hover:bg-slate-50 dark:hover:bg-slate-800/30">
-          <td class="px-3 py-1.5 pl-7 border-r ta-border ta-text-muted">${sto}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttiPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttiReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttiScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ffgPs}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ffgReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ffgScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center">${sk.ttrGgn}</td><td class="px-1.5 py-1.5 text-center">${f(sk.ttrReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.ttrScore)}</td>
-          <td class="px-1.5 py-1.5 text-center">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center">${sk.psReJmlRe}</td><td class="px-1.5 py-1.5 text-center">${f(sk.psReReal)}%</td><td class="px-1.5 py-1.5 text-center border-r ta-border">${f(sk.psReScore)}</td>
-          <td class="px-3 py-1.5 text-center font-semibold">${f(sk.totalKpi)}</td>
-        </tr>`;
+  for (const sa of KAWAL_SA_LIST_V40) {
+    const stos = KAWAL_SA_STO_MAP_V40[sa];
+    const calcFor = (filterFn) => {
+      const saOrders = orders.filter(filterFn);
+      const createNonPda = saOrders.filter(o => {
+        const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
+        const crm = String(o.crm_order_type || o.order_type || '').toUpperCase();
+        return (crm === 'CREATE' || crm === 'NEW INSTALL') && !sc.includes('PDA');
       });
-    }
-  });
+      const psOrders = createNonPda.filter(isOrderPsV40_);
+      const ttiComply = psOrders.filter(o => Number(o.durasi_tti || o.kpi_durasi || 999) <= 72).length;
 
-  tbody.innerHTML = html;
-}
+      const ffgSet = ffg.filter(filterFn);
+      const ffgncSet = ffgnc.filter(r => filterFn(r) && Number(r.flag_exclude_all || 0) === 0);
+      const ffgBadIds = new Set(ffgncSet.map(r => r.order_id).filter(Boolean));
+      const ffgComply = Math.max(0, ffgSet.length - ffgBadIds.size);
+      const ttrComply = ffgncSet.filter(r => String(r.f_ttr || '').toUpperCase() === 'TTR-COMP').length;
 
-// Manual Upload FFG & TTR FFG via Frontend (SheetJS -> Supabase)
-function openFfgUploadModal() {
-  const m = document.getElementById('modalUploadFfg');
-  if (m) m.classList.remove('hidden');
-}
-function closeFfgUploadModal() {
-  const m = document.getElementById('modalUploadFfg');
-  if (m) m.classList.add('hidden');
-}
-
-async function processFfgExcelUpload() {
-  const input = document.getElementById('ffgFileInput');
-  const status = document.getElementById('ffgUploadStatus');
-  const btn = document.getElementById('btnProcessFfgUpload');
-  if (!input || !input.files || !input.files[0]) {
-    if (status) { status.classList.remove('hidden'); status.textContent = 'Pilih file Excel terlebih dahulu.'; }
-    return;
-  }
-  if (typeof XLSX === 'undefined') {
-    if (status) { status.classList.remove('hidden'); status.textContent = 'Library SheetJS (XLSX) belum termuat.'; }
-    return;
-  }
-  if (btn) btn.disabled = true;
-  if (status) { status.classList.remove('hidden'); status.textContent = 'Membaca file Excel...'; }
-
-  try {
-    const buf = await input.files[0].arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-    const ffgSheet = wb.Sheets['TSEL-FFG'];
-    const ncSheet = wb.Sheets['TSEL-FFGNC'];
-
-    const toIso = (v) => {
-      if (!v) return null;
-      const d = v instanceof Date ? v : new Date(v);
-      return isNaN(d.getTime()) ? null : d.toISOString();
+      const tti = calcKpiMetric_(ttiComply, psOrders.length, KPI_TARGETS_V40.tti.target, KPI_TARGETS_V40.tti.weight);
+      const ffgM = calcKpiMetric_(ffgComply, ffgSet.length, KPI_TARGETS_V40.ffg.target, KPI_TARGETS_V40.ffg.weight);
+      const ttrM = calcKpiMetric_(ttrComply, ffgncSet.length, KPI_TARGETS_V40.ttrFfg.target, KPI_TARGETS_V40.ttrFfg.weight);
+      const psRe = calcKpiMetric_(psOrders.length, createNonPda.length, KPI_TARGETS_V40.psRe.target, KPI_TARGETS_V40.psRe.weight);
+      const total = tti.score + ffgM.score + ttrM.score + psRe.score;
+      return { tti, ffgM, ttrM, psRe, total };
     };
 
-    const sb = window.supabaseClient || window.sb || null;
-    let ffgCount = 0, ncCount = 0;
+    const saStats = calcFor(r => resolveServiceAreaV40_(r.sto || r.workzone || r.org_3) === sa);
+    const expanded = !!window.__kawalExpandedSa[sa];
 
-    if (ffgSheet) {
-      const rows = XLSX.utils.sheet_to_json(ffgSheet, { defval: null });
-      const payload = rows.filter(r => r.order_id).map(r => ({
-        order_id: String(r.order_id).trim(),
-        org_1: r.org_1, org_2: r.org_2, org_3: r.org_3, org_4: r.org_4,
-        sto: r.sto, transaksi: r.transaksi,
-        tgl_reg: toIso(r.tgl_reg), tgl_pi: toIso(r.tgl_pi), tgl_manja_awal: toIso(r.tgl_manja_awal),
-        tgl_pc: toIso(r.tgl_pc), tgl_ps: toIso(r.tgl_ps),
-        no_inet: r.no_inet ? String(r.no_inet) : null,
-        kpi_durasi: r.kpi_durasi != null ? Number(r.kpi_durasi) : null,
-        kpi_start_tti: toIso(r.kpi_start_tti),
-        kpi_start_tti_reff: r.kpi_start_tti_reff,
-        periode_tti: r.periode_tti ? String(r.periode_tti) : null,
-        last_update: toIso(r.last_update),
-        f_tti: r.f_tti
-      }));
-      if (sb && payload.length) {
-        const { error } = await sb.from('kpi_ffg').upsert(payload, { onConflict: 'order_id' });
-        if (error) throw error;
-        await sb.from('sync_metadata').upsert({ source: 'FFG', last_data_date: new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
+    const cellGroup = (m) => `
+      <td class="px-1.5 py-1.5 text-center border-b border-r ta-border tabular-nums">${m.comply}/${m.total}</td>
+      <td class="px-1.5 py-1.5 text-center border-b border-r ta-border tabular-nums">${m.real.toFixed(2)}%</td>
+      <td class="px-1.5 py-1.5 text-center border-b border-r ta-border tabular-nums">${m.ach.toFixed(1)}%</td>
+      <td class="px-1.5 py-1.5 text-center border-b border-r ta-border font-semibold tabular-nums">${m.score.toFixed(2)}</td>
+    `;
+
+    rowsHtml.push(`
+      <tr onclick="toggleKpiSaV40_('${sa}')" class="cursor-pointer bg-slate-50/70 dark:bg-slate-800/50 hover:bg-blue-50/50 dark:hover:bg-blue-900/20 font-semibold">
+        <td class="px-3 py-2 border-b border-r ta-border whitespace-nowrap">
+          <i class="fa-solid fa-chevron-${expanded ? 'down' : 'right'} text-[10px] mr-1.5 text-[#5d87ff]"></i>${sa}
+        </td>
+        ${cellGroup(saStats.tti)}
+        ${cellGroup(saStats.ffgM)}
+        ${cellGroup(saStats.ttrM)}
+        ${cellGroup(saStats.psRe)}
+        <td class="px-3 py-2 text-center border-b ta-border font-bold bg-blue-50/60 dark:bg-blue-900/20 text-[#5d87ff] tabular-nums">${saStats.total.toFixed(2)}</td>
+      </tr>
+    `);
+
+    if (expanded) {
+      for (const sto of stos) {
+        const st = calcFor(r => String(r.sto || r.workzone || '').toUpperCase().trim() === sto);
+        rowsHtml.push(`
+          <tr class="text-[10.5px] ta-text-muted hover:bg-slate-50/40 dark:hover:bg-slate-800/20">
+            <td class="pl-8 pr-3 py-1.5 border-b border-r ta-border whitespace-nowrap">${sto}</td>
+            ${cellGroup(st.tti)}
+            ${cellGroup(st.ffgM)}
+            ${cellGroup(st.ttrM)}
+            ${cellGroup(st.psRe)}
+            <td class="px-3 py-1.5 text-center border-b ta-border font-semibold tabular-nums">${st.total.toFixed(2)}</td>
+          </tr>
+        `);
       }
-      KAWAL_V40.ffgRows = payload;
-      ffgCount = payload.length;
+    }
+  }
+
+  tbody.innerHTML = rowsHtml.join('');
+}
+
+// =====================================================================
+// PARETO PER SERVICE AREA (PSB INDIHOME: CREATE non-PDA) — JUMLAH + %
+// =====================================================================
+function renderSaParetoSection_() {
+  const grid = document.getElementById('saParetoGrid');
+  if (!grid || typeof ApexCharts === 'undefined') return;
+  const filterSa = (document.getElementById('paretoSaFilter') || {}).value || 'ALL';
+  const targetSas = filterSa === 'ALL' ? KAWAL_SA_LIST_V40 : [filterSa];
+  const orders = getAllOrdersV40_();
+
+  grid.innerHTML = targetSas.map(sa => `
+    <div class="rounded-lg border ta-border p-3 bg-white dark:bg-slate-900/40">
+      <div class="text-xs font-bold ta-text-strong mb-2">${sa}</div>
+      <div id="paretoChart_${sa.replace(/\s+/g, '_')}" class="w-full h-56"></div>
+    </div>
+  `).join('');
+
+  for (const sa of targetSas) {
+    const cid = `paretoChart_${sa.replace(/\s+/g, '_')}`;
+    const el = document.getElementById(cid);
+    if (!el) continue;
+
+    const psbOrders = orders.filter(o => {
+      if (resolveServiceAreaV40_(o.sto || o.workzone || o.service_area) !== sa) return false;
+      const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
+      const crm = String(o.crm_order_type || o.order_type || '').toUpperCase();
+      return (crm === 'CREATE' || crm === 'NEW INSTALL') && !sc.includes('PDA');
+    });
+
+    const total = psbOrders.length || 1;
+    const counts = {};
+    for (const o of psbOrders) {
+      const k = (o.kendala_sub || o.error_code || o.status_kpro || o.status || 'LAINNYA').toString().trim();
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const cats = sorted.map(x => x[0]);
+    const vals = sorted.map(x => x[1]);
+
+    if (window.__kawalSaParetoCharts[cid]) {
+      try { window.__kawalSaParetoCharts[cid].destroy(); } catch (e) {}
     }
 
-    if (ncSheet) {
-      const rows = XLSX.utils.sheet_to_json(ncSheet, { defval: null });
-      const payload = rows.filter(r => r.trouble_no).map(r => ({
-        trouble_no: String(r.trouble_no).trim(),
-        order_id: r.order_id ? String(r.order_id).trim() : null,
-        org_1: r.org_1, org_2: r.org_2, org_3: r.org_3, org_4: r.org_4,
-        sto: r.sto,
-        umur_psb_ggn: r.umur_psb_ggn != null ? Number(r.umur_psb_ggn) : null,
-        trouble_opentime: toIso(r.trouble_opentime),
-        date_close: toIso(r.date_close),
-        ttr_open_tclose: r.ttr_open_tclose != null ? Number(r.ttr_open_tclose) : null,
-        ttr_first_assign_freeze: r.ttr_first_assign_freeze != null ? Number(r.ttr_first_assign_freeze) : null,
-        trouble_headline: r.trouble_headline,
-        jenis_ggn_baru: r.jenis_ggn_baru,
-        actual_solution_code: r.actual_solution_code,
-        actual_solution: r.actual_solution,
-        is_gamas: Number(r.is_gamas || 0),
-        flag_exclude: Number(r.flag_exclude || 0),
-        ket_exclude: r.ket_exclude,
-        flag_exclude_all: Number(r.flag_exclude_all || 0),
-        f_ttr: r.f_ttr,
-        periode_ttr: r.periode_ttr ? String(r.periode_ttr) : null,
-        periode_tti: r.periode_tti ? String(r.periode_tti) : null,
-        odc: r.odc,
-        last_update: toIso(r.last_update)
-      }));
-      if (sb && payload.length) {
-        const { error } = await sb.from('kpi_ffgnc').upsert(payload, { onConflict: 'trouble_no' });
-        if (error) throw error;
-        await sb.from('sync_metadata').upsert({ source: 'FFGNC', last_data_date: new Date().toISOString(), row_count: payload.length }, { onConflict: 'source' });
-      }
-      KAWAL_V40.ffgncRows = payload;
-      ncCount = payload.length;
-    }
-
-    KAWAL_V40.syncMeta.FFG = new Date().toISOString();
-    KAWAL_V40.syncMeta.FFGNC = new Date().toISOString();
-    renderLastDatesV40(window.__kawalAllOrdersV40 || []);
-    renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
-    if (status) status.textContent = `Berhasil upload! TSEL-FFG: ${ffgCount} baris, TSEL-FFGNC: ${ncCount} baris.`;
-  } catch (err) {
-    if (status) status.textContent = `Gagal: ${err.message || err}`;
-  } finally {
-    if (btn) btn.disabled = false;
+    const chart = new ApexCharts(el, {
+      chart: { type: 'bar', height: 220, toolbar: { show: false } },
+      series: [{ name: 'Order', data: vals }],
+      xaxis: { categories: cats, labels: { style: { fontSize: '10px' } } },
+      plotOptions: { bar: { borderRadius: 4, horizontal: false, dataLabels: { position: 'top' } } },
+      dataLabels: {
+        enabled: true,
+        offsetY: -16,
+        style: { fontSize: '10px', colors: ['#334155'] },
+        formatter: (val) => `${val} (${((val / total) * 100).toFixed(1)}%)`
+      },
+      colors: ['#5d87ff']
+    });
+    chart.render();
+    window.__kawalSaParetoCharts[cid] = chart;
   }
 }
 
-async function loadKawalV40Extras(orders) {
-  try {
-    const sb = window.supabaseClient || window.sb || null;
-    if (sb) {
-      const [metaRes, ffgRes, ncRes] = await Promise.all([
-        sb.from('sync_metadata').select('*'),
-        sb.from('kpi_ffg').select('*'),
-        sb.from('kpi_ffgnc').select('*')
-      ]);
-      if (metaRes && metaRes.data) {
-        metaRes.data.forEach(m => { KAWAL_V40.syncMeta[m.source] = m.last_data_date || m.updated_at; });
-      }
-      if (ffgRes && ffgRes.data) KAWAL_V40.ffgRows = ffgRes.data;
-      if (ncRes && ncRes.data) KAWAL_V40.ffgncRows = ncRes.data;
-    }
-  } catch (e) {
-    console.warn('KAWAL v40 extras load:', e);
-  }
-  renderLastDatesV40(orders);
-  renderSaSummaryMatrixV40(orders);
-  renderKpiProvTableV40(orders);
-}
-
-window.resolveJenisTransaksiV40 = resolveJenisTransaksiV40;
-window.getPsBucketV40 = getPsBucketV40;
-window.shouldSuppressBelumWorkfailV40 = shouldSuppressBelumWorkfailV40;
-window.loadKawalV40Extras = loadKawalV40Extras;
-window.renderSaSummaryMatrixV40 = renderSaSummaryMatrixV40;
-window.renderKpiProvTableV40 = renderKpiProvTableV40;
-window.toggleKpiSaV40 = toggleKpiSaV40;
-window.openFfgUploadModal = openFfgUploadModal;
-window.closeFfgUploadModal = closeFfgUploadModal;
-window.processFfgExcelUpload = processFfgExcelUpload;
+// Auto-init saat DOM siap
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    try { renderSaSummaryMatrix_(); } catch (e) {}
+    try { renderKpiProvTableV40_(); } catch (e) {}
+    try { renderSaParetoSection_(); } catch (e) {}
+  }, 1200);
+});
