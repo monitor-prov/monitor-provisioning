@@ -347,6 +347,98 @@
       }
     }
 
+    /* Sticky Left & Right for Ringkasan Service Area Matrix */
+    table.sa-matrix-table {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    table.sa-matrix-table .sa-grp-alt {
+      background-color: rgba(148, 163, 184, 0.055);
+    }
+    html.dark table.sa-matrix-table .sa-grp-alt {
+      background-color: rgba(255, 255, 255, 0.025);
+    }
+    table.sa-matrix-table tbody tr.ta-row:hover td {
+      background-color: var(--bg-hover);
+    }
+    table.sa-matrix-table .sa-sticky-left {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+      background-color: var(--bg-card);
+      border-right: 1px solid var(--border-color);
+      box-shadow: 4px 0 8px -2px rgba(15, 23, 42, 0.06);
+    }
+    table.sa-matrix-table thead th.sa-sticky-left {
+      z-index: 25;
+      background-color: var(--bg-subtle);
+    }
+    table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-left {
+      background-color: var(--bg-subtle);
+    }
+    table.sa-matrix-table tbody tr.ta-row:hover td.sa-sticky-left {
+      background-color: var(--bg-hover);
+    }
+    html.dark table.sa-matrix-table .sa-sticky-left {
+      box-shadow: 4px 0 10px -2px rgba(0, 0, 0, 0.35);
+    }
+    @media (min-width: 640px) {
+      table.sa-matrix-table .sa-sticky-tot-head {
+        position: sticky;
+        right: 0;
+        z-index: 25;
+        width: 178px;
+        min-width: 178px;
+        background-color: var(--bg-subtle);
+        border-left: 1px solid var(--border-color);
+        box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
+      }
+      table.sa-matrix-table .sa-sticky-tot-ord {
+        position: sticky;
+        right: 128px;
+        z-index: 15;
+        width: 50px;
+        min-width: 50px;
+        max-width: 50px;
+        background-color: var(--bg-subtle);
+        border-left: 1px solid var(--border-color);
+        box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
+      }
+      table.sa-matrix-table .sa-sticky-tot-ps {
+        position: sticky;
+        right: 46px;
+        z-index: 15;
+        width: 82px;
+        min-width: 82px;
+        max-width: 82px;
+        background-color: var(--bg-subtle);
+      }
+      table.sa-matrix-table .sa-sticky-tot-kdl {
+        position: sticky;
+        right: 0;
+        z-index: 15;
+        width: 46px;
+        min-width: 46px;
+        max-width: 46px;
+        background-color: var(--bg-subtle);
+      }
+      table.sa-matrix-table thead th.sa-sticky-tot-ord,
+      table.sa-matrix-table thead th.sa-sticky-tot-ps,
+      table.sa-matrix-table thead th.sa-sticky-tot-kdl {
+        z-index: 25;
+      }
+      table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-ord,
+      table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-ps,
+      table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-kdl {
+        z-index: 20;
+        background-color: var(--bg-subtle);
+      }
+      html.dark table.sa-matrix-table .sa-sticky-tot-head,
+      html.dark table.sa-matrix-table .sa-sticky-tot-ord {
+        box-shadow: -4px 0 10px -2px rgba(0, 0, 0, 0.35);
+      }
+    }
+
     /* Scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -1005,42 +1097,56 @@
         </div>
       </div>
 
-      <!-- KAWAL v40: Ringkasan per Service Area (IndiHome, HSI, DATIN, TIF, ORBIT, PDA, MO, DO, Lainnya + OGP) -->
+      <!-- Ringkasan Service Area (SaaS Matrix Card) -->
       <div id="saSummaryMatrixCard" class="mb-4 rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
-        <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-xs font-bold uppercase tracking-wider ta-text-strong">Ringkasan Service Area</h3>
-          <span class="text-[10px] ta-text-muted">Hari ini • Ord / PS / Kdl</span>
+        <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg tile-cyan text-[#0e88c2] flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-table-cells-large text-xs"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold ta-text-strong leading-tight truncate">Ringkasan Service Area</h3>
+              <p class="text-[11px] ta-text-muted mt-0.5 truncate">Hari ini (<span id="saSummaryDateLbl">-</span>) • Klik angka untuk detail order</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold">
+              <button type="button" data-sagroup="ALL" onclick="setSaSummaryGroup('ALL')"
+                class="sa-grp-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Semua</button>
+              <button type="button" data-sagroup="PSB_UTAMA" onclick="setSaSummaryGroup('PSB_UTAMA')"
+                class="sa-grp-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">PSB Utama</button>
+              <button type="button" data-sagroup="NON_PSB" onclick="setSaSummaryGroup('NON_PSB')"
+                class="sa-grp-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">Non-PSB</button>
+            </div>
+
+            <button type="button" id="btnSaToggleHideZero" onclick="toggleSaSummaryHideZero()"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ta-border ta-subtle ta-text-muted hover:border-[#5d87ff] hover:text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer"
+              title="Sembunyikan kategori yang bernilai 0 di seluruh Service Area">
+              <i id="saHideZeroIcon" class="fa-regular fa-eye-slash text-[10px]"></i>
+              <span>Sembunyikan 0</span>
+            </button>
+          </div>
         </div>
+
+        <!-- Executive Summary Strip (Seluruh Branch Hari Ini) -->
+        <div id="saSummaryStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-3 p-4 border-b ta-border"></div>
+
+        <!-- Legend Bar -->
+        <div class="px-5 py-2 border-b ta-border flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold ta-text-muted">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#5d87ff]"></span>Ord (Order)</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>PS</span>
+            <span class="inline-flex items-center gap-1.5"><span class="px-1 py-[1px] rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[8.5px] font-bold">OGP</span>Proses Create</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#ffae1f]"></span>Kdl (Kendala)</span>
+          </div>
+          <span id="saMatrixColInfo" class="tabular-nums opacity-80">-</span>
+        </div>
+
         <div class="overflow-x-auto">
-          <table class="w-full text-[11px] border-collapse">
-            <thead class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted">
-              <tr class="border-b ta-border">
-                <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-3 py-2 text-left font-bold border-r ta-border min-w-[130px]">Service Area</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">INDIHOME</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">HSI</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">DATIN</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">TIF</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">ORBIT</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">PDA</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">MO</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">DO</th>
-                <th colspan="3" class="px-2 py-1.5 text-center border-r ta-border">LAINNYA</th>
-                <th colspan="3" class="px-2 py-1.5 text-center font-bold ta-subtle">TOTAL</th>
-              </tr>
-              <tr class="border-b ta-border">
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center">Ord</th><th class="px-1.5 py-1 text-center">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] border-r ta-border">Kdl</th>
-                <th class="px-1.5 py-1 text-center ta-subtle">Ord</th><th class="px-1.5 py-1 text-center ta-subtle">PS</th><th class="px-1.5 py-1 text-center text-[#d98a00] ta-subtle">Kdl</th>
-              </tr>
-            </thead>
-            <tbody id="saSummaryMatrixBody" class="divide-y ta-border"></tbody>
+          <table class="sa-matrix-table w-full text-[11px] tabular-nums">
+            <thead id="saSummaryMatrixHead" class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted"></thead>
+            <tbody id="saSummaryMatrixBody"></tbody>
           </table>
         </div>
       </div>
@@ -1443,7 +1549,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

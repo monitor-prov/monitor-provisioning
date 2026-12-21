@@ -4298,10 +4298,60 @@ function renderLastDatesV40(orders) {
 
 KAWAL_V40.saMatrixOrders = [];
 KAWAL_V40.saModalState = { sa: 'ALL', bucket: 'ALL', metric: 'ord', subFilter: 'ALL', rows: [] };
+KAWAL_V40.saGroupFilter = 'ALL';
+KAWAL_V40.saHideZeroCols = false;
+KAWAL_V40.saLastOrders = [];
+
+const SA_BUCKET_META = {
+  INDIHOME: { label: 'IndiHome', accent: '#5d87ff', group: 'PSB_UTAMA' },
+  HSI:      { label: 'HSI',      accent: '#0ea5e9', group: 'PSB_UTAMA' },
+  DATIN:    { label: 'DATIN',    accent: '#6366f1', group: 'PSB_UTAMA' },
+  TIF:      { label: 'TIF',      accent: '#8b5cf6', group: 'PSB_UTAMA' },
+  ORBIT:    { label: 'Orbit',    accent: '#06b6d4', group: 'PSB_UTAMA' },
+  PDA:      { label: 'PDA',      accent: '#f59e0b', group: 'NON_PSB' },
+  MO:       { label: 'MO',       accent: '#ec4899', group: 'NON_PSB' },
+  DO:       { label: 'DO',       accent: '#64748b', group: 'NON_PSB' },
+  LAINNYA:  { label: 'Lainnya',  accent: '#94a3b8', group: 'NON_PSB' }
+};
+
+function setSaSummaryGroup(groupKey) {
+  KAWAL_V40.saGroupFilter = ['ALL', 'PSB_UTAMA', 'NON_PSB'].includes(groupKey) ? groupKey : 'ALL';
+  document.querySelectorAll('.sa-grp-btn').forEach(btn => {
+    const isAct = btn.dataset.sagroup === KAWAL_V40.saGroupFilter;
+    btn.className = isAct
+      ? 'sa-grp-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
+      : 'sa-grp-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+  });
+  renderSaSummaryMatrixV40(KAWAL_V40.saLastOrders || allOrders || []);
+}
+
+function toggleSaSummaryHideZero() {
+  KAWAL_V40.saHideZeroCols = !KAWAL_V40.saHideZeroCols;
+  const btn = document.getElementById('btnSaToggleHideZero');
+  const icon = document.getElementById('saHideZeroIcon');
+  if (btn) {
+    btn.className = KAWAL_V40.saHideZeroCols
+      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#5d87ff] bg-[#5d87ff]/15 text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer'
+      : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ta-border ta-subtle ta-text-muted hover:border-[#5d87ff] hover:text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer';
+  }
+  if (icon) {
+    icon.className = KAWAL_V40.saHideZeroCols
+      ? 'fa-solid fa-eye-slash text-[10px]'
+      : 'fa-regular fa-eye-slash text-[10px]';
+  }
+  renderSaSummaryMatrixV40(KAWAL_V40.saLastOrders || allOrders || []);
+}
 
 function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
+  const thead = document.getElementById('saSummaryMatrixHead');
+  const strip = document.getElementById('saSummaryStrip');
+  const dateLbl = document.getElementById('saSummaryDateLbl');
+  const colInfo = document.getElementById('saMatrixColInfo');
   if (!tbody) return;
+
+  KAWAL_V40.saLastOrders = orders || [];
+
   const stats = {};
   const grand = {};
   KAWAL_V40.buckets.forEach(b => { grand[b] = { ord: 0, ps: 0, ogp: 0, kdl: 0 }; });
@@ -4311,6 +4361,9 @@ function renderSaSummaryMatrixV40(orders) {
   });
 
   const now = new Date();
+  if (dateLbl) {
+    dateLbl.textContent = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
   const matrixRows = [];
@@ -4335,55 +4388,196 @@ function renderSaSummaryMatrixV40(orders) {
 
   KAWAL_V40.saMatrixOrders = matrixRows;
 
-  const cellHtml = (c, saKey, bucketKey, isTotal, isLast = false) => {
-    const bg = isTotal ? 'ta-subtle font-bold' : '';
-    const borderRight = isLast ? '' : 'border-r ta-border';
+  // Hitung total seluruh branch hari ini untuk Executive Summary Strip
+  let brOrd = 0, brPs = 0, brOgp = 0, brKdl = 0, activeCats = 0;
+  KAWAL_V40.buckets.forEach(b => {
+    const c = grand[b];
+    brOrd += c.ord; brPs += c.ps; brOgp += c.ogp; brKdl += c.kdl;
+    if (c.ord > 0) activeCats++;
+  });
+  const brProg = brPs + brOgp;
+  const brRealPct = brOrd > 0 ? (brPs / brOrd) * 100 : 0;
+  const brProgPct = brOrd > 0 ? (brProg / brOrd) * 100 : 0;
+  const brKdlPct = brOrd > 0 ? (brKdl / brOrd) * 100 : 0;
+  const activeSas = KAWAL_V40.saList.filter(sa =>
+    KAWAL_V40.buckets.some(b => stats[sa][b].ord > 0)
+  ).length;
+
+  if (strip) {
+    const psShareOfOrd = Math.min(100, brRealPct);
+    const ogpShareOfOrd = Math.min(100 - psShareOfOrd, brOrd > 0 ? (brOgp / brOrd) * 100 : 0);
+    const f1 = (v) => Number(v || 0).toFixed(1);
+
+    strip.innerHTML = [
+      `<button type="button" onclick="if(${brOrd}>0) openSaSummaryModal('ALL','ALL','ord')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#5d87ff] transition ${brOrd > 0 ? 'cursor-pointer' : 'cursor-default'}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total Order</span>
+          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-blue text-[#5d87ff] tabular-nums">${activeSas}/${KAWAL_V40.saList.length} SA</span>
+        </div>
+        <div class="text-xl font-extrabold ta-text-strong tabular-nums leading-none">${brOrd}</div>
+        <div class="text-[10px] ta-text-muted tabular-nums truncate">${activeCats} dari ${KAWAL_V40.buckets.length} kategori aktif</div>
+      </button>`,
+      `<button type="button" onclick="if(${brProg}>0) openSaSummaryModal('ALL','ALL','ps')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#13deb9] transition ${brProg > 0 ? 'cursor-pointer' : 'cursor-default'}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total PS &amp; OGP</span>
+          ${brOgp > 0 ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 tabular-nums">+${brOgp} OGP</span>` : `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tile-green text-[#0fa98c]">Aktual</span>`}
+        </div>
+        <div class="flex items-baseline gap-2 leading-none">
+          <span class="text-xl font-extrabold text-[#0fa98c] tabular-nums">${brPs}</span>
+          <span class="text-[11px] font-semibold ta-text-muted tabular-nums">→ Prog <b class="ta-text-strong">${brProg}</b></span>
+        </div>
+        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden flex">
+          <div class="h-full bg-[#13deb9] transition-all duration-300" style="width:${psShareOfOrd.toFixed(1)}%"></div>
+          <div class="h-full bg-[#49beff] transition-all duration-300" style="width:${ogpShareOfOrd.toFixed(1)}%"></div>
+        </div>
+      </button>`,
+      `<button type="button" onclick="if(${brKdl}>0) openSaSummaryModal('ALL','ALL','kdl')" class="text-left rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 hover:border-[#ffae1f] transition ${brKdl > 0 ? 'cursor-pointer' : 'cursor-default'}">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Total Kendala</span>
+          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${brKdl > 0 ? 'tile-amber text-[#d98a00]' : 'ta-subtle ta-text-muted'}">${f1(brKdlPct)}%</span>
+        </div>
+        <div class="text-xl font-extrabold tabular-nums leading-none ${brKdl > 0 ? 'text-[#d98a00]' : 'ta-text-strong'}">${brKdl}</div>
+        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
+          <div class="h-full bg-[#ffae1f] transition-all duration-300" style="width:${Math.min(100, brKdlPct).toFixed(1)}%"></div>
+        </div>
+      </button>`,
+      `<div class="rounded-lg border ${brRealPct >= 70 && brOrd > 0 ? 'border-[#13deb9]/40 bg-[#13deb9]/5' : 'ta-border ta-card'} p-3 flex flex-col justify-between gap-1.5">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Realisasi PS</span>
+          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${brOgp > 0 ? 'bg-[#49beff]/20 text-[#0e88c2]' : 'ta-subtle ta-text-muted'}">Prog ${f1(brProgPct)}%</span>
+        </div>
+        <div class="text-xl font-extrabold ta-text-strong tabular-nums leading-none">${f1(brRealPct)}%</div>
+        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden flex">
+          <div class="h-full bg-[#13deb9] transition-all duration-300" style="width:${psShareOfOrd.toFixed(1)}%"></div>
+          <div class="h-full bg-[#49beff] transition-all duration-300" style="width:${ogpShareOfOrd.toFixed(1)}%"></div>
+        </div>
+      </div>`
+    ].join('');
+  }
+
+  // Filter kolom berdasarkan grup aktif + opsi Sembunyikan 0
+  const groupKey = KAWAL_V40.saGroupFilter || 'ALL';
+  const groupBuckets = KAWAL_V40.buckets.filter(b => {
+    if (groupKey === 'ALL') return true;
+    return SA_BUCKET_META[b]?.group === groupKey;
+  });
+  const visibleBuckets = KAWAL_V40.saHideZeroCols
+    ? groupBuckets.filter(b => grand[b].ord > 0)
+    : groupBuckets;
+
+  const isFilteredGroup = groupKey !== 'ALL';
+  const totalColLabel = isFilteredGroup
+    ? (groupKey === 'PSB_UTAMA' ? 'TOTAL PSB' : 'TOTAL NON-PSB')
+    : 'TOTAL';
+  const totalBucketKey = isFilteredGroup ? `GROUP:${groupKey}` : 'ALL';
+
+  if (colInfo) {
+    const hiddenZeroCnt = groupBuckets.length - visibleBuckets.length;
+    colInfo.textContent = `${visibleBuckets.length} kategori ditampilkan` + (hiddenZeroCnt > 0 ? ` (${hiddenZeroCnt} kosong disembunyikan)` : '');
+  }
+
+  // Render dynamic thead dengan garis aksen warna per grup & sticky kiri/kanan
+  if (thead) {
+    const groupHeadersHtml = visibleBuckets.length > 0
+      ? visibleBuckets.map((b, idx) => {
+          const meta = SA_BUCKET_META[b] || { label: b, accent: '#5d87ff' };
+          const altCls = idx % 2 === 1 ? 'sa-grp-alt' : '';
+          return `<th colspan="3" class="px-2 py-2 text-center border-r border-b ta-border whitespace-nowrap font-bold ${altCls}" style="border-top: 2px solid ${meta.accent}; color: ${meta.accent};">${esc(meta.label)}</th>`;
+        }).join('')
+      : `<th rowspan="2" class="px-4 py-2.5 text-center font-medium ta-text-muted border-r border-b ta-border normal-case">Semua kategori bernilai 0 hari ini</th>`;
+
+    const subHeadersHtml = visibleBuckets.map((b, idx) => {
+      const altCls = idx % 2 === 1 ? 'sa-grp-alt' : '';
+      return `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[40px] ${altCls}">Ord</th>` +
+             `<th class="px-1.5 py-1.5 text-center font-semibold text-[#0fa98c] border-b ta-border min-w-[46px] ${altCls}">PS</th>` +
+             `<th class="px-1.5 py-1.5 text-center font-semibold text-[#d98a00] border-r border-b ta-border min-w-[40px] ${altCls}">Kdl</th>`;
+    }).join('');
+
+    thead.innerHTML = `
+      <tr>
+        <th rowspan="2" class="sa-sticky-left px-4 py-2.5 text-left font-bold border-b ta-border min-w-[148px] ta-text-strong">Service Area</th>
+        ${groupHeadersHtml}
+        <th colspan="3" class="sa-sticky-tot-head px-2 py-2 text-center font-bold ta-text-strong border-b ta-border border-t-2 border-t-[#5d87ff] whitespace-nowrap">${totalColLabel}</th>
+      </tr>
+      <tr class="text-[9.5px]">
+        ${subHeadersHtml}
+        <th class="sa-sticky-tot-ord px-1.5 py-1.5 text-center font-semibold border-b ta-border">Ord</th>
+        <th class="sa-sticky-tot-ps px-1.5 py-1.5 text-center font-semibold text-[#0fa98c] border-b ta-border">PS</th>
+        <th class="sa-sticky-tot-kdl px-1.5 py-1.5 text-center font-semibold text-[#d98a00] border-b ta-border">Kdl</th>
+      </tr>`;
+  }
+
+  const cellHtml = (c, saKey, bucketKey, opts = {}) => {
+    const { isTotalCol = false, isGrandRow = false, isAlt = false } = opts;
     const saArg = esc(saKey);
     const bArg = esc(bucketKey);
+    const saLbl = saKey === 'ALL' ? 'Semua SA' : saKey;
+    const bLbl = bucketKey === 'ALL' ? 'Semua Kategori' : (bucketKey.startsWith('GROUP:') ? totalColLabel : (SA_BUCKET_META[bucketKey]?.label || bucketKey));
+
+    const padY = isGrandRow ? 'py-2.5' : 'py-2';
+    const topBorder = isGrandRow ? 'border-t-2' : '';
+    const altCls = (!isTotalCol && isAlt) ? 'sa-grp-alt' : '';
+    const ordColCls = isTotalCol ? 'sa-sticky-tot-ord' : '';
+    const psColCls = isTotalCol ? 'sa-sticky-tot-ps' : '';
+    const kdlColCls = isTotalCol ? 'sa-sticky-tot-kdl' : 'border-r ta-border';
+    const strongCls = (isTotalCol || isGrandRow) ? 'font-bold' : 'font-semibold';
 
     const ordBtn = c.ord > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" class="px-1.5 py-0.5 rounded hover:bg-[#5d87ff]/15 hover:text-[#5d87ff] transition cursor-pointer tabular-nums">${c.ord}</button>`
-      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="Lihat ${c.ord} order • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-md border border-[#5d87ff]/25 bg-[#5d87ff]/10 text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white ${strongCls} text-[10.5px] transition cursor-pointer tabular-nums">${c.ord}</button>`
+      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
 
     const psTotal = (c.ps || 0) + (c.ogp || 0);
-    const ogpBadge = c.ogp > 0
-      ? `<span class="ml-1 inline-block px-1 py-0.2 rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[9px] font-bold">OGP ${c.ogp}</span>`
-      : '';
     const psBtn = psTotal > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" class="px-1.5 py-0.5 rounded hover:bg-[#13deb9]/15 hover:text-[#0fa98c] transition cursor-pointer whitespace-nowrap tabular-nums">${c.ps || 0}${ogpBadge}</button>`
-      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+      ? (() => {
+          const ogpTag = c.ogp > 0
+            ? `<span class="px-1 py-[1px] rounded bg-[#49beff]/20 text-[#0e88c2] border border-[#49beff]/35 text-[8.5px] font-bold leading-tight">OGP ${c.ogp}</span>`
+            : '';
+          const basePill = c.ps > 0
+            ? `border-[#13deb9]/30 bg-[#13deb9]/10 text-[#0fa98c] hover:bg-[#13deb9] hover:text-[#0b2e28]`
+            : `border-[#49beff]/35 bg-[#49beff]/10 text-[#0e88c2] hover:bg-[#49beff] hover:text-[#082436]`;
+          return `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ps')" title="Lihat PS ${c.ps || 0} &amp; OGP ${c.ogp || 0} • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center gap-1 min-w-[26px] px-1.5 py-0.5 rounded-md border ${basePill} ${strongCls} text-[10.5px] transition cursor-pointer whitespace-nowrap tabular-nums">${c.ps || 0}${ogpTag}</button>`;
+        })()
+      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
 
     const kdlBtn = c.kdl > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" class="px-1.5 py-0.5 rounded text-[#d98a00] font-bold hover:bg-[#ffae1f]/20 transition cursor-pointer tabular-nums">${c.kdl}</button>`
-      : `<span class="ta-text-muted opacity-40 tabular-nums">0</span>`;
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="Lihat ${c.kdl} kendala • ${esc(saLbl)} (${esc(bLbl)})" class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-md border border-[#ffae1f]/35 bg-[#ffae1f]/15 text-[#d98a00] hover:bg-[#ffae1f] hover:text-[#2b1d00] font-bold text-[10.5px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
+      : `<span class="ta-text-muted opacity-30 font-mono text-[10.5px] tabular-nums">0</span>`;
 
-    return `<td class="px-1 py-1 text-center ${bg}">${ordBtn}</td><td class="px-1 py-1 text-center whitespace-nowrap ${bg}">${psBtn}</td><td class="px-1 py-1 text-center ${borderRight} ${bg}">${kdlBtn}</td>`;
+    return `<td class="${ordColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${ordBtn}</td>` +
+           `<td class="${psColCls} ${altCls} ${topBorder} px-1 ${padY} text-center whitespace-nowrap border-b ta-border">${psBtn}</td>` +
+           `<td class="${kdlColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${kdlBtn}</td>`;
   };
 
-  let rowsHtml = KAWAL_V40.saList.map(sa => {
+  let rowsHtml = KAWAL_V40.saList.map((sa, saIdx) => {
     let tOrd = 0, tPs = 0, tOgp = 0, tKdl = 0;
-    const cols = KAWAL_V40.buckets.map(b => {
+    groupBuckets.forEach(b => {
       const c = stats[sa][b];
       tOrd += c.ord; tPs += c.ps; tOgp += c.ogp; tKdl += c.kdl;
-      return cellHtml(c, sa, b, false, false);
-    }).join('');
+    });
+    const cols = visibleBuckets.length > 0
+      ? visibleBuckets.map((b, idx) => cellHtml(stats[sa][b], sa, b, { isAlt: idx % 2 === 1 })).join('')
+      : (saIdx === 0 ? `<td rowspan="${KAWAL_V40.saList.length}" class="px-4 py-4 text-center ta-text-muted text-[11px] border-r border-b ta-border">—</td>` : '');
+
     return `<tr class="ta-row transition-colors">
-      <td class="sticky left-0 z-10 ta-card px-3 py-1.5 font-semibold border-r ta-border whitespace-nowrap">${sa}</td>
+      <td class="sa-sticky-left px-4 py-2 font-semibold ta-text-strong whitespace-nowrap border-b ta-border">${sa}</td>
       ${cols}
-      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp, kdl: tKdl }, sa, 'ALL', true, true)}
+      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp, kdl: tKdl }, sa, totalBucketKey, { isTotalCol: true })}
     </tr>`;
   }).join('');
 
   let gOrd = 0, gPs = 0, gOgp = 0, gKdl = 0;
-  const gCols = KAWAL_V40.buckets.map(b => {
+  groupBuckets.forEach(b => {
     const c = grand[b];
     gOrd += c.ord; gPs += c.ps; gOgp += c.ogp; gKdl += c.kdl;
-    return cellHtml(c, 'ALL', b, true, false);
-  }).join('');
-  rowsHtml += `<tr class="border-t-2 ta-border ta-subtle font-bold">
-    <td class="sticky left-0 z-10 ta-subtle px-3 py-2 border-r ta-border">TOTAL</td>
+  });
+  const gCols = visibleBuckets.length > 0
+    ? visibleBuckets.map((b, idx) => cellHtml(grand[b], 'ALL', b, { isGrandRow: true, isAlt: idx % 2 === 1 })).join('')
+    : `<td class="px-4 py-2.5 text-center ta-text-muted border-t-2 border-r border-b ta-border">—</td>`;
+
+  rowsHtml += `<tr class="sa-total-row ta-subtle font-bold">
+    <td class="sa-sticky-left px-4 py-2.5 border-t-2 border-b ta-border ta-text-strong whitespace-nowrap">${isFilteredGroup ? totalColLabel : 'TOTAL BRANCH'}</td>
     ${gCols}
-    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp, kdl: gKdl }, 'ALL', 'ALL', true, true)}
+    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp, kdl: gKdl }, 'ALL', totalBucketKey, { isTotalCol: true, isGrandRow: true })}
   </tr>`;
 
   tbody.innerHTML = rowsHtml;
@@ -4393,9 +4587,16 @@ function openSaSummaryModal(saKey, bucketKey, metricType) {
   const modal = document.getElementById('modalSaSummaryDetail');
   if (!modal) return;
 
+  const isGroupKey = String(bucketKey || '').startsWith('GROUP:');
+  const groupTarget = isGroupKey ? String(bucketKey).slice(6) : null;
+
   const matched = (KAWAL_V40.saMatrixOrders || []).filter(item => {
     if (saKey !== 'ALL' && item.sa !== saKey) return false;
-    if (bucketKey !== 'ALL' && item.bucket !== bucketKey) return false;
+    if (isGroupKey) {
+      if (SA_BUCKET_META[item.bucket]?.group !== groupTarget) return false;
+    } else if (bucketKey !== 'ALL' && item.bucket !== bucketKey) {
+      return false;
+    }
     if (metricType === 'ps') return item.dayBucket === 'PS' || item.dayBucket === 'OGP';
     if (metricType === 'kdl') return item.dayBucket === 'KENDALA';
     return true;
@@ -4416,7 +4617,11 @@ function openSaSummaryModal(saKey, bucketKey, metricType) {
   if (searchEl) searchEl.value = '';
 
   const saLabel = saKey === 'ALL' ? 'Semua Service Area' : saKey;
-  const bLabel = bucketKey === 'ALL' ? 'Semua Kategori' : bucketKey;
+  const bLabel = bucketKey === 'ALL'
+    ? 'Semua Kategori'
+    : (isGroupKey
+        ? (groupTarget === 'PSB_UTAMA' ? 'PSB Utama' : 'Non-PSB')
+        : (SA_BUCKET_META[bucketKey]?.label || bucketKey));
   if (titleEl) titleEl.textContent = `${saLabel} • ${bLabel}`;
 
   const todayStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -5211,6 +5416,8 @@ window.getPsBucketV40 = getPsBucketV40;
 window.shouldSuppressBelumWorkfailV40 = shouldSuppressBelumWorkfailV40;
 window.loadKawalV40Extras = loadKawalV40Extras;
 window.renderSaSummaryMatrixV40 = renderSaSummaryMatrixV40;
+window.setSaSummaryGroup = setSaSummaryGroup;
+window.toggleSaSummaryHideZero = toggleSaSummaryHideZero;
 window.openSaSummaryModal = openSaSummaryModal;
 window.closeSaSummaryModal = closeSaSummaryModal;
 window.setSaModalSubFilter = setSaModalSubFilter;
