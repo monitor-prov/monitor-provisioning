@@ -3465,12 +3465,16 @@ function renderOverviewAnalytics() {
     chartStatusDonut.render();
 
     const errCounts = {}, subErrCounts = {};
+    const totalOvPeriod = ovOrders.length;
     ovOrders.forEach(o => {
+      const effSt = getEffectiveStatus(o);
+      if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
       if (o.kpro_error_code) errCounts[o.kpro_error_code] = (errCounts[o.kpro_error_code] || 0) + 1;
       if (o.kpro_suberror_code) subErrCounts[o.kpro_suberror_code] = (subErrCounts[o.kpro_suberror_code] || 0) + 1;
     });
 
     const sortedErr = Object.entries(errCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const errPcts = sortedErr.map(x => totalOvPeriod ? Number(((x[1] / totalOvPeriod) * 100).toFixed(2)) : 0);
     if (chartErrorCodePareto) { chartErrorCodePareto.destroy(); chartErrorCodePareto = null; }
     chartErrorCodePareto = new ApexCharts(document.querySelector('#chartErrorCodePareto'), {
       chart: { ...baseChart, type: 'bar', height: 280 },
@@ -3478,7 +3482,8 @@ function renderOverviewAnalytics() {
       series: [{ name: 'Jumlah', data: sortedErr.map(x => x[1]) }],
       colors: ['#fa896b'],
       plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
-      dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#fff'] } },
+      dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${errPcts[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px', colors: ['#fff'] } },
+      tooltip: { y: { formatter: (v, opts) => `${v} order • ${errPcts[opts.dataPointIndex] || 0}% dari ${totalOvPeriod} total order periode` } },
       xaxis: { categories: sortedErr.map(x => x[0]), axisBorder: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
       noData: { text: 'Tidak ada data', style: { color: foreColor } }
@@ -3486,6 +3491,7 @@ function renderOverviewAnalytics() {
     chartErrorCodePareto.render();
 
     const sortedSubErr = Object.entries(subErrCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const subErrPcts = sortedSubErr.map(x => totalOvPeriod ? Number(((x[1] / totalOvPeriod) * 100).toFixed(2)) : 0);
     if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
     chartSubErrorPareto = new ApexCharts(document.querySelector('#chartSubErrorPareto'), {
       chart: { ...baseChart, type: 'bar', height: 280 },
@@ -3493,7 +3499,8 @@ function renderOverviewAnalytics() {
       series: [{ name: 'Jumlah', data: sortedSubErr.map(x => x[1]) }],
       colors: ['#ffae1f'],
       plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: '55%' } },
-      dataLabels: { enabled: true, style: { fontSize: '11px', colors: ['#171c28'] } },
+      dataLabels: { enabled: true, formatter: (v, opts) => `${v} (${subErrPcts[opts.dataPointIndex] || 0}%)`, style: { fontSize: '10px', colors: ['#171c28'] } },
+      tooltip: { y: { formatter: (v, opts) => `${v} order • ${subErrPcts[opts.dataPointIndex] || 0}% dari ${totalOvPeriod} total order periode` } },
       xaxis: { categories: sortedSubErr.map(x => x[0]), axisBorder: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
       noData: { text: 'Tidak ada data', style: { color: foreColor } }
@@ -3773,7 +3780,7 @@ function renderTable() {
       const kendalaChip = atensiBadge + kproErrChip + xproErrChip + (o.kendala_sub
         ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${esc(o.kendala_sub)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kendala_kategori || '')}</span></div>` : '');
 
-      const previewTxt = o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || '';
+      const previewTxt = o.catatan_teknisi || o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || '';
       const memoPreview = previewTxt
         ? `<div class="text-[10px] ta-text-muted mt-1 truncate max-w-[195px]" title="${esc(previewTxt)}"><i class="fa-regular fa-note-sticky mr-0.5 text-[#5d87ff]"></i> ${esc(previewTxt)}</div>` : '';
 
@@ -3878,7 +3885,7 @@ function openEditDrawer(sc) {
   const notesBox = document.getElementById('drawerSystemNotes');
   const notes = [];
   if (o.kpro_error_code) notes.push(`<div><span class="font-semibold ta-text-strong">KPRO Error:</span> ${esc(o.kpro_error_code)} / ${esc(o.kpro_suberror_code || '-')}</div>`);
-  if (o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Engineer Memo:</span> ${esc(o.engineer_memo_full)}</div>`);
+  if (o.catatan_teknisi || o.engineer_memo_full) notes.push(`<div><span class="font-semibold ta-text-strong">Catatan Teknisi / Memo:</span> ${esc(o.catatan_teknisi || o.engineer_memo_full)}</div>`);
   if (o.xpro_kelompok_status || o.status_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Status:</span> ${esc(o.xpro_kelompok_status || '-')} / ${esc(o.status_xpro || '-')}</div>`);
   if (isHsiOrder(o) && o.booking_date_xpro) notes.push(`<div><span class="font-semibold ta-text-strong">TANGGAL_MANJA:</span> ${fmtDate(o.booking_date_xpro)}</div>`);
   if (o.xpro_suberror) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Sub-Error:</span> ${esc(o.xpro_suberror)}</div>`);
@@ -4645,7 +4652,12 @@ function renderSaParetoV40(orders) {
     if (meta) meta.textContent = `Denominator: ${pool.length} seluruh order PSB IndiHome CREATE non-PDA pada ${sa}`;
     const draw = (field, targetId, key) => {
       const counts = {};
-      pool.forEach(o => { const v = String(o[field] || '').trim(); if (v) counts[v] = (counts[v] || 0) + 1; });
+      pool.forEach(o => {
+        const effSt = getEffectiveStatus(o);
+        if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
+        const v = String(o[field] || '').trim();
+        if (v) counts[v] = (counts[v] || 0) + 1;
+      });
       const rows = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10);
       const percentages = rows.map(x => pool.length ? Number((x[1] / pool.length * 100).toFixed(2)) : 0);
       const el = document.getElementById(targetId);
