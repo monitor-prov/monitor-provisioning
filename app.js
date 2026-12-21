@@ -282,6 +282,10 @@ function compareWoDesc(a, b) {
   return String(b?.wo_number || '').localeCompare(String(a?.wo_number || ''));
 }
 
+function compareWoAsc(a, b) {
+  return compareWoDesc(b, a);
+}
+
 // Aturan Latest Non-Canceled WO (berlaku untuk single-WO maupun multi-WO):
 // 1. Abaikan CANCLWORK (CANCELED) selama masih ada WO non-canceled.
 // 2. Jika 100% WO adalah CANCELED -> Status Global = CANCELED.
@@ -3743,7 +3747,7 @@ function renderTable() {
     tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center ta-text-muted">Tidak ada data.</td></tr>`;
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
-      const wos = o.workorders || [];
+      const wos = Array.isArray(o.workorders) ? [...o.workorders].sort(compareWoAsc) : [];
       const scSafe = esc(o.sc_normalized);
       const woSummary = wos.length > 1
         ? `<button type="button" onclick="toggleWoList('${scSafe}')" class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded tile-blue text-[10px] font-semibold text-[#5d87ff] transition">
@@ -3888,7 +3892,7 @@ function openEditDrawer(sc) {
   if (o.xpro_comment) notes.push(`<div><span class="font-semibold ta-text-strong">XPRO Comment:</span> ${esc(o.xpro_comment)}</div>`);
   const sysInfo = getSystemStatusInfo(o);
   const manualSuperseded = isManualStatusSuperseded(o, sysInfo);
-  const woList = Array.isArray(o.workorders) ? o.workorders : [];
+  const woList = Array.isArray(o.workorders) ? [...o.workorders].sort(compareWoAsc) : [];
   const woLatest = getLatestWoStatus(o);
   if (woList.length > 0) {
     notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1">Workorders (${woList.length}):</div><div class="space-y-1">${woList.map(w => renderWoItemHtml(w, o, woList.length)).join('')}</div></div>`);
