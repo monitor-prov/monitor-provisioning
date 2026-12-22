@@ -1533,6 +1533,7 @@ function initKeyboardShortcuts() {
       closeTeamModal();
       closeSaSummaryModal();
       closeParetoDetailModal();
+      closePsReDailyModal();
       toggleMobileSidebar(false);
     }
   });
@@ -4127,6 +4128,7 @@ function renderOverviewAnalytics() {
   }
   renderSaSummaryMatrixV40(sourceOrders);
   renderKpiProvTableV40(sourceOrders);
+  renderPsReDailyTableV40(sourceOrders);
   renderSaParetoV40(reOrders);
 }
 
@@ -5631,6 +5633,438 @@ function renderKpiProvTableV40(orders) {
   }
 }
 
+const PS_RE_DAILY_TARGET = 86.24;
+const DAY_SHORT_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+KAWAL_V40.psReDailyMode = 'both'; // 'both' | 'pct' | 'count'
+KAWAL_V40.psReDailyExpandedSa = {};
+KAWAL_V40.psReDailyCache = null;
+KAWAL_V40.psReModalState = { title: '', pctText: '', meetsTarget: true, tab: 'ps', psRows: [], reRows: [] };
+
+function setPsReDailyMode(mode) {
+  KAWAL_V40.psReDailyMode = ['both', 'pct', 'count'].includes(mode) ? mode : 'both';
+  document.querySelectorAll('.psre-mode-btn').forEach(btn => {
+    const isAct = btn.dataset.psredmode === KAWAL_V40.psReDailyMode;
+    btn.className = isAct
+      ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
+      : 'psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+  });
+  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || []);
+}
+
+function togglePsReDailySa(sa) {
+  KAWAL_V40.psReDailyExpandedSa[sa] = !KAWAL_V40.psReDailyExpandedSa[sa];
+  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || []);
+}
+
+function renderPsReDailyTableV40(orders) {
+  const thead = document.getElementById('psReDailyHead');
+  const tbody = document.getElementById('psReDailyBody');
+  const subEl = document.getElementById('psReDailySubtitle');
+  if (!thead || !tbody) return;
+
+  const sourceOrders = orders || window.__kawalAllOrdersV40 || [];
+  const now = new Date();
+  const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
+  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
+  const isCurMonth = selYear === now.getFullYear() && selMonth === (now.getMonth() + 1);
+  const endDay = isCurMonth ? now.getDate() : new Date(selYear, selMonth, 0).getDate();
+  const periodStart = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
+  const periodEnd = new Date(selYear, selMonth - 1, endDay, 23, 59, 59, 999);
+  const monthName = MONTH_NAMES[selMonth - 1] || '';
+
+  if (subEl) {
+    const periodText = endDay === 1 ? `1 ${monthName} ${selYear}` : `1 – ${endDay} ${monthName} ${selYear}`;
+    subEl.textContent = `${periodText} • Target ${PS_RE_DAILY_TARGET}%`;
+  }
+
+  const makeRowBucket = () => {
+    const days = {};
+    for (let d = 1; d <= endDay; d++) {
+      days[d] = { ps: [], re: [], carryover: 0 };
+    }
+    return { days, mtdPs: [], mtdRe: [], mtdCarryover: 0 };
+  };
+
+  const saBuckets = {};
+  const stoBuckets = {};
+  KAWAL_V40.saList.forEach(sa => { saBuckets[sa] = makeRowBucket(); });
+  Object.keys(KAWAL_V40.stoToSa).forEach(sto => { stoBuckets[sto] = makeRowBucket(); });
+  const branchBucket = makeRowBucket();
+
+  const pushRe = (bucket, day, order) => {
+    if (!bucket || !bucket.days[day]) return;
+    bucket.days[day].re.push(order);
+    bucket.mtdRe.push(order);
+  };
+  const pushPs = (bucket, day, order, isCarry) => {
+    if (!bucket || !bucket.days[day]) return;
+    bucket.days[day].ps.push({ order, isCarryover: isCarry });
+    bucket.mtdPs.push({ order, isCarryover: isCarry });
+    if (isCarry) {
+      bucket.days[day].carryover += 1;
+      bucket.mtdCarryover += 1;
+    }
+  };
+
+  sourceOrders.forEach(o => {
+    if (!isKproPsbIndihome(o)) return;
+    const sa = getOrderSaV40(o);
+    if (!saBuckets[sa]) return;
+    const sto = String(o.sto || o.workzone || '').toUpperCase().trim();
+    const stoB = stoBuckets[sto] || null;
+
+    let dCr = null;
+    if (o.date_created) {
+      const parsed = new Date(o.date_created);
+      if (!isNaN(parsed.getTime())) dCr = parsed;
+    }
+
+    // RE: inputan date_created pada tanggal tersebut
+    if (dCr && dCr >= periodStart && dCr <= periodEnd) {
+      const dayCr = dCr.getDate();
+      pushRe(saBuckets[sa], dayCr, o);
+      if (stoB) pushRe(stoB, dayCr, o);
+      pushRe(branchBucket, dayCr, o);
+    }
+
+    // PS: status resmi COMPWORK / COMPLETE pada tanggal PS (termasuk carryover)
+    if (isKproOfficialPs(o)) {
+      const psRaw = getKproOfficialPsDate(o);
+      if (psRaw) {
+        const dPs = new Date(psRaw);
+        if (!isNaN(dPs.getTime()) && dPs >= periodStart && dPs <= periodEnd) {
+          const dayPs = dPs.getDate();
+          const psDayStart = new Date(selYear, selMonth - 1, dayPs, 0, 0, 0, 0);
+          const isCarry = Boolean(dCr && dCr < psDayStart);
+          pushPs(saBuckets[sa], dayPs, o, isCarry);
+          if (stoB) pushPs(stoB, dayPs, o, isCarry);
+          pushPs(branchBucket, dayPs, o, isCarry);
+        }
+      }
+    }
+  });
+
+  KAWAL_V40.psReDailyCache = {
+    selYear, selMonth, endDay, monthName, saBuckets, stoBuckets, branchBucket
+  };
+
+  const mode = KAWAL_V40.psReDailyMode || 'both';
+  const colMinW = mode === 'pct' ? 'min-w-[46px]' : 'min-w-[52px]';
+
+  // Header tanggal dinamis 1..endDay + MTD
+  const dayHeadersHtml = [];
+  for (let d = 1; d <= endDay; d++) {
+    const dt = new Date(selYear, selMonth - 1, d);
+    const dayLbl = String(d).padStart(2, '0');
+    const wkLbl = DAY_SHORT_NAMES[dt.getDay()];
+    const isTodayCol = isCurMonth && d === endDay;
+    const todayCls = isTodayCol ? 'psre-col-today border-t-2 border-t-[#5d87ff]' : '';
+    const numCls = isTodayCol ? 'text-[#5d87ff] font-extrabold' : 'ta-text-strong font-bold';
+    dayHeadersHtml.push(`
+      <th class="px-1.5 py-2 text-center border-b ta-border ${colMinW} ${todayCls}">
+        <div class="text-[10.5px] leading-none ${numCls}">${dayLbl}</div>
+        <div class="text-[8.5px] font-medium ta-text-muted mt-0.5 leading-none">${wkLbl}</div>
+      </th>`);
+  }
+
+  thead.innerHTML = `
+    <tr>
+      <th class="psre-sticky-left px-4 py-2.5 text-left font-bold border-b ta-border min-w-[175px] ta-text-strong">Service Area / STO</th>
+      ${dayHeadersHtml.join('')}
+      <th class="psre-sticky-right px-2.5 py-2 text-center font-bold border-b ta-border border-t-2 border-t-[#13deb9] text-[#0fa98c] whitespace-nowrap">MTD</th>
+    </tr>`;
+
+  const renderDayCell = (scopeType, scopeKey, scopeLabel, dayNum, dayObj, isSub, isBranch) => {
+    const psCnt = dayObj.ps.length;
+    const reCnt = dayObj.re.length;
+    const carryCnt = dayObj.carryover;
+    const isTodayCol = isCurMonth && dayNum === endDay;
+    const todayCls = isTodayCol ? 'psre-col-today' : '';
+    const padY = isSub ? 'py-1.5' : (isBranch ? 'py-2.5' : 'py-2');
+    const topB = isBranch ? 'border-t-2' : '';
+
+    if (psCnt === 0 && reCnt === 0) {
+      return `<td class="px-1 ${padY} ${topB} text-center border-b ta-border ${todayCls}"><span class="ta-text-muted opacity-25 text-[10.5px]">—</span></td>`;
+    }
+
+    const hasPct = reCnt > 0;
+    const pctVal = hasPct ? (psCnt / reCnt) * 100 : null;
+    const meets = hasPct ? pctVal >= PS_RE_DAILY_TARGET : true;
+    const pctText = hasPct ? `${pctVal.toFixed(1)}%` : '>100%';
+    const pctColor = meets ? 'text-[#0fa98c]' : 'text-rose-500';
+    const pctWeight = isSub ? 'font-semibold' : 'font-bold';
+    const hiCnt = psCnt - carryCnt;
+    const tip = `${scopeLabel} • ${String(dayNum).padStart(2, '0')} ${monthName.slice(0, 3)}: PS ${psCnt} (HI ${hiCnt}, Carryover ${carryCnt}) / RE ${reCnt} (${pctText})`;
+    const sArg = esc(scopeKey);
+
+    let innerHtml = '';
+    if (mode === 'pct') {
+      innerHtml = `<div class="text-[11px] ${pctWeight} ${pctColor} leading-tight">${pctText}</div>`;
+    } else if (mode === 'count') {
+      innerHtml = `<div class="text-[10.5px] font-mono ${pctWeight} ${pctColor} leading-tight">${psCnt}/${reCnt}</div>`;
+    } else {
+      innerHtml = `<div class="text-[10.5px] ${pctWeight} ${pctColor} leading-tight">${pctText}</div>
+        <div class="text-[9px] font-mono ta-text-muted leading-tight mt-0.5">${psCnt}/${reCnt}</div>`;
+    }
+
+    return `<td class="px-1 ${padY} ${topB} text-center border-b ta-border ${todayCls}">
+      <button type="button" onclick="openPsReDailyModal('${scopeType}','${sArg}',${dayNum})" title="${esc(tip)}"
+        class="w-full px-1 py-0.5 rounded hover:bg-[#5d87ff]/10 transition cursor-pointer leading-none">
+        ${innerHtml}
+      </button>
+    </td>`;
+  };
+
+  const renderMtdCell = (scopeType, scopeKey, scopeLabel, bucket, isSub, isBranch) => {
+    const psCnt = bucket.mtdPs.length;
+    const reCnt = bucket.mtdRe.length;
+    const padY = isSub ? 'py-1.5' : (isBranch ? 'py-2.5' : 'py-2');
+    const topB = isBranch ? 'border-t-2' : '';
+
+    if (psCnt === 0 && reCnt === 0) {
+      return `<td class="psre-sticky-right px-2 ${padY} ${topB} text-center border-b ta-border"><span class="ta-text-muted opacity-35">—</span></td>`;
+    }
+
+    const hasPct = reCnt > 0;
+    const pctVal = hasPct ? (psCnt / reCnt) * 100 : null;
+    const meets = hasPct ? pctVal >= PS_RE_DAILY_TARGET : true;
+    const pctText = hasPct ? `${pctVal.toFixed(2)}%` : '>100%';
+    const pillCls = meets
+      ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30'
+      : 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25';
+    const sArg = esc(scopeKey);
+    const tip = `${scopeLabel} • MTD: PS ${psCnt} / RE ${reCnt} (${pctText})`;
+
+    let innerHtml = '';
+    if (mode === 'pct') {
+      innerHtml = `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${pillCls}">${pctText}</span>`;
+    } else if (mode === 'count') {
+      innerHtml = `<div class="text-[11px] font-mono font-bold ${meets ? 'text-[#0fa98c]' : 'text-rose-500'} whitespace-nowrap">${psCnt} / ${reCnt}</div>`;
+    } else {
+      innerHtml = `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${pillCls}">${pctText}</span>
+        <div class="text-[9.5px] font-mono ta-text-muted mt-0.5 whitespace-nowrap">${psCnt} / ${reCnt}</div>`;
+    }
+
+    return `<td class="psre-sticky-right px-2 ${padY} ${topB} text-center border-b ta-border">
+      <button type="button" onclick="openPsReDailyModal('${scopeType}','${sArg}',0)" title="${esc(tip)}"
+        class="w-full py-0.5 rounded hover:bg-[#5d87ff]/10 transition cursor-pointer">
+        ${innerHtml}
+      </button>
+    </td>`;
+  };
+
+  let bodyHtml = '';
+  KAWAL_V40.saList.forEach(sa => {
+    const sb = saBuckets[sa];
+    const open = !!KAWAL_V40.psReDailyExpandedSa[sa];
+    let dayCols = '';
+    for (let d = 1; d <= endDay; d++) {
+      dayCols += renderDayCell('SA', sa, sa, d, sb.days[d], false, false);
+    }
+
+    bodyHtml += `<tr class="ta-row transition-colors font-semibold">
+      <td onclick="togglePsReDailySa('${sa}')" class="psre-sticky-left px-4 py-2 border-b ta-border whitespace-nowrap ta-text-strong cursor-pointer select-none">
+        <span class="inline-flex items-center gap-2">
+          <span class="w-4 h-4 rounded ta-subtle border ta-border inline-flex items-center justify-center text-[9px] ta-text-muted">
+            <i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'}"></i>
+          </span>
+          <span>${sa}</span>
+        </span>
+      </td>
+      ${dayCols}
+      ${renderMtdCell('SA', sa, sa, sb, false, false)}
+    </tr>`;
+
+    if (open) {
+      const stos = Object.keys(KAWAL_V40.stoToSa).filter(s => KAWAL_V40.stoToSa[s] === sa);
+      stos.forEach(sto => {
+        const stb = stoBuckets[sto];
+        let stoCols = '';
+        for (let d = 1; d <= endDay; d++) {
+          stoCols += renderDayCell('STO', sto, `${sa} / ${sto}`, d, stb.days[d], true, false);
+        }
+        bodyHtml += `<tr class="psre-sub-row text-[10.5px] ta-subtle/30 ta-row transition-colors">
+          <td class="psre-sticky-left px-4 py-1.5 pl-9 border-b ta-border ta-text-muted font-mono whitespace-nowrap"><span class="opacity-50 mr-1.5">└</span>${sto}</td>
+          ${stoCols}
+          ${renderMtdCell('STO', sto, `${sa} / ${sto}`, stb, true, false)}
+        </tr>`;
+      });
+    }
+  });
+
+  // Baris total BRANCH PEKALONGAN
+  let brCols = '';
+  for (let d = 1; d <= endDay; d++) {
+    brCols += renderDayCell('BRANCH', 'BRANCH', 'BRANCH PEKALONGAN', d, branchBucket.days[d], false, true);
+  }
+  bodyHtml += `<tr class="psre-total-row ta-subtle font-bold">
+    <td class="psre-sticky-left px-4 py-2.5 border-t-2 border-b ta-border whitespace-nowrap ta-text-strong">BRANCH PEKALONGAN</td>
+    ${brCols}
+    ${renderMtdCell('BRANCH', 'BRANCH', 'BRANCH PEKALONGAN', branchBucket, false, true)}
+  </tr>`;
+
+  tbody.innerHTML = bodyHtml;
+}
+
+function openPsReDailyModal(scopeType, scopeKey, dayNum) {
+  const modal = document.getElementById('modalPsReDailyDetail');
+  const cache = KAWAL_V40.psReDailyCache;
+  if (!modal || !cache) return;
+
+  let bucket = null;
+  let scopeLabel = 'BRANCH PEKALONGAN';
+  if (scopeType === 'SA') {
+    bucket = cache.saBuckets[scopeKey];
+    scopeLabel = scopeKey;
+  } else if (scopeType === 'STO') {
+    bucket = cache.stoBuckets[scopeKey];
+    scopeLabel = `${KAWAL_V40.stoToSa[scopeKey] || ''} • ${scopeKey}`;
+  } else {
+    bucket = cache.branchBucket;
+  }
+  if (!bucket) return;
+
+  const isMtd = Number(dayNum) === 0;
+  const psRows = isMtd ? bucket.mtdPs : (bucket.days[dayNum]?.ps || []);
+  const reRows = isMtd ? bucket.mtdRe : (bucket.days[dayNum]?.re || []);
+  const carryCnt = isMtd ? bucket.mtdCarryover : (bucket.days[dayNum]?.carryover || 0);
+
+  const psCnt = psRows.length;
+  const reCnt = reRows.length;
+  const hasPct = reCnt > 0;
+  const pctVal = hasPct ? (psCnt / reCnt) * 100 : null;
+  const meets = hasPct ? pctVal >= PS_RE_DAILY_TARGET : true;
+  const pctText = (psCnt === 0 && reCnt === 0) ? '0.00%' : (hasPct ? `${pctVal.toFixed(2)}%` : '>100%');
+
+  const dateLabel = isMtd
+    ? `MTD 1 – ${cache.endDay} ${cache.monthName} ${cache.selYear}`
+    : `${String(dayNum).padStart(2, '0')} ${cache.monthName} ${cache.selYear}`;
+
+  KAWAL_V40.psReModalState = {
+    title: `${scopeLabel} • ${dateLabel}`,
+    pctText,
+    meetsTarget: meets,
+    tab: psCnt > 0 ? 'ps' : 're',
+    psRows,
+    reRows,
+    carryCnt
+  };
+
+  const titleEl = document.getElementById('psReModalTitle');
+  const subEl = document.getElementById('psReModalSubtitle');
+  const badgeEl = document.getElementById('psReModalPctBadge');
+  const searchEl = document.getElementById('psReModalSearch');
+  if (searchEl) searchEl.value = '';
+  if (titleEl) titleEl.textContent = `${scopeLabel} • ${dateLabel}`;
+  if (subEl) subEl.textContent = `PS: ${psCnt} (HI: ${psCnt - carryCnt} • Carryover: ${carryCnt}) • RE: ${reCnt}`;
+  if (badgeEl) {
+    badgeEl.textContent = pctText;
+    badgeEl.className = meets
+      ? 'px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30 tabular-nums'
+      : 'px-2 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25 tabular-nums';
+  }
+
+  renderPsReDailyModalTabs();
+  renderPsReDailyModalTable();
+  modal.classList.remove('hidden');
+}
+
+function closePsReDailyModal() {
+  document.getElementById('modalPsReDailyDetail')?.classList.add('hidden');
+}
+
+function setPsReDailyModalTab(tab) {
+  KAWAL_V40.psReModalState.tab = tab === 're' ? 're' : 'ps';
+  renderPsReDailyModalTabs();
+  renderPsReDailyModalTable();
+}
+
+function renderPsReDailyModalTabs() {
+  const host = document.getElementById('psReModalTabs');
+  if (!host) return;
+  const { tab, psRows, reRows } = KAWAL_V40.psReModalState;
+  const btn = (val, label, cnt, activeCls) => {
+    const isAct = tab === val;
+    const cls = isAct ? activeCls : 'ta-subtle border ta-text-muted hover:border-[#5d87ff]';
+    return `<button type="button" onclick="setPsReDailyModalTab('${val}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer tabular-nums ${cls}">${label} (${cnt})</button>`;
+  };
+  host.innerHTML = [
+    btn('ps', 'PS', psRows.length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+    btn('re', 'RE', reRows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
+  ].join('');
+}
+
+function renderPsReDailyModalTable() {
+  const tbody = document.getElementById('psReModalTableBody');
+  const footer = document.getElementById('psReModalFooterInfo');
+  if (!tbody) return;
+
+  const { tab, psRows, reRows } = KAWAL_V40.psReModalState;
+  const q = (document.getElementById('psReModalSearch')?.value || '').trim().toLowerCase();
+  const baseRows = tab === 'ps'
+    ? psRows.map(x => ({ order: x.order, isCarryover: x.isCarryover }))
+    : reRows.map(o => ({ order: o, isCarryover: false }));
+
+  const filtered = baseRows.filter(item => {
+    if (!q) return true;
+    const o = item.order;
+    const hay = [
+      o.sc_normalized, o.customer_name, o.workzone, getOrderSaV40(o),
+      getOrderTeamName(o), o.teknisi_nama, o.kpro_error_code, o.kpro_suberror_code,
+      o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short,
+      item.isCarryover ? 'carryover' : 'hi'
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${baseRows.length} order`;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((item, idx) => {
+    const o = item.order;
+    const scSafe = esc(o.sc_normalized);
+    const st = getKproAnalyticsStatus(o);
+    const saName = getOrderSaV40(o);
+    const teamName = getOrderTeamName(o);
+    const psDate = isKproOfficialPs(o) ? getKproOfficialPsDate(o) : null;
+    const errText = [o.kpro_error_code, o.kpro_suberror_code].filter(Boolean).join(' / ');
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.kpro_engineer_memo || o.detail_kendala_manual || o.keterangan_manual || '';
+    const carryPill = (tab === 'ps' && item.isCarryover)
+      ? '<span class="ml-1.5 px-1.5 py-[0.5px] rounded tile-amber text-[#d98a00] text-[9px] font-semibold">Carryover</span>'
+      : '';
+
+    return `<tr class="ta-row align-top transition-colors">
+      <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-mono font-semibold ta-text-strong flex items-center flex-wrap">${scSafe}${carryPill}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
+        <div class="text-[10px] ta-text-muted">${esc(saName)}</div>
+      </td>
+      <td class="py-2.5 px-3">${statusBadge(st)}</td>
+      <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
+        <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
+        ${psDate ? `<div class="text-[#0fa98c]">PS: ${fmtDate(psDate)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(teamName || 'Unassigned')}</div>
+        ${o.teknisi_nama ? `<div class="text-[10px] ta-text-muted truncate max-w-[140px]">${esc(o.teknisi_nama)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        ${errText ? `<span class="inline-block px-1.5 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-semibold mb-0.5">${esc(errText)}</span>` : ''}
+        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[220px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errText ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
 function payloadMaxDate_(rows, field) {
   const vals = (rows || []).map(r => r?.[field]).filter(Boolean).map(v => new Date(v)).filter(d => !isNaN(d));
   return vals.length ? new Date(Math.max(...vals.map(d => d.getTime()))).toISOString() : null;
@@ -6147,6 +6581,7 @@ async function loadKawalV40Extras(orders) {
   renderSaSummaryMatrixV40(orders);
   const periodOrders = getAnalyticsPeriodOrdersV45(orders);
   renderKpiProvTableV40(orders);
+  renderPsReDailyTableV40(orders);
   renderGlobalParetoV40(periodOrders);
   renderSaParetoV40(periodOrders);
 }
@@ -6283,6 +6718,13 @@ window.setRosterTeam = setRosterTeam;
 window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
 window.applySlaBucketFilter = applySlaBucketFilter;
 window.toggleKpiSaV40 = toggleKpiSaV40;
+window.renderPsReDailyTableV40 = renderPsReDailyTableV40;
+window.setPsReDailyMode = setPsReDailyMode;
+window.togglePsReDailySa = togglePsReDailySa;
+window.openPsReDailyModal = openPsReDailyModal;
+window.closePsReDailyModal = closePsReDailyModal;
+window.setPsReDailyModalTab = setPsReDailyModalTab;
+window.renderPsReDailyModalTable = renderPsReDailyModalTable;
 window.openFfgUploadModal = openFfgUploadModal;
 window.closeFfgUploadModal = closeFfgUploadModal;
 window.processFfgExcelUpload = processFfgExcelUpload;

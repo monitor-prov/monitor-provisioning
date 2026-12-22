@@ -450,6 +450,64 @@
       }
     }
 
+    /* Sticky Left & Right for PS / RE Harian Matrix */
+    table.psre-daily-table {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    table.psre-daily-table tbody tr.ta-row:hover td {
+      background-color: var(--bg-hover);
+    }
+    table.psre-daily-table .psre-sticky-left {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+      background-color: var(--bg-card);
+      border-right: 1px solid var(--border-color);
+      box-shadow: 4px 0 8px -2px rgba(15, 23, 42, 0.06);
+    }
+    table.psre-daily-table thead th.psre-sticky-left {
+      z-index: 25;
+      background-color: var(--bg-subtle);
+    }
+    table.psre-daily-table tbody tr.psre-sub-row td.psre-sticky-left,
+    table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-left {
+      background-color: var(--bg-subtle);
+    }
+    table.psre-daily-table tbody tr.ta-row:hover td.psre-sticky-left {
+      background-color: var(--bg-hover);
+    }
+    table.psre-daily-table .psre-col-today {
+      background-color: rgba(93, 135, 255, 0.055);
+    }
+    html.dark table.psre-daily-table .psre-col-today {
+      background-color: rgba(93, 135, 255, 0.1);
+    }
+    html.dark table.psre-daily-table .psre-sticky-left {
+      box-shadow: 4px 0 10px -2px rgba(0, 0, 0, 0.35);
+    }
+    @media (min-width: 640px) {
+      table.psre-daily-table .psre-sticky-right {
+        position: sticky;
+        right: 0;
+        z-index: 15;
+        min-width: 92px;
+        background-color: var(--bg-subtle);
+        border-left: 1px solid var(--border-color);
+        box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
+      }
+      table.psre-daily-table thead th.psre-sticky-right {
+        z-index: 25;
+      }
+      table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-right {
+        z-index: 20;
+        background-color: var(--bg-subtle);
+      }
+      html.dark table.psre-daily-table .psre-sticky-right {
+        box-shadow: -4px 0 10px -2px rgba(0, 0, 0, 0.35);
+      }
+    }
+
     /* Pareto Kendala List */
     .pareto-grid-row {
       display: grid;
@@ -1306,6 +1364,43 @@
         </div>
       </div>
 
+      <!-- PS / RE Harian -->
+      <div id="psReDailyCard" class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg tile-green text-[#0fa98c] flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-calendar-days text-xs"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold ta-text-strong leading-tight truncate">PS / RE Harian</h3>
+              <p id="psReDailySubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">Target 86.24%</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="hidden sm:flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>&ge;86.24%</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>&lt;86.24%</span>
+            </div>
+            <div class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold">
+              <button type="button" data-psredmode="both" onclick="setPsReDailyMode('both')"
+                class="psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Ringkas</button>
+              <button type="button" data-psredmode="pct" onclick="setPsReDailyMode('pct')"
+                class="psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">%</button>
+              <button type="button" data-psredmode="count" onclick="setPsReDailyMode('count')"
+                class="psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">PS / RE</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="psre-daily-table w-full text-[11px] tabular-nums">
+            <thead id="psReDailyHead" class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted"></thead>
+            <tbody id="psReDailyBody"></tbody>
+          </table>
+        </div>
+      </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div class="ta-card p-5 lg:col-span-2">
               <div class="mb-2">
@@ -1643,7 +1738,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=63"></script>
+<script src="app.js?v=64"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1756,6 +1851,55 @@
           </thead>
           <tbody id="paretoModalTableBody" class="divide-y ta-border"></tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Detail PS / RE Harian -->
+  <div id="modalPsReDailyDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closePsReDailyModal()"></div>
+    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b ta-border flex items-center justify-between gap-3 ta-subtle shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="psReModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail PS / RE</h3>
+            <span id="psReModalPctBadge" class="px-2 py-0.5 rounded-md text-[10px] font-bold tabular-nums"></span>
+          </div>
+          <p id="psReModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+        </div>
+        <button type="button" onclick="closePsReDailyModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div id="psReModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+        <div class="relative w-full sm:w-64">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+          <input id="psReModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderPsReDailyModalTable()"
+            class="w-full pl-8 pr-3 py-1.5 text-xs ta-input rounded-lg transition" />
+        </div>
+      </div>
+
+      <div class="overflow-auto flex-1">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold">
+            <tr>
+              <th class="py-2.5 px-3 w-10 text-center">No</th>
+              <th class="py-2.5 px-3 min-w-[180px]">SC / Workorder</th>
+              <th class="py-2.5 px-3 min-w-[85px]">SA / STO</th>
+              <th class="py-2.5 px-3 min-w-[125px]">Status</th>
+              <th class="py-2.5 px-3 min-w-[130px]">Created / PS</th>
+              <th class="py-2.5 px-3 min-w-[135px]">Tim / Teknisi</th>
+              <th class="py-2.5 px-3 min-w-[180px]">Kendala / Catatan</th>
+            </tr>
+          </thead>
+          <tbody id="psReModalTableBody" class="divide-y ta-border"></tbody>
+        </table>
+      </div>
+
+      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <span id="psReModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
       </div>
     </div>
   </div>
