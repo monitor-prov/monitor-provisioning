@@ -3982,12 +3982,35 @@ function isKproIndihome(order) {
   return prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
 }
 
-// Parameter KPRO PSB IndiHome (CREATE non-PDA), selaras dengan KPI Provisioning & Pareto Kendala
+// Parameter KPRO PSB IndiHome (CREATE non-PDA), selaras di seluruh komponen Analytics
 function isKproPsbIndihome(order) {
   if (!isKproIndihome(order)) return false;
   const sc = String(order.sc_normalized || order.sc || '').toUpperCase();
   const crm = String(order.crm_order_type || order.crmordertype || order.effective_crm_type || '').toUpperCase();
   return crm === 'CREATE' && !sc.includes('PDA');
+}
+
+function isKproOfficialPs(order) {
+  const st = String(order.status_kpro || order.status_wo || order.raw_status || '').trim().toUpperCase();
+  return st === 'COMPWORK' || st === 'COMPLETE';
+}
+
+function getKproOfficialPsDate(order) {
+  return order.status_date_kpro || order.status_date || order.ps_date_kpro || order.ps_date || null;
+}
+
+function getKproAnalyticsStatus(order) {
+  if (isKproOfficialPs(order)) return 'PS';
+  const kproRaw = String(order.status_kpro || '').trim().toUpperCase();
+  if (kproRaw) {
+    if (['VALSTART', 'INPROGRESS', 'IN_PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'VALCOM'].includes(kproRaw)) return 'OGP';
+    const mapped = FE_STATUS_MAP[kproRaw];
+    if (mapped && mapped !== 'PS') return mapped;
+  }
+  const sysSt = getSystemStatusInfo(order).status;
+  if (sysSt && sysSt !== 'PS') return sysSt;
+  const effSt = getEffectiveStatus(order);
+  return effSt === 'PS' ? 'OPEN' : (effSt || 'OPEN');
 }
 
 function renderOverviewAnalytics() {
@@ -4008,20 +4031,24 @@ function renderOverviewAnalytics() {
     ? `1 ${MONTH_NAMES[selMonth - 1]} ${selYear}`
     : `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}`;
 
-  const ovOrders = allOrders.filter(o => {
-    if (!SA_LIST.includes(getOrderSA(o))) return false;
-    if (!isKproPsbIndihome(o)) return false;
-    const baseStr = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
-      ? getEffectivePsDate(o)
-      : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
-    if (!baseStr) return false;
-    const d = new Date(baseStr);
+  const sourceOrders = allOrders || window.__kawalAllOrdersV40 || [];
+  const inPeriod = (val) => {
+    if (!val) return false;
+    const d = new Date(val);
     return !isNaN(d) && d >= startDate && d <= endDate;
-  });
+  };
 
-  document.getElementById('ovTotalBadge').textContent = ovOrders.length;
-  document.getElementById('ovPsBadge').textContent = ovOrders.filter(o => getEffectiveStatus(o) === 'PS').length;
-  document.getElementById('ovKendalaBadge').textContent = ovOrders.filter(o => getEffectiveStatus(o) === 'KENDALA' || o.kpro_error_code).length;
+  const eligibleBase = sourceOrders.filter(o => KAWAL_V40.saList.includes(getOrderSaV40(o)) && isKproPsbIndihome(o));
+  // RE: basis date_created pada periode berjalan (selaras dengan kolom RE KPI Provisioning)
+  const reOrders = eligibleBase.filter(o => inPeriod(o.date_created));
+  // PS: status resmi COMPWORK/COMPLETE dengan tanggal PS pada periode berjalan (selaras dengan kolom PS KPI Provisioning)
+  const psOrders = eligibleBase.filter(o => isKproOfficialPs(o) && inPeriod(getKproOfficialPsDate(o)));
+
+  const globalPareto = buildGroupedParetoDataV40(reOrders);
+
+  document.getElementById('ovTotalBadge').textContent = reOrders.length;
+  document.getElementById('ovPsBadge').textContent = psOrders.length;
+  document.getElementById('ovKendalaBadge').textContent = globalPareto.totalKendalaOrders;
 
   const dark = isDarkMode();
   const gridColor = dark ? '#2d384e' : '#e5eaef';
@@ -4031,17 +4058,23 @@ function renderOverviewAnalytics() {
 
   try {
     const saNames = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
-    const psData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'PS').length);
-    const openData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'OPEN').length);
-    const kendalaData = saNames.map(sa => ovOrders.filter(o => getOrderSA(o) === sa && getEffectiveStatus(o) === 'KENDALA').length);
+    const psData = saNames.map(sa => psOrders.filter(o => getOrderSaV40(o) === sa).length);
+    const openData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && ['OPEN', 'OGP'].includes(getKproAnalyticsStatus(o))).length);
+    const kendalaData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && getKproAnalyticsStatus(o) === 'KENDALA').length);
+    const batalData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && getKproAnalyticsStatus(o) === 'CANCELED').length);
 
     if (chartSaBar) { chartSaBar.destroy(); chartSaBar = null; }
     chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
       chart: { ...baseChart, type: 'bar', height: 310 },
       theme: { mode: dark ? 'dark' : 'light' },
-      series: [{ name: 'PS', data: psData }, { name: 'Open', data: openData }, { name: 'Kendala', data: kendalaData }],
-      colors: ['#13deb9', '#5d87ff', '#ffae1f'],
-      plotOptions: { bar: { borderRadius: 5, columnWidth: '42%' } },
+      series: [
+        { name: 'PS', data: psData },
+        { name: 'Open', data: openData },
+        { name: 'Kendala', data: kendalaData },
+        { name: 'Batal', data: batalData }
+      ],
+      colors: ['#13deb9', '#5d87ff', '#ffae1f', '#94a3b8'],
+      plotOptions: { bar: { borderRadius: 4, columnWidth: '52%' } },
       dataLabels: { enabled: false },
       xaxis: { categories: saNames, axisBorder: { color: gridColor }, axisTicks: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
@@ -4051,7 +4084,13 @@ function renderOverviewAnalytics() {
     chartSaBar.render();
 
     const statusLabels = ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'];
-    const statusSeries = statusLabels.map(st => ovOrders.filter(o => getEffectiveStatus(o) === st).length);
+    const statusSeries = [
+      psOrders.length,
+      reOrders.filter(o => ['OPEN', 'OGP'].includes(getKproAnalyticsStatus(o))).length,
+      reOrders.filter(o => getKproAnalyticsStatus(o) === 'KENDALA').length,
+      reOrders.filter(o => getKproAnalyticsStatus(o) === 'BELUM PI').length,
+      reOrders.filter(o => getKproAnalyticsStatus(o) === 'CANCELED').length
+    ];
 
     if (chartStatusDonut) { chartStatusDonut.destroy(); chartStatusDonut = null; }
     chartStatusDonut = new ApexCharts(document.querySelector('#chartStatusDonut'), {
@@ -4069,16 +4108,13 @@ function renderOverviewAnalytics() {
 
     if (chartSubErrorPareto) { chartSubErrorPareto.destroy(); chartSubErrorPareto = null; }
     if (chartErrorCodePareto) { chartErrorCodePareto.destroy(); chartErrorCodePareto = null; }
-    renderGlobalParetoV40(ovOrders);
+    renderGlobalParetoV40(reOrders);
   } catch (err) {
     console.error('Chart render error:', err);
   }
-  // Perubahan filter bulan/tahun harus langsung memperbarui KPI dan Pareto.
-  const sourceOrders = allOrders || window.__kawalAllOrdersV40 || [];
   renderSaSummaryMatrixV40(sourceOrders);
-  const periodOrders = getAnalyticsPeriodOrdersV45(sourceOrders);
   renderKpiProvTableV40(sourceOrders);
-  renderSaParetoV40(periodOrders);
+  renderSaParetoV40(reOrders);
 }
 
 // Klik bucket SLA: filter tetap mengikuti tab jenis transaksi yang sedang aktif.
@@ -5266,23 +5302,13 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
     return !isNaN(d) && d >= periodStart && d <= periodEnd;
   };
 
-  const eligibleBase = (orders || []).filter(o => {
-    if (!isKproIndihome(o)) return false;
-    const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
-    const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
-    return crm === 'CREATE' && !sc.includes('PDA');
-  });
+  const eligibleBase = (orders || []).filter(o => isKproPsbIndihome(o));
 
   // RE: berpatokan pada DATECREATED di periode bulan berjalan (STATUS ALL)
   const eligibleCreate = eligibleBase.filter(o => inPeriod(o.date_created));
 
   // PS: berpatokan pada STATUSDATE di periode bulan berjalan, status COMPWORK atau COMPLETE
-  const psOrders = eligibleBase.filter(o => {
-    const st = String(o.status_kpro || o.status_wo || o.raw_status || '').trim().toUpperCase();
-    if (st !== 'COMPWORK' && st !== 'COMPLETE') return false;
-    const psDate = o.status_date_kpro || o.status_date || o.ps_date_kpro || o.ps_date;
-    return inPeriod(psDate);
-  });
+  const psOrders = eligibleBase.filter(o => isKproOfficialPs(o) && inPeriod(getKproOfficialPsDate(o)));
 
   const orderDuration = (o) => {
     const directRaw = o.durasi_tti ?? o.kpi_durasi ?? o.sla_elapsed_hours;
@@ -5639,7 +5665,7 @@ function buildGroupedParetoDataV40(pool) {
   let totalKendalaOrders = 0;
 
   (pool || []).forEach(o => {
-    const effSt = getEffectiveStatus(o);
+    const effSt = getKproAnalyticsStatus(o);
     if (effSt !== 'KENDALA' && effSt !== 'CANCELED') return;
     const err = String(o.kpro_error_code || '').trim();
     const sub = String(o.kpro_suberror_code || '').trim();
@@ -5812,12 +5838,7 @@ function renderSaParetoV40(orders) {
 
   KAWAL_V40.paretoLastSaOrders = orders || [];
 
-  const eligible = (orders || []).filter(o => {
-    const crm = String(o.crm_order_type || o.crmordertype || o.effective_crm_type || '').toUpperCase();
-    const sc = String(o.sc_normalized || o.sc || '').toUpperCase();
-    const product = getOrderProductName(o).toUpperCase();
-    return crm === 'CREATE' && !sc.includes('PDA') && product.includes('INDIHOME');
-  });
+  const eligible = (orders || []).filter(o => isKproPsbIndihome(o));
 
   // Hitung seluruh data 4 SA sekaligus agar skala antar SA benar-benar seragam
   const perSa = KAWAL_V40.saList.map(sa => {
@@ -5973,11 +5994,9 @@ function getAnalyticsPeriodOrdersV45(orders) {
   const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
   const end = new Date(year, month - 1, lastDay, 23, 59, 59, 999);
   return (orders || []).filter(o => {
-    if (!SA_LIST.includes(getOrderSA(o)) || !isKproPsbIndihome(o)) return false;
-    const base = (getEffectiveStatus(o) === 'PS' && getEffectivePsDate(o))
-      ? getEffectivePsDate(o) : (o.date_created || getEffectiveStatusDate(o) || o.updated_at);
-    if (!base) return false;
-    const d = new Date(base);
+    if (!KAWAL_V40.saList.includes(getOrderSaV40(o)) || !isKproPsbIndihome(o)) return false;
+    if (!o.date_created) return false;
+    const d = new Date(o.date_created);
     return !isNaN(d) && d >= start && d <= end;
   });
 }
