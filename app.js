@@ -4074,7 +4074,7 @@ function renderOverviewAnalytics() {
     const psData = saNames.map(sa => psOrders.filter(o => getOrderSaV40(o) === sa).length);
     const openData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && ['OPEN', 'OGP'].includes(getKproAnalyticsStatus(o))).length);
     const kendalaData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && getKproAnalyticsStatus(o) === 'KENDALA').length);
-    const batalData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && getKproAnalyticsStatus(o) === 'CANCELED').length);
+    const canceledData = saNames.map(sa => reOrders.filter(o => getOrderSaV40(o) === sa && getKproAnalyticsStatus(o) === 'CANCELED').length);
 
     if (chartSaBar) { chartSaBar.destroy(); chartSaBar = null; }
     chartSaBar = new ApexCharts(document.querySelector('#chartSaBar'), {
@@ -4084,7 +4084,7 @@ function renderOverviewAnalytics() {
         { name: 'PS', data: psData },
         { name: 'Open', data: openData },
         { name: 'Kendala', data: kendalaData },
-        { name: 'Batal', data: batalData }
+        { name: 'CANCELED', data: canceledData }
       ],
       colors: ['#13deb9', '#5d87ff', '#ffae1f', '#94a3b8'],
       plotOptions: { bar: { borderRadius: 4, columnWidth: '52%' } },
@@ -5311,7 +5311,7 @@ function renderSaSummaryModalChips() {
       cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
       cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
       cKdl > 0 ? chipBtn('KENDALA', 'Kendala', cKdl, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]') : '',
-      cOther > 0 ? chipBtn('OTHER', 'PI / Batal', cOther, 'bg-slate-500 text-white border border-slate-500') : ''
+      cOther > 0 ? chipBtn('OTHER', 'PI / CANCELED', cOther, 'bg-slate-500 text-white border border-slate-500') : ''
     ].join('');
   } else {
     const cPagi = rows.filter(r => r.orderShift === 'PAGI').length;
