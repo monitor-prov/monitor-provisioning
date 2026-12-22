@@ -4956,6 +4956,54 @@ function toggleSaSummaryHideZero() {
   renderSaSummaryMatrixV40(KAWAL_V40.saLastOrders || allOrders || []);
 }
 
+function classifySaSummaryOrderV40(order, start, noon, end) {
+  let dayBucket = classifyDayBucket(order, start, end);
+  const effStatus = getEffectiveStatus(order);
+
+  const crDate = order.date_created ? new Date(order.date_created) : null;
+  const hasValidCr = Boolean(crDate && !isNaN(crDate.getTime()));
+
+  const bkRaw = getEffectiveBookingDate(order);
+  const bkDate = bkRaw ? new Date(bkRaw) : null;
+  const hasValidBk = Boolean(bkDate && !isNaN(bkDate.getTime()));
+
+  const stRaw = getEffectiveStatusDate(order);
+  const stDate = stRaw ? new Date(stRaw) : null;
+  const hasValidSt = Boolean(stDate && !isNaN(stDate.getTime()));
+
+  // Sertakan order carryover aktif (OPEN / OGP) yang dibuat sebelum hari ini dan bukan jadwal masa depan (ORDER H+)
+  if (dayBucket === null && (effStatus === 'OPEN' || effStatus === 'OGP')) {
+    const createdBeforeToday = hasValidCr ? crDate < start : (hasValidBk ? bkDate < start : false);
+    const isFutureBooking = hasValidBk && bkDate > end;
+    if (createdBeforeToday && !isFutureBooking) {
+      dayBucket = effStatus === 'OGP' ? 'OGP' : 'OPEN';
+    }
+  }
+
+  if (dayBucket === null) return null;
+
+  // Order Pagi: order carryover (< 00:00 hari ini) + order hari berjalan < 12:00
+  // Order Siang: order hari berjalan >= 12:00
+  const arrivalDate = hasValidCr ? crDate : (hasValidBk ? bkDate : (hasValidSt ? stDate : null));
+  let isCarryover = false;
+  let orderShift = 'PAGI';
+
+  if (arrivalDate) {
+    if (arrivalDate < start) {
+      isCarryover = true;
+      orderShift = 'PAGI';
+    } else if (arrivalDate < noon) {
+      isCarryover = false;
+      orderShift = 'PAGI';
+    } else {
+      isCarryover = false;
+      orderShift = 'SIANG';
+    }
+  }
+
+  return { dayBucket, orderShift, isCarryover };
+}
+
 function renderSaSummaryMatrixV40(orders) {
   const tbody = document.getElementById('saSummaryMatrixBody');
   const thead = document.getElementById('saSummaryMatrixHead');
@@ -4964,12 +5012,13 @@ function renderSaSummaryMatrixV40(orders) {
 
   KAWAL_V40.saLastOrders = orders || [];
 
+  const makeEmptyCell = () => ({ ord: 0, pagi: 0, siang: 0, ps: 0, ogp: 0, kdl: 0 });
   const stats = {};
   const grand = {};
-  KAWAL_V40.buckets.forEach(b => { grand[b] = { ord: 0, ps: 0, ogp: 0, kdl: 0 }; });
+  KAWAL_V40.buckets.forEach(b => { grand[b] = makeEmptyCell(); });
   KAWAL_V40.saList.forEach(sa => {
     stats[sa] = {};
-    KAWAL_V40.buckets.forEach(b => { stats[sa][b] = { ord: 0, ps: 0, ogp: 0, kdl: 0 }; });
+    KAWAL_V40.buckets.forEach(b => { stats[sa][b] = makeEmptyCell(); });
   });
 
   const now = new Date();
@@ -4977,22 +5026,31 @@ function renderSaSummaryMatrixV40(orders) {
     dateLbl.textContent = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
   }
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
   const matrixRows = [];
 
   (orders || []).forEach(o => {
-    const dayBucket = classifyDayBucket(o, start, end);
-    if (dayBucket === null) return;
+    const cls = classifySaSummaryOrderV40(o, start, noon, end);
+    if (!cls) return;
+    const { dayBucket, orderShift, isCarryover } = cls;
 
     const saPrimary = getOrderSA(o);
     const sa = stats[saPrimary] ? saPrimary : getOrderSaV40(o);
     const b = getPsBucket(o);
     if (!stats[sa] || !stats[sa][b]) return;
 
-    matrixRows.push({ order: o, sa, bucket: b, dayBucket });
+    matrixRows.push({ order: o, sa, bucket: b, dayBucket, orderShift, isCarryover });
 
     stats[sa][b].ord += 1;
     grand[b].ord += 1;
+    if (orderShift === 'SIANG') {
+      stats[sa][b].siang += 1;
+      grand[b].siang += 1;
+    } else {
+      stats[sa][b].pagi += 1;
+      grand[b].pagi += 1;
+    }
     if (dayBucket === 'PS') { stats[sa][b].ps += 1; grand[b].ps += 1; }
     else if (dayBucket === 'OGP') { stats[sa][b].ogp += 1; grand[b].ogp += 1; }
     else if (dayBucket === 'KENDALA') { stats[sa][b].kdl += 1; grand[b].kdl += 1; }
@@ -5022,28 +5080,30 @@ function renderSaSummaryMatrixV40(orders) {
       ? visibleBuckets.map((b, idx) => {
           const meta = SA_BUCKET_META[b] || { label: b, accent: '#5d87ff' };
           const altCls = idx % 2 === 1 ? 'sa-grp-alt' : '';
-          return `<th colspan="3" class="px-2 py-2 text-center border-r border-b ta-border whitespace-nowrap font-bold ${altCls}" style="border-top: 2px solid ${meta.accent}; color: ${meta.accent};">${esc(meta.label)}</th>`;
+          return `<th colspan="4" class="px-2 py-2 text-center border-r border-b ta-border whitespace-nowrap font-bold ${altCls}" style="border-top: 2px solid ${meta.accent}; color: ${meta.accent};">${esc(meta.label)}</th>`;
         }).join('')
       : `<th rowspan="2" class="px-4 py-2.5 text-center font-medium ta-text-muted border-r border-b ta-border normal-case">Semua kategori bernilai 0 hari ini</th>`;
 
     const subHeadersHtml = visibleBuckets.map((b, idx) => {
       const altCls = idx % 2 === 1 ? 'sa-grp-alt' : '';
-      return `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[38px] ${altCls}">Ord</th>` +
-             `<th class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[44px] ${altCls}">PS</th>` +
-             `<th class="px-1.5 py-1.5 text-center font-semibold border-r border-b ta-border min-w-[38px] ${altCls}">Kdl</th>`;
+      return `<th title="Order carryover + order hari ini sebelum 12.00" class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[38px] ${altCls}">Pagi</th>` +
+             `<th title="Order hari ini mulai 12.00 ke atas" class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[38px] ${altCls}">Siang</th>` +
+             `<th title="PS selesai (+N OGP)" class="px-1.5 py-1.5 text-center font-semibold border-b ta-border min-w-[44px] ${altCls}">PS</th>` +
+             `<th title="Kendala hari ini" class="px-1.5 py-1.5 text-center font-semibold border-r border-b ta-border min-w-[38px] ${altCls}">Kdl</th>`;
     }).join('');
 
     thead.innerHTML = `
       <tr>
         <th rowspan="2" class="sa-sticky-left px-4 py-2.5 text-left font-bold border-b ta-border min-w-[148px] ta-text-strong">Service Area</th>
         ${groupHeadersHtml}
-        <th colspan="3" class="sa-sticky-tot-head px-2 py-2 text-center font-bold ta-text-strong border-b ta-border border-t-2 border-t-slate-400 whitespace-nowrap">${totalColLabel}</th>
+        <th colspan="4" class="sa-sticky-tot-head px-2 py-2 text-center font-bold ta-text-strong border-b ta-border border-t-2 border-t-slate-400 whitespace-nowrap">${totalColLabel}</th>
       </tr>
       <tr class="text-[9.5px]">
         ${subHeadersHtml}
-        <th class="sa-sticky-tot-ord px-1.5 py-1.5 text-center font-semibold border-b ta-border">Ord</th>
-        <th class="sa-sticky-tot-ps px-1.5 py-1.5 text-center font-semibold border-b ta-border">PS</th>
-        <th class="sa-sticky-tot-kdl px-1.5 py-1.5 text-center font-semibold border-b ta-border">Kdl</th>
+        <th title="Order carryover + order hari ini sebelum 12.00" class="sa-sticky-tot-pagi px-1 py-1.5 text-center font-semibold border-b ta-border">Pagi</th>
+        <th title="Order hari ini mulai 12.00 ke atas" class="sa-sticky-tot-siang px-1 py-1.5 text-center font-semibold border-b ta-border">Siang</th>
+        <th title="PS selesai (+N OGP)" class="sa-sticky-tot-ps px-1 py-1.5 text-center font-semibold border-b ta-border">PS</th>
+        <th title="Kendala hari ini" class="sa-sticky-tot-kdl px-1 py-1.5 text-center font-semibold border-b ta-border">Kdl</th>
       </tr>`;
   }
 
@@ -5057,13 +5117,18 @@ function renderSaSummaryMatrixV40(orders) {
     const padY = isGrandRow ? 'py-2.5' : 'py-2';
     const topBorder = isGrandRow ? 'border-t-2' : '';
     const altCls = (!isTotalCol && isAlt) ? 'sa-grp-alt' : '';
-    const ordColCls = isTotalCol ? 'sa-sticky-tot-ord' : '';
+    const pagiColCls = isTotalCol ? 'sa-sticky-tot-pagi' : '';
+    const siangColCls = isTotalCol ? 'sa-sticky-tot-siang' : '';
     const psColCls = isTotalCol ? 'sa-sticky-tot-ps' : '';
     const kdlColCls = isTotalCol ? 'sa-sticky-tot-kdl' : 'border-r ta-border';
     const strongCls = (isTotalCol || isGrandRow) ? 'font-bold' : 'font-semibold';
 
-    const ordBtn = c.ord > 0
-      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','ord')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.ord} order" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded ta-text-strong hover:bg-[#5d87ff]/12 hover:text-[#5d87ff] ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.ord}</button>`
+    const pagiBtn = c.pagi > 0
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','pagi')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.pagi} order pagi (carryover + &lt;12.00)" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded ta-text-strong hover:bg-[#5d87ff]/12 hover:text-[#5d87ff] ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.pagi}</button>`
+      : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
+
+    const siangBtn = c.siang > 0
+      ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','siang')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.siang} order siang (&ge;12.00)" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[#0e88c2] hover:bg-[#49beff]/15 ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.siang}</button>`
       : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
     const psTotal = (c.ps || 0) + (c.ogp || 0);
@@ -5081,16 +5146,17 @@ function renderSaSummaryMatrixV40(orders) {
       ? `<button type="button" onclick="openSaSummaryModal('${saArg}','${bArg}','kdl')" title="${esc(saLbl)} • ${esc(bLbl)}: ${c.kdl} kendala" class="inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded text-[#d98a00] hover:bg-[#ffae1f]/15 ${strongCls} text-[11px] transition cursor-pointer tabular-nums">${c.kdl}</button>`
       : `<span class="ta-text-muted opacity-30 text-[11px] tabular-nums">0</span>`;
 
-    return `<td class="${ordColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${ordBtn}</td>` +
+    return `<td class="${pagiColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${pagiBtn}</td>` +
+           `<td class="${siangColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${siangBtn}</td>` +
            `<td class="${psColCls} ${altCls} ${topBorder} px-1 ${padY} text-center whitespace-nowrap border-b ta-border">${psBtn}</td>` +
            `<td class="${kdlColCls} ${altCls} ${topBorder} px-1 ${padY} text-center border-b ta-border">${kdlBtn}</td>`;
   };
 
   let rowsHtml = KAWAL_V40.saList.map((sa, saIdx) => {
-    let tOrd = 0, tPs = 0, tOgp = 0, tKdl = 0;
+    const t = makeEmptyCell();
     groupBuckets.forEach(b => {
       const c = stats[sa][b];
-      tOrd += c.ord; tPs += c.ps; tOgp += c.ogp; tKdl += c.kdl;
+      t.ord += c.ord; t.pagi += c.pagi; t.siang += c.siang; t.ps += c.ps; t.ogp += c.ogp; t.kdl += c.kdl;
     });
     const cols = visibleBuckets.length > 0
       ? visibleBuckets.map((b, idx) => cellHtml(stats[sa][b], sa, b, { isAlt: idx % 2 === 1 })).join('')
@@ -5099,14 +5165,14 @@ function renderSaSummaryMatrixV40(orders) {
     return `<tr class="ta-row transition-colors">
       <td class="sa-sticky-left px-4 py-2 font-semibold ta-text-strong whitespace-nowrap border-b ta-border">${sa}</td>
       ${cols}
-      ${cellHtml({ ord: tOrd, ps: tPs, ogp: tOgp, kdl: tKdl }, sa, totalBucketKey, { isTotalCol: true })}
+      ${cellHtml(t, sa, totalBucketKey, { isTotalCol: true })}
     </tr>`;
   }).join('');
 
-  let gOrd = 0, gPs = 0, gOgp = 0, gKdl = 0;
+  const g = makeEmptyCell();
   groupBuckets.forEach(b => {
     const c = grand[b];
-    gOrd += c.ord; gPs += c.ps; gOgp += c.ogp; gKdl += c.kdl;
+    g.ord += c.ord; g.pagi += c.pagi; g.siang += c.siang; g.ps += c.ps; g.ogp += c.ogp; g.kdl += c.kdl;
   });
   const gCols = visibleBuckets.length > 0
     ? visibleBuckets.map((b, idx) => cellHtml(grand[b], 'ALL', b, { isGrandRow: true, isAlt: idx % 2 === 1 })).join('')
@@ -5115,7 +5181,7 @@ function renderSaSummaryMatrixV40(orders) {
   rowsHtml += `<tr class="sa-total-row ta-subtle font-bold">
     <td class="sa-sticky-left px-4 py-2.5 border-t-2 border-b ta-border ta-text-strong whitespace-nowrap">${isFilteredGroup ? totalColLabel : 'TOTAL BRANCH'}</td>
     ${gCols}
-    ${cellHtml({ ord: gOrd, ps: gPs, ogp: gOgp, kdl: gKdl }, 'ALL', totalBucketKey, { isTotalCol: true, isGrandRow: true })}
+    ${cellHtml(g, 'ALL', totalBucketKey, { isTotalCol: true, isGrandRow: true })}
   </tr>`;
 
   tbody.innerHTML = rowsHtml;
@@ -5135,6 +5201,8 @@ function openSaSummaryModal(saKey, bucketKey, metricType) {
     } else if (bucketKey !== 'ALL' && item.bucket !== bucketKey) {
       return false;
     }
+    if (metricType === 'pagi') return item.orderShift === 'PAGI';
+    if (metricType === 'siang') return item.orderShift === 'SIANG';
     if (metricType === 'ps') return item.dayBucket === 'PS' || item.dayBucket === 'OGP';
     if (metricType === 'kdl') return item.dayBucket === 'KENDALA';
     return true;
@@ -5163,13 +5231,25 @@ function openSaSummaryModal(saKey, bucketKey, metricType) {
   if (titleEl) titleEl.textContent = `${saLabel} • ${bLabel}`;
 
   const todayStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-  if (subEl) subEl.textContent = `Hari ini (${todayStr}) • ${matched.length} order`;
+  if (subEl) {
+    if (metricType === 'pagi') {
+      const cCarry = matched.filter(r => r.isCarryover).length;
+      const cHi = matched.length - cCarry;
+      subEl.textContent = `Hari ini (${todayStr}) • ${matched.length} order (Carryover: ${cCarry} • HI <12.00: ${cHi})`;
+    } else if (metricType === 'siang') {
+      subEl.textContent = `Hari ini (${todayStr}) • ${matched.length} order (HI ≥12.00)`;
+    } else {
+      subEl.textContent = `Hari ini (${todayStr}) • ${matched.length} order`;
+    }
+  }
 
   if (badgeEl) {
     const badgeMap = {
-      ord: { txt: 'Order', cls: 'tile-blue text-[#5d87ff]' },
-      ps:  { txt: 'PS & OGP', cls: 'tile-green text-[#0fa98c]' },
-      kdl: { txt: 'Kendala', cls: 'tile-amber text-[#d98a00]' }
+      pagi:  { txt: 'Order Pagi', cls: 'tile-blue text-[#5d87ff]' },
+      siang: { txt: 'Order Siang', cls: 'tile-cyan text-[#0e88c2]' },
+      ord:   { txt: 'Order', cls: 'tile-blue text-[#5d87ff]' },
+      ps:    { txt: 'PS & OGP', cls: 'tile-green text-[#0fa98c]' },
+      kdl:   { txt: 'Kendala', cls: 'tile-amber text-[#d98a00]' }
     };
     const cfg = badgeMap[metricType] || badgeMap.ord;
     badgeEl.textContent = cfg.txt;
@@ -5212,7 +5292,9 @@ function renderSaSummaryModalChips() {
       chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
       chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]')
     ].join('');
-  } else if (metric === 'ord') {
+  } else if (metric === 'pagi' || metric === 'siang' || metric === 'ord') {
+    const cCarry = rows.filter(r => r.isCarryover).length;
+    const cHiPagi = rows.filter(r => !r.isCarryover && r.orderShift === 'PAGI').length;
     const cPs = rows.filter(r => r.dayBucket === 'PS').length;
     const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
     const cOpen = rows.filter(r => r.dayBucket === 'OPEN').length;
@@ -5220,6 +5302,8 @@ function renderSaSummaryModalChips() {
     const cOther = rows.filter(r => r.dayBucket === 'OTHER').length;
     host.innerHTML = [
       chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      (metric === 'pagi' && cCarry > 0) ? chipBtn('CARRYOVER', 'Carryover', cCarry, 'bg-amber-500 text-white border border-amber-500') : '',
+      (metric === 'pagi' && cHiPagi > 0) ? chipBtn('HI_PAGI', 'HI <12.00', cHiPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
       cPs > 0 ? chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]') : '',
       cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
       cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
@@ -5227,7 +5311,13 @@ function renderSaSummaryModalChips() {
       cOther > 0 ? chipBtn('OTHER', 'PI / Batal', cOther, 'bg-slate-500 text-white border border-slate-500') : ''
     ].join('');
   } else {
-    host.innerHTML = `<span class="px-2.5 py-1 rounded-md tile-amber text-[#d98a00] text-[11px] font-semibold tabular-nums">Kendala (${rows.length})</span>`;
+    const cPagi = rows.filter(r => r.orderShift === 'PAGI').length;
+    const cSiang = rows.filter(r => r.orderShift === 'SIANG').length;
+    host.innerHTML = [
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]'),
+      cPagi > 0 ? chipBtn('SHIFT_PAGI', 'Pagi', cPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
+      cSiang > 0 ? chipBtn('SHIFT_SIANG', 'Siang', cSiang, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : ''
+    ].join('');
   }
 }
 
@@ -5240,11 +5330,22 @@ function renderSaSummaryModalTable() {
   const q = (document.getElementById('saModalSearch')?.value || '').trim().toLowerCase();
 
   const filtered = rows.filter(item => {
-    if (subFilter !== 'ALL' && item.dayBucket !== subFilter) return false;
+    if (subFilter === 'CARRYOVER') {
+      if (!item.isCarryover) return false;
+    } else if (subFilter === 'HI_PAGI') {
+      if (item.isCarryover || item.orderShift !== 'PAGI') return false;
+    } else if (subFilter === 'SHIFT_PAGI') {
+      if (item.orderShift !== 'PAGI') return false;
+    } else if (subFilter === 'SHIFT_SIANG') {
+      if (item.orderShift !== 'SIANG') return false;
+    } else if (subFilter !== 'ALL' && item.dayBucket !== subFilter) {
+      return false;
+    }
     if (!q) return true;
     const o = item.order;
     const hay = [
       o.sc_normalized, o.customer_name, o.workzone, item.sa, item.bucket,
+      item.orderShift, item.isCarryover ? 'carryover' : 'hi',
       getOrderProductName(o), o.package_name, getOrderTeamName(o), o.teknisi_nama,
       o.kpro_error_code, o.kpro_suberror_code, o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short,
       getSlaPriority(o).bucket
@@ -5266,12 +5367,20 @@ function renderSaSummaryModalTable() {
     const teamName = getOrderTeamName(o);
     const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || o.detail_kendala_manual || o.keterangan_manual || '';
     const errLabel = o.kpro_suberror_code || o.kpro_error_code || o.xpro_suberror || o.kendala_sub || '';
+    const shiftPill = item.isCarryover
+      ? '<span class="px-1 py-[0.5px] rounded tile-amber text-[#d98a00] font-sans font-semibold text-[9px]">Carryover</span>'
+      : (item.orderShift === 'SIANG'
+          ? '<span class="px-1 py-[0.5px] rounded tile-cyan text-[#0e88c2] font-sans font-semibold text-[9px]">Siang</span>'
+          : '<span class="px-1 py-[0.5px] rounded tile-blue text-[#5d87ff] font-sans font-semibold text-[9px]">Pagi</span>');
 
     return `<tr class="ta-row align-top transition-colors">
       <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
       <td class="py-2.5 px-3">
         <div class="font-mono font-semibold ta-text-strong">${scSafe}</div>
         <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+        <div class="text-[9.5px] ta-text-muted font-mono mt-0.5 flex items-center gap-1.5 flex-wrap tabular-nums">
+          <span>Cr: ${fmtDate(o.date_created)}</span>${shiftPill}
+        </div>
       </td>
       <td class="py-2.5 px-3">
         <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
