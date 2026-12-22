@@ -916,7 +916,7 @@ let activeEditTeamId = null;
 let fpDateRange = null, fpPsDateManual = null, fpRosterDate = null, fpTaDateRange = null;
 
 // Charts
-let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null, chartTeamBar = null;
+let chartSaBar = null, chartStatusDonut = null, chartErrorCodePareto = null, chartSubErrorPareto = null, chartTeamBar = null, chartPsReDaily = null;
 
 // ==================== TEAM & ROSTER HELPERS (O(1) CACHED) ====================
 function getTeamMembersList(timId) {
@@ -5638,9 +5638,28 @@ const PS_RE_DAILY_TARGET = 86.24;
 const DAY_SHORT_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 KAWAL_V40.psReDailyMode = 'both'; // 'both' | 'pct' | 'count'
+KAWAL_V40.psReDailyShowChart = true;
 KAWAL_V40.psReDailyExpandedSa = {};
 KAWAL_V40.psReDailyCache = null;
 KAWAL_V40.psReModalState = { title: '', pctText: '', meetsTarget: true, tab: 'ps', psRows: [], reRows: [] };
+
+function togglePsReDailyChart() {
+  KAWAL_V40.psReDailyShowChart = !KAWAL_V40.psReDailyShowChart;
+  const wrap = document.getElementById('psReDailyChartWrap');
+  const btn = document.getElementById('btnPsReToggleChart');
+  if (wrap) wrap.classList.toggle('hidden', !KAWAL_V40.psReDailyShowChart);
+  if (btn) {
+    btn.className = KAWAL_V40.psReDailyShowChart
+      ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#5d87ff] bg-[#5d87ff]/15 text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer'
+      : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ta-border ta-subtle ta-text-muted hover:border-[#5d87ff] hover:text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer';
+  }
+  if (KAWAL_V40.psReDailyShowChart) {
+    renderPsReDailyChartV40();
+  } else if (chartPsReDaily) {
+    chartPsReDaily.destroy();
+    chartPsReDaily = null;
+  }
+}
 
 function setPsReDailyMode(mode) {
   KAWAL_V40.psReDailyMode = ['both', 'pct', 'count'].includes(mode) ? mode : 'both';
@@ -5650,15 +5669,204 @@ function setPsReDailyMode(mode) {
       ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
       : 'psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
-  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || []);
+  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || [], { skipChart: true });
 }
 
 function togglePsReDailySa(sa) {
   KAWAL_V40.psReDailyExpandedSa[sa] = !KAWAL_V40.psReDailyExpandedSa[sa];
-  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || []);
+  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || [], { skipChart: true });
 }
 
-function renderPsReDailyTableV40(orders) {
+function renderPsReDailyChartV40() {
+  if (typeof ApexCharts === 'undefined') return;
+  const host = document.getElementById('chartPsReDaily');
+  const wrap = document.getElementById('psReDailyChartWrap');
+  const cache = KAWAL_V40.psReDailyCache;
+  if (!host || !cache) return;
+  if (!KAWAL_V40.psReDailyShowChart) {
+    if (wrap) wrap.classList.add('hidden');
+    return;
+  }
+  if (wrap) wrap.classList.remove('hidden');
+
+  const { selYear, selMonth, endDay, monthName, saBuckets, branchBucket } = cache;
+  const categories = [];
+  for (let d = 1; d <= endDay; d++) {
+    categories.push(String(d).padStart(2, '0'));
+  }
+
+  const seriesMeta = [
+    { name: 'BRANCH PEKALONGAN', scopeType: 'BRANCH', scopeKey: 'BRANCH', bucket: branchBucket },
+    { name: 'SA PEKALONGAN',     scopeType: 'SA',     scopeKey: 'SA PEKALONGAN', bucket: saBuckets['SA PEKALONGAN'] },
+    { name: 'SA PEMALANG',       scopeType: 'SA',     scopeKey: 'SA PEMALANG',   bucket: saBuckets['SA PEMALANG'] },
+    { name: 'SA TEGAL',          scopeType: 'SA',     scopeKey: 'SA TEGAL',      bucket: saBuckets['SA TEGAL'] },
+    { name: 'SA BREBES',         scopeType: 'SA',     scopeKey: 'SA BREBES',     bucket: saBuckets['SA BREBES'] }
+  ];
+
+  const allNumeric = [];
+  const series = seriesMeta.map(m => {
+    const data = [];
+    for (let d = 1; d <= endDay; d++) {
+      const dayObj = m.bucket?.days[d];
+      const psCnt = dayObj ? dayObj.ps.length : 0;
+      const reCnt = dayObj ? dayObj.re.length : 0;
+      if (reCnt > 0) {
+        const val = Number(((psCnt / reCnt) * 100).toFixed(1));
+        data.push(val);
+        allNumeric.push(val);
+      } else {
+        data.push(null);
+      }
+    }
+    return { name: m.name, data };
+  });
+
+  const minVal = allNumeric.length ? Math.min(...allNumeric, PS_RE_DAILY_TARGET) : 0;
+  const maxVal = allNumeric.length ? Math.max(...allNumeric, PS_RE_DAILY_TARGET) : 100;
+  const yMin = allNumeric.length ? Math.max(0, Math.floor((minVal - 10) / 10) * 10) : 0;
+  const yMax = allNumeric.length ? Math.ceil((maxVal + 10) / 10) * 10 : 100;
+
+  const dark = isDarkMode();
+  const gridColor = dark ? '#2d384e' : '#e5eaef';
+  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+  const branchColor = dark ? '#f8fafc' : '#111c2d';
+  const colors = [branchColor, '#5d87ff', '#f59e0b', '#10b981', '#8b5cf6'];
+  const monthShort = monthName.slice(0, 3);
+
+  if (chartPsReDaily) {
+    chartPsReDaily.destroy();
+    chartPsReDaily = null;
+  }
+
+  chartPsReDaily = new ApexCharts(host, {
+    chart: {
+      type: 'line',
+      height: 245,
+      fontFamily: 'Plus Jakarta Sans, sans-serif',
+      foreColor,
+      toolbar: { show: false },
+      zoom: { enabled: false },
+      animations: { enabled: true, speed: 280 },
+      events: {
+        markerClick: (_event, _chartContext, cfg) => {
+          if (cfg.dataPointIndex < 0 || cfg.seriesIndex < 0) return;
+          const m = seriesMeta[cfg.seriesIndex];
+          if (!m) return;
+          openPsReDailyModal(m.scopeType, m.scopeKey, cfg.dataPointIndex + 1);
+        }
+      }
+    },
+    theme: { mode: dark ? 'dark' : 'light' },
+    series,
+    colors,
+    stroke: {
+      width: [3, 1.8, 1.8, 1.8, 1.8],
+      curve: 'straight'
+    },
+    markers: {
+      size: [3.5, 0, 0, 0, 0],
+      strokeWidth: 1.5,
+      strokeColors: dark ? '#1f2737' : '#ffffff',
+      hover: { size: 5 }
+    },
+    dataLabels: { enabled: false },
+    xaxis: {
+      categories,
+      axisBorder: { color: gridColor },
+      axisTicks: { color: gridColor },
+      labels: { style: { fontSize: '10px' } },
+      tooltip: { enabled: false }
+    },
+    yaxis: {
+      min: yMin,
+      max: yMax,
+      tickAmount: 4,
+      labels: {
+        style: { fontSize: '10px' },
+        formatter: (v) => `${Math.round(v)}%`
+      }
+    },
+    annotations: {
+      yaxis: [{
+        y: PS_RE_DAILY_TARGET,
+        borderColor: '#f43f5e',
+        strokeDashArray: 4,
+        borderWidth: 1.5,
+        label: {
+          borderColor: '#f43f5e',
+          offsetX: -4,
+          offsetY: -4,
+          style: {
+            color: '#ffffff',
+            background: '#f43f5e',
+            fontSize: '9.5px',
+            fontWeight: 700,
+            padding: { left: 6, right: 6, top: 2, bottom: 2 }
+          },
+          text: `Target ${PS_RE_DAILY_TARGET}%`
+        }
+      }]
+    },
+    grid: {
+      borderColor: gridColor,
+      strokeDashArray: 4,
+      padding: { top: 4, right: 12, bottom: 0, left: 6 }
+    },
+    legend: {
+      position: 'top',
+      horizontalAlign: 'left',
+      fontSize: '11px',
+      fontWeight: 600,
+      markers: { width: 10, height: 3, radius: 2 },
+      itemMargin: { horizontal: 10, vertical: 2 }
+    },
+    tooltip: {
+      shared: true,
+      intersect: false,
+      custom: ({ dataPointIndex, w }) => {
+        const dayNum = dataPointIndex + 1;
+        const collapsed = new Set(w?.globals?.collapsedSeriesIndices || []);
+        const rowsHtml = seriesMeta.map((m, idx) => {
+          if (collapsed.has(idx)) return '';
+          const dayObj = m.bucket?.days[dayNum];
+          const psCnt = dayObj ? dayObj.ps.length : 0;
+          const reCnt = dayObj ? dayObj.re.length : 0;
+          const pctStr = reCnt > 0
+            ? `${((psCnt / reCnt) * 100).toFixed(1)}%`
+            : (psCnt > 0 ? '>100%' : '—');
+          const meets = reCnt > 0 ? ((psCnt / reCnt) * 100) >= PS_RE_DAILY_TARGET : psCnt > 0;
+          const valColor = (psCnt === 0 && reCnt === 0)
+            ? 'var(--text-muted)'
+            : (meets ? '#0fa98c' : '#f43f5e');
+          const isBranch = idx === 0;
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:2px 0;${isBranch ? 'font-weight:700;padding-bottom:4px;margin-bottom:3px;border-bottom:1px solid var(--border-color);' : 'font-weight:500;'}">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:var(--text-strong);">
+              <span style="width:8px;height:8px;border-radius:99px;background:${colors[idx]};display:inline-block;flex-shrink:0;"></span>
+              <span>${esc(m.name)}</span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;">
+              <span style="color:${valColor};font-weight:700;">${pctStr}</span>
+              <span style="color:var(--text-muted);font-size:10px;min-width:38px;text-align:right;">${psCnt}/${reCnt}</span>
+            </span>
+          </div>`;
+        }).join('');
+
+        return `<div style="background:var(--bg-card);border:1px solid var(--border-input);border-radius:8px;padding:8px 11px;font-size:11px;box-shadow:0 8px 20px rgba(0,0,0,0.16);min-width:225px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border-color);">
+            <span style="font-weight:700;color:var(--text-strong);">${String(dayNum).padStart(2, '0')} ${esc(monthShort)} ${selYear}</span>
+            <span style="font-size:10px;color:#f43f5e;font-weight:600;">Target ${PS_RE_DAILY_TARGET}%</span>
+          </div>
+          ${rowsHtml}
+        </div>`;
+      }
+    },
+    noData: { text: 'Tidak ada data', style: { color: foreColor } }
+  });
+
+  chartPsReDaily.render();
+}
+
+function renderPsReDailyTableV40(orders, options = {}) {
   const thead = document.getElementById('psReDailyHead');
   const tbody = document.getElementById('psReDailyBody');
   const subEl = document.getElementById('psReDailySubtitle');
@@ -5906,6 +6114,9 @@ function renderPsReDailyTableV40(orders) {
   </tr>`;
 
   tbody.innerHTML = bodyHtml;
+  if (!options.skipChart) {
+    renderPsReDailyChartV40();
+  }
 }
 
 function openPsReDailyModal(scopeType, scopeKey, dayNum) {
@@ -6724,6 +6935,8 @@ window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
 window.applySlaBucketFilter = applySlaBucketFilter;
 window.toggleKpiSaV40 = toggleKpiSaV40;
 window.renderPsReDailyTableV40 = renderPsReDailyTableV40;
+window.renderPsReDailyChartV40 = renderPsReDailyChartV40;
+window.togglePsReDailyChart = togglePsReDailyChart;
 window.setPsReDailyMode = setPsReDailyMode;
 window.togglePsReDailySa = togglePsReDailySa;
 window.openPsReDailyModal = openPsReDailyModal;

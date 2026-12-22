@@ -1377,11 +1377,17 @@
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="hidden sm:flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="hidden md:flex items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>&ge;86.24%</span>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>&lt;86.24%</span>
             </div>
+            <button type="button" id="btnPsReToggleChart" onclick="togglePsReDailyChart()"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#5d87ff] bg-[#5d87ff]/15 text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer"
+              title="Tampilkan / sembunyikan grafik">
+              <i class="fa-solid fa-chart-line text-[10px]"></i>
+              <span>Grafik</span>
+            </button>
             <div class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold">
               <button type="button" data-psredmode="both" onclick="setPsReDailyMode('both')"
                 class="psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Ringkas</button>
@@ -1391,6 +1397,10 @@
                 class="psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">PS / RE</button>
             </div>
           </div>
+        </div>
+
+        <div id="psReDailyChartWrap" class="px-4 pt-3 pb-1 border-b ta-border">
+          <div id="chartPsReDaily" class="w-full min-h-[245px]"></div>
         </div>
 
         <div class="overflow-x-auto">
@@ -1738,7 +1748,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=65"></script>
+<script src="app.js?v=66"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
