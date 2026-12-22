@@ -3974,7 +3974,7 @@ async function deleteTeam(id) {
   }
 }
 
-// ==================== ANALYTICS OVERVIEW (KPRO INDIHOME MTD H-1 — 4 SERVICE AREA) ====================
+// ==================== ANALYTICS OVERVIEW (KPRO INDIHOME — 4 SERVICE AREA) ====================
 function isKproIndihome(order) {
   if (isOrbitOrder(order)) return false;
   const prod = getOrderProductName(order).toUpperCase();
@@ -3998,13 +3998,15 @@ function renderOverviewAnalytics() {
 
   const isCurrentMonthYear = (selYear === now.getFullYear() && selMonth === (now.getMonth() + 1));
   const lastDayOfSelMonth = new Date(selYear, selMonth, 0).getDate();
-  const endDay = isCurrentMonthYear ? Math.max(1, now.getDate() - 1) : lastDayOfSelMonth;
+  const endDay = isCurrentMonthYear ? now.getDate() : lastDayOfSelMonth;
 
   const startDate = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
   const endDate = new Date(selYear, selMonth - 1, endDay, 23, 59, 59, 999);
 
   const lbl = document.getElementById('analyticsPeriodLabel');
-  if (lbl) lbl.textContent = `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}` + (isCurrentMonthYear ? ' (MTD H-1)' : '');
+  if (lbl) lbl.textContent = endDay === 1
+    ? `1 ${MONTH_NAMES[selMonth - 1]} ${selYear}`
+    : `1 – ${endDay} ${MONTH_NAMES[selMonth - 1]} ${selYear}`;
 
   const ovOrders = allOrders.filter(o => {
     if (!SA_LIST.includes(getOrderSA(o))) return false;
@@ -5375,7 +5377,7 @@ function renderKpiProvTableV40(orders) {
   const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
   const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
   const isCurMonth = selYear === now.getFullYear() && selMonth === (now.getMonth() + 1);
-  const lastDay = isCurMonth ? Math.max(1, now.getDate() - 1) : new Date(selYear, selMonth, 0).getDate();
+  const lastDay = isCurMonth ? now.getDate() : new Date(selYear, selMonth, 0).getDate();
   const periodStart = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
   const periodEnd = new Date(selYear, selMonth - 1, lastDay, 23, 59, 59, 999);
   const reportMonthKey = `${selYear}-${String(selMonth).padStart(2,'0')}`;
@@ -5967,7 +5969,7 @@ function getAnalyticsPeriodOrdersV45(orders) {
   const year = Number(tsOvYear?.getValue() || now.getFullYear());
   const month = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
   const current = year === now.getFullYear() && month === now.getMonth() + 1;
-  const lastDay = current ? Math.max(1, now.getDate() - 1) : new Date(year, month, 0).getDate();
+  const lastDay = current ? now.getDate() : new Date(year, month, 0).getDate();
   const start = new Date(year, month - 1, 1, 0, 0, 0, 0);
   const end = new Date(year, month - 1, lastDay, 23, 59, 59, 999);
   return (orders || []).filter(o => {
