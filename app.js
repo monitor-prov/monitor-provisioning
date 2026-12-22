@@ -322,7 +322,7 @@ function getLatestWoStatus(order) {
   };
 }
 
-// Resolusi Status dari File Resmi: BIMA (WO terakhir non-canceled) / KPRO / XPRO
+// Resolusi Status Sistem: BIMA sebagai sumber utama; KPRO & XPRO sebagai pendukung saat upload BIMA tertunda.
 function getSystemStatusInfo(order) {
   const woLatest = getLatestWoStatus(order);
   const bimaStatus = (woLatest && woLatest.total > 1)
@@ -335,53 +335,56 @@ function getSystemStatusInfo(order) {
   const xproMapped = xproRaw
     ? (FE_STATUS_MAP[xproRaw] || xproRaw)
     : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
-  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || Boolean(order.ps_date_xpro);
+  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || (!xproMapped && !xproKelompok && Boolean(order.ps_date_xpro));
   const xproIsCanceled = xproMapped === 'CANCELED' || xproKelompok === 'CANCEL' || xproKelompok === 'REVOKE' || xproKelompok === 'REJECT_FCC';
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
   const kproRaw = String(order.status_kpro || '').toUpperCase();
   const kproMapped = kproRaw ? (['VALSTART', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
-  const kproIsPs = kproMapped === 'PS' || Boolean(order.ps_date_kpro);
+  const kproIsPs = kproMapped === 'PS' || (!kproMapped && Boolean(order.ps_date_kpro));
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
-  // Jika BIMA dan KPRO sama-sama OGP (mis. VALSTART), status global tetap OGP terlepas dari tanggal update
-  const bimaIsOgp = bimaStatus === 'OGP';
-  const kproIsOgp = kproMapped === 'OGP';
-  if (bimaIsOgp && kproIsOgp && !xproIsPs && !xproIsCanceled) {
-    return { status: 'OGP', source: 'KPRO' };
-  }
+  const kproStrictlyNewer = Boolean(kproMapped && (!bimaMs || kproMs > bimaMs));
+  const xproStrictlyNewer = Boolean(xproMapped && (!bimaMs || xproMs > bimaMs));
 
-  // Jika ada data KPRO/XPRO yang lebih baru dari BIMA (atau BIMA tidak punya status_date),
-  // jangan biarkan ps_date_kpro / ps_date_xpro lama memaksa status menjadi PS jika status
-  // KPRO/XPRO terbaru sudah kembali ke non-PS (mis. VALSTART / OGP).
-  const hasKpro = Boolean(kproMapped || order.ps_date_kpro);
-  const hasXpro = Boolean(xproMapped || order.ps_date_xpro);
-  const kproFresh = hasKpro && (!order.status_date || kproMs >= bimaMs);
-  const xproFresh = hasXpro && (!order.status_date || xproMs >= bimaMs);
-
+  // 1. Jika BIMA belum memiliki status_date, gunakan BIMA bila sudah PS lalu pendukung KPRO/XPRO
   if (!order.status_date) {
+    if (bimaStatus === 'PS') return { status: 'PS', source: 'BIMA' };
+    if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
+    if (xproIsPs) return { status: 'PS', source: 'XPRO' };
     if (kproMapped && kproMs >= xproMs) return { status: kproMapped, source: 'KPRO' };
     if (xproMapped) return { status: xproMapped, source: 'XPRO' };
-    if (order.ps_date_kpro) return { status: 'PS', source: 'KPRO' };
-    if (order.ps_date_xpro) return { status: 'PS', source: 'XPRO' };
+    return { status: bimaStatus, source: 'BIMA' };
   }
 
-  // 1. Prioritas tertinggi: PS dari file resmi (hanya jika tidak tertimpa update KPRO/XPRO yang lebih baru)
-  if (bimaStatus === 'PS' && !kproFresh && !xproFresh) return { status: 'PS', source: 'BIMA' };
-  if (kproIsPs && (!xproIsPs || kproMs >= xproMs) && (!xproFresh || xproIsPs)) return { status: 'PS', source: 'KPRO' };
-  if (xproIsPs && (!kproFresh || kproIsPs)) return { status: 'PS', source: 'XPRO' };
+  // 2. BIMA utama untuk PS (KPRO/XPRO hanya menimpa jika punya update non-PS yang secara ketat lebih baru)
+  if (bimaStatus === 'PS') {
+    const kproReopened = kproStrictlyNewer && !kproIsPs;
+    const xproReopened = xproStrictlyNewer && !xproIsPs;
+    if (kproReopened && (!xproReopened || kproMs >= xproMs)) return { status: kproMapped, source: 'KPRO' };
+    if (xproReopened) return { status: xproMapped, source: 'XPRO' };
+    return { status: 'PS', source: 'BIMA' };
+  }
 
-  // 2. Prioritas terminal kedua: CANCELED / REVOKE (mengalahkan OPEN/KENDALA yang stale)
-  if (bimaStatus === 'CANCELED') return { status: 'CANCELED', source: 'BIMA' };
-  if (xproIsCanceled && (!kproIsCanceled || xproMs >= kproMs)) return { status: 'CANCELED', source: 'XPRO' };
-  if (kproIsCanceled) return { status: 'CANCELED', source: 'KPRO' };
+  // 3. Pendukung KPRO/XPRO sudah PS saat upload BIMA tertunda (kecuali BIMA punya update non-PS lebih baru)
+  const kproSupportPs = kproIsPs && (!kproMs || kproMs >= bimaMs);
+  const xproSupportPs = xproIsPs && (!xproMs || xproMs >= bimaMs);
+  if (kproSupportPs && (!xproSupportPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
+  if (xproSupportPs) return { status: 'PS', source: 'XPRO' };
 
-  // 3. Status non-terminal terbaru berdasarkan timestamp (mengalahkan BIMA/PS lama jika KPRO/XPRO lebih baru)
-  const xproNewer = xproMapped && (xproMs > bimaMs || (bimaStatus === 'PS' && xproMs >= bimaMs));
-  const kproNewer = kproMapped && (kproMs > bimaMs || (bimaStatus === 'PS' && kproMs >= bimaMs));
-  if (xproNewer && (!kproNewer || xproMs >= kproMs)) return { status: xproMapped, source: 'XPRO' };
-  if (kproNewer) return { status: kproMapped, source: 'KPRO' };
+  // 4. BIMA utama untuk CANCELED, lalu pendukung KPRO/XPRO
+  if (bimaStatus === 'CANCELED') {
+    if (kproStrictlyNewer && !kproIsCanceled && (!xproStrictlyNewer || kproMs >= xproMs)) return { status: kproMapped, source: 'KPRO' };
+    if (xproStrictlyNewer && !xproIsCanceled) return { status: xproMapped, source: 'XPRO' };
+    return { status: 'CANCELED', source: 'BIMA' };
+  }
+  if (xproIsCanceled && (!xproMs || xproMs >= bimaMs) && (!kproIsCanceled || xproMs >= kproMs)) return { status: 'CANCELED', source: 'XPRO' };
+  if (kproIsCanceled && (!kproMs || kproMs >= bimaMs)) return { status: 'CANCELED', source: 'KPRO' };
+
+  // 5. Status non-terminal: BIMA tetap utama; KPRO/XPRO hanya menggantikan jika timestamp-nya lebih baru
+  if (kproStrictlyNewer && (!xproStrictlyNewer || kproMs >= xproMs)) return { status: kproMapped, source: 'KPRO' };
+  if (xproStrictlyNewer) return { status: xproMapped, source: 'XPRO' };
 
   return { status: bimaStatus, source: 'BIMA' };
 }
@@ -428,18 +431,25 @@ function getEffectiveBookingDate(order) {
 }
 
 function getEffectivePsDate(order) {
-  // Prioritas Tanggal PS: file resmi (KPRO -> XPRO -> BIMA termasuk WO terakhir non-canceled), Manual hanya fallback
-  const effStatus = getEffectiveStatus(order);
-  if (effStatus !== 'PS') return null;
-  const sysInfo = getSystemStatusInfo(order);
-  const kproSt = String(order.status_kpro || '').trim().toUpperCase();
-  if ((kproSt === 'COMPWORK' || kproSt === 'COMPLETE') && order.status_date_kpro) return order.status_date_kpro;
-  if (order.ps_date_kpro) return order.ps_date_kpro;
-  if (order.ps_date_xpro) return order.ps_date_xpro;
-  if (sysInfo.status === 'PS' && order.status_date) return order.status_date;
-  if (order.ps_date_manual && order.status_manual === 'PS') return order.ps_date_manual;
-  if (order.ps_date) return order.ps_date;
-  return order.last_updated_xpro || order.status_date_kpro || order.status_date || order.ps_date_manual || null;
+  // Prioritas Tanggal PS: BIMA utama -> KPRO/XPRO pendukung -> Manual jika belum terupdate sistem
+  const effInfo = getEffectiveStatusInfo(order);
+  if (effInfo.status !== 'PS') return null;
+
+  if (effInfo.source === 'Manual') {
+    return order.ps_date_manual || order.updated_at || order.status_date || order.ps_date || null;
+  }
+  if (effInfo.source === 'BIMA') {
+    return order.status_date || order.ps_date || order.status_date_kpro || order.ps_date_kpro || order.ps_date_xpro || null;
+  }
+  if (effInfo.source === 'KPRO') {
+    const kproSt = String(order.status_kpro || '').trim().toUpperCase();
+    if ((kproSt === 'COMPWORK' || kproSt === 'COMPLETE') && order.status_date_kpro) return order.status_date_kpro;
+    return order.ps_date_kpro || order.status_date_kpro || order.status_date || order.ps_date || null;
+  }
+  if (effInfo.source === 'XPRO') {
+    return order.ps_date_xpro || order.last_updated_xpro || order.status_date || order.ps_date || null;
+  }
+  return order.status_date || order.ps_date || order.status_date_kpro || order.ps_date_kpro || order.ps_date_xpro || order.ps_date_manual || null;
 }
 
 function getEffectiveStatusDate(order) {
@@ -3996,35 +4006,24 @@ function isKproIndihome(order) {
   return prod === 'INDIHOME' || /^(AO|MO|DO|PDA)/.test(sc);
 }
 
-// Parameter KPRO PSB IndiHome (CREATE non-PDA), selaras di seluruh komponen Analytics
+// Parameter Pasang Baru IndiHome (non-PDA, non-Orbit), selaras antara Monitoring, Ringkasan SA, KPI, dan PS/RE Harian
 function isKproPsbIndihome(order) {
-  if (!isKproIndihome(order)) return false;
   const sc = String(order.sc_normalized || order.sc || '').toUpperCase();
-  const crm = String(order.crm_order_type || order.crmordertype || order.effective_crm_type || '').toUpperCase();
-  return crm === 'CREATE' && !sc.includes('PDA');
+  if (sc.includes('PDA')) return false;
+  return getPsBucket(order) === 'INDIHOME';
 }
 
+// Status PS & tanggal PS terpadu: BIMA utama, KPRO/XPRO pendukung saat BIMA tertunda, Manual tetap diakui
 function isKproOfficialPs(order) {
-  const st = String(order.status_kpro || order.status_wo || order.raw_status || '').trim().toUpperCase();
-  return st === 'COMPWORK' || st === 'COMPLETE';
+  return getEffectiveStatus(order) === 'PS';
 }
 
 function getKproOfficialPsDate(order) {
-  return order.status_date_kpro || order.status_date || order.ps_date_kpro || order.ps_date || null;
+  return getEffectivePsDate(order);
 }
 
 function getKproAnalyticsStatus(order) {
-  if (isKproOfficialPs(order)) return 'PS';
-  const kproRaw = String(order.status_kpro || '').trim().toUpperCase();
-  if (kproRaw) {
-    if (['VALSTART', 'INPROGRESS', 'IN_PROGRESS', 'INSTCOMP', 'ACTCOMP', 'VALCOMP', 'VALCOM'].includes(kproRaw)) return 'OGP';
-    const mapped = FE_STATUS_MAP[kproRaw];
-    if (mapped && mapped !== 'PS') return mapped;
-  }
-  const sysSt = getSystemStatusInfo(order).status;
-  if (sysSt && sysSt !== 'PS') return sysSt;
-  const effSt = getEffectiveStatus(order);
-  return effSt === 'PS' ? 'OPEN' : (effSt || 'OPEN');
+  return getEffectiveStatus(order);
 }
 
 function renderOverviewAnalytics() {
@@ -4866,6 +4865,8 @@ function shouldSuppressBelumWorkfailV40(o) {
 }
 
 function getOrderSaV40(o) {
+  const saFromWz = getOrderSA(o);
+  if (KAWAL_V40.saList.includes(saFromWz)) return saFromWz;
   const raw = String(o.service_area || o.sa || o.org_3 || '').toUpperCase().trim();
   if (raw.includes('PEKALONGAN')) return 'SA PEKALONGAN';
   if (raw.includes('PEMALANG')) return 'SA PEMALANG';
@@ -5441,7 +5442,7 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
     const direct = Number(directRaw);
     if (directRaw !== null && directRaw !== undefined && directRaw !== '' && Number.isFinite(direct) && direct >= 0) return direct;
     const a = new Date(o.date_created || o.booking_date || o.effective_booking_date || '').getTime();
-    const b = new Date(o.status_date_kpro || o.status_date || o.ps_date_kpro || o.ps_date || '').getTime();
+    const b = new Date(getEffectivePsDate(o) || o.status_date || o.status_date_kpro || o.ps_date_kpro || o.ps_date || '').getTime();
     return a > 0 && b >= a ? (b-a)/3600000 : null;
   };
   const ttiComply = psOrders.filter(o => { const d = orderDuration(o); return d !== null && d <= 72; }).length;
@@ -6028,7 +6029,11 @@ function renderPsReDailyModalTable() {
   tbody.innerHTML = filtered.map((item, idx) => {
     const o = item.order;
     const scSafe = esc(o.sc_normalized);
-    const st = getKproAnalyticsStatus(o);
+    const stInfo = getEffectiveStatusInfo(o);
+    const st = stInfo.status;
+    const srcPill = stInfo.source !== 'BIMA'
+      ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(stInfo.source)}</span>`
+      : '';
     const saName = getOrderSaV40(o);
     const teamName = getOrderTeamName(o);
     const psDate = isKproOfficialPs(o) ? getKproOfficialPsDate(o) : null;
@@ -6048,7 +6053,7 @@ function renderPsReDailyModalTable() {
         <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
         <div class="text-[10px] ta-text-muted">${esc(saName)}</div>
       </td>
-      <td class="py-2.5 px-3">${statusBadge(st)}</td>
+      <td class="py-2.5 px-3"><div class="flex items-center flex-wrap gap-y-1">${statusBadge(st)}${srcPill}</div></td>
       <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
         <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
         ${psDate ? `<div class="text-[#0fa98c]">PS: ${fmtDate(psDate)}</div>` : ''}
