@@ -2225,6 +2225,16 @@ function dateInBounds(isoStr, start, end) {
   return !isNaN(d) && d >= start && d <= end;
 }
 
+function hasOrderKendalaReason(order) {
+  return Boolean(
+    String(order.kpro_error_code || '').trim() ||
+    String(order.kpro_suberror_code || '').trim() ||
+    String(order.xpro_suberror || '').trim() ||
+    String(order.kendala_sub || '').trim() ||
+    String(order.detail_kendala_manual || '').trim()
+  );
+}
+
 // Klasifikasi bucket harian mutually-exclusive agar Total = Open(HI) + PS(HI) + Kendala(HI) + PI/Batal(HI)
 function classifyDayBucket(order, start, end) {
   const effStatus = getEffectiveStatus(order);
@@ -2243,6 +2253,9 @@ function classifyDayBucket(order, start, end) {
     if (dateInBounds(ogpRefDate, start, end)) return 'OGP';
   }
   if (effStatus === 'KENDALA' && dateInBounds(stDate, start, end)) {
+    return 'KENDALA';
+  }
+  if (effStatus === 'CANCELED' && hasOrderKendalaReason(order) && dateInBounds(stDate || order.date_created, start, end)) {
     return 'KENDALA';
   }
   if (needsWorkfailAttention(order) && (dateInBounds(order.updated_at, start, end) || dateInBounds(stDate, start, end))) {
@@ -5204,12 +5217,14 @@ function renderSaSummaryModalChips() {
     const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
     const cOpen = rows.filter(r => r.dayBucket === 'OPEN').length;
     const cKdl = rows.filter(r => r.dayBucket === 'KENDALA').length;
+    const cOther = rows.filter(r => r.dayBucket === 'OTHER').length;
     host.innerHTML = [
       chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
       cPs > 0 ? chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]') : '',
       cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
       cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
-      cKdl > 0 ? chipBtn('KENDALA', 'Kendala', cKdl, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]') : ''
+      cKdl > 0 ? chipBtn('KENDALA', 'Kendala', cKdl, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]') : '',
+      cOther > 0 ? chipBtn('OTHER', 'PI / Batal', cOther, 'bg-slate-500 text-white border border-slate-500') : ''
     ].join('');
   } else {
     host.innerHTML = `<span class="px-2.5 py-1 rounded-md tile-amber text-[#d98a00] text-[11px] font-semibold tabular-nums">Kendala (${rows.length})</span>`;
@@ -5249,7 +5264,7 @@ function renderSaSummaryModalTable() {
     const scSafe = esc(o.sc_normalized);
     const stInfo = getEffectiveStatusInfo(o);
     const teamName = getOrderTeamName(o);
-    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.detail_kendala_manual || o.keterangan_manual || '';
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || o.detail_kendala_manual || o.keterangan_manual || '';
     const errLabel = o.kpro_suberror_code || o.kpro_error_code || o.xpro_suberror || o.kendala_sub || '';
 
     return `<tr class="ta-row align-top transition-colors">
