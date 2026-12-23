@@ -875,7 +875,13 @@ function buildTodayHistoryEntry(orderObj) {
   const tekId = orderObj.teknisi_id || null;
   const tekNama = orderObj.teknisi_nama || null;
   const hasAssignee = Boolean(timId || timNama || tekId || tekNama);
-  const tanggal = getTodayYMD();
+  const effInfo = getEffectiveStatusInfo(orderObj);
+  let tanggal = getTodayYMD();
+  if (effInfo.status === 'PS' && effInfo.source !== 'Manual') {
+    tanggal = isoToLocalYMD(getEffectivePsDate(orderObj)) || tanggal;
+  } else if ((effInfo.status === 'KENDALA' || effInfo.status === 'CANCELED') && effInfo.source !== 'Manual') {
+    tanggal = isoToLocalYMD(getEffectiveStatusDate(orderObj)) || tanggal;
+  }
 
   if (!hasAssignee) {
     return { tanggal, sc_normalized: orderObj.sc_normalized, unassign: true };
@@ -2270,8 +2276,15 @@ function classifyDayBucket(order, start, end) {
   if (effStatus === 'CANCELED' && hasOrderKendalaReason(order) && dateInBounds(stDate || order.date_created, start, end)) {
     return 'KENDALA';
   }
-  if (needsWorkfailAttention(order) && (dateInBounds(order.updated_at, start, end) || dateInBounds(stDate, start, end))) {
-    return 'KENDALA';
+  if (needsWorkfailAttention(order)) {
+    const hasManualKendala = Boolean(
+      order.kendala_sub ||
+      order.detail_kendala_manual ||
+      String(order.status_manual || '').trim().toUpperCase() === 'KENDALA'
+    );
+    if (dateInBounds(stDate, start, end) || (hasManualKendala && dateInBounds(order.updated_at, start, end))) {
+      return 'KENDALA';
+    }
   }
   if (effStatus === 'OPEN' && (dateInBounds(order.date_created, start, end) || dateInBounds(bkDate, start, end))) {
     return 'OPEN';
@@ -2713,6 +2726,95 @@ function renderTeamStateBadge(r) {
   return '';
 }
 
+function isOfficialSystemDatedStatus_(order, curSt) {
+  if (curSt === 'PS') return true;
+  const effInfo = getEffectiveStatusInfo(order);
+  if (curSt === 'KENDALA') {
+    return effInfo.status === 'KENDALA' && effInfo.source !== 'Manual';
+  }
+  if (curSt === 'CANCELED') {
+    return effInfo.status === 'CANCELED' && effInfo.source !== 'Manual';
+  }
+  return false;
+}
+
+function isOrderCurrentInTaPeriod_(order, curSt, start, end) {
+  if (!start || !end) return true;
+  const inRange = (isoStr) => {
+    if (!isoStr) return false;
+    const d = new Date(isoStr);
+    return !isNaN(d) && d >= start && d <= end;
+  };
+
+  if (curSt === 'OPEN' || curSt === 'OGP') return true;
+  if (curSt === 'PS') {
+    return inRange(getEffectivePsDate(order) || order.date_created);
+  }
+  // Untuk KENDALA dan CANCELED gunakan Status Date resmi (bukan orders.updated_at dari sinkronisasi ETL)
+  return inRange(getEffectiveStatusDate(order) || order.date_created);
+}
+
+function getOrderTeamAnalysisEntries_(o, start, end) {
+  const curSt = getTeamAnalysisStatus(o);
+  const curTeam = getOrderTeam(o);
+  const curTeamName = getOrderTeamName(o);
+  const includeCurrent = isOrderCurrentInTaPeriod_(o, curSt, start, end);
+  const isOfficialDated = isOfficialSystemDatedStatus_(o, curSt);
+
+  const startYMD = start ? toLocalYMD(start) : '';
+  const endYMD = end ? toLocalYMD(end) : '';
+  const ymdInRange = (ymdStr) => {
+    if (!startYMD || !endYMD) return true;
+    const s = String(ymdStr || '').slice(0, 10);
+    return Boolean(s) && s >= startYMD && s <= endYMD;
+  };
+
+  const histAll = timHistoryByScMap.get(o.sc_normalized) || [];
+  const histInPeriod = histAll.filter(h => ymdInRange(h.tanggal));
+
+  if (!includeCurrent && histInPeriod.length === 0) return [];
+
+  if (histInPeriod.length > 0) {
+    const latestByTeam = new Map();
+    histInPeriod.forEach(h => {
+      const t = resolveHistoryTeam(h);
+      const tName = t ? t.nama_tim : resolveHistoryTeamName(h);
+      if (!t && !tName) return;
+      const key = t ? t.id : `NAME:${tName.toUpperCase()}`;
+      latestByTeam.set(key, { team: t, teamName: tName, hist: h });
+    });
+
+    const curKey = curTeam ? curTeam.id : (curTeamName ? `NAME:${curTeamName.toUpperCase()}` : null);
+    if (includeCurrent && curKey && !latestByTeam.has(curKey)) {
+      latestByTeam.set(curKey, { team: curTeam, teamName: curTeamName, hist: null });
+    }
+
+    const entries = [];
+    latestByTeam.forEach(({ team, teamName, hist }) => {
+      const isCurrentOwner = Boolean(
+        (curTeam && team && team.id === curTeam.id) ||
+        (!curTeam && !team && curTeamName && teamName && curTeamName.toUpperCase() === teamName.toUpperCase())
+      );
+      if (isCurrentOwner) {
+        if (isOfficialDated && !includeCurrent) return;
+        entries.push({ team, teamName, status: curSt, allowPsWeight: curSt === 'PS' });
+      } else {
+        const rawSnap = String(hist?.status_snapshot || 'KENDALA').trim().toUpperCase();
+        const entrySt = rawSnap === 'BELUM PI' ? 'OPEN' : (rawSnap === 'PS' ? 'KENDALA' : rawSnap);
+        entries.push({ team, teamName, status: entrySt, allowPsWeight: false });
+      }
+    });
+
+    if (entries.length > 0) return entries;
+    if (!includeCurrent) return [];
+  }
+
+  if (includeCurrent) {
+    return [{ team: curTeam, teamName: curTeamName, status: curSt, allowPsWeight: curSt === 'PS' }];
+  }
+  return [];
+}
+
 function renderTeamAnalysis() {
   const { start, end, label } = getTaPeriodBounds();
   const lblEl = document.getElementById('taPeriodLabel');
@@ -2835,70 +2937,18 @@ function renderTeamAnalysis() {
   allOrders.forEach(o => {
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
-    const curSt = getTeamAnalysisStatus(o);
-    const curTeam = getOrderTeam(o);
+    const entries = getOrderTeamAnalysisEntries_(o, start, end);
+    if (entries.length === 0) return;
+
     const cat = getOrderCategory(o);
-
-    const histAll = timHistoryByScMap.get(o.sc_normalized) || [];
-    const histInPeriod = histAll.filter(h => ymdInRange(h.tanggal));
-
-    // Apakah order saat ini (current owner) masuk dalam periode yang dipilih?
-    let includeCurrent = false;
-    if (curSt === 'OPEN' || curSt === 'OGP') {
-      includeCurrent = true;
-    } else if (curSt === 'PS') {
-      includeCurrent = inRange(getEffectivePsDate(o) || o.date_created);
-    } else if (curSt === 'KENDALA') {
-      includeCurrent = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
-    } else {
-      includeCurrent = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
-    }
-
-    if (!includeCurrent && histInPeriod.length === 0) return;
-
     tabCounts[cat] = (tabCounts[cat] || 0) + 1;
     tabCounts.ALL++;
 
     if (selCat !== 'ALL' && cat !== selCat) return;
 
-    // Jika ada histori di periode ini: hitung per-tim unik (deduplikasi tim yang sama lintas hari,
-    // namun pertahankan histori tim lama saat terjadi carry-over beda hari!)
-    if (histInPeriod.length > 0) {
-      const latestByTeam = new Map(); // teamId -> { team, hist }
-      histInPeriod.forEach(h => {
-        const t = resolveHistoryTeam(h);
-        if (!t) return;
-        latestByTeam.set(t.id, { team: t, hist: h });
-      });
-
-      // Pastikan pemilik aktif saat ini tetap masuk jika includeCurrent = true
-      if (includeCurrent && curTeam && !latestByTeam.has(curTeam.id)) {
-        latestByTeam.set(curTeam.id, { team: curTeam, hist: null });
-      }
-
-      if (latestByTeam.size > 0) {
-        latestByTeam.forEach(({ team, hist }) => {
-          const isCurrentOwner = Boolean(curTeam && team.id === curTeam.id);
-          let entrySt;
-          if (isCurrentOwner) {
-            // Pemilik saat ini selalu mengikuti status final/terkini order
-            entrySt = curSt;
-          } else {
-            // Tim sebelumnya (carry-over): pakai status snapshot di hari ia memegang order
-            const rawSnap = String(hist?.status_snapshot || 'KENDALA').trim().toUpperCase();
-            entrySt = rawSnap === 'BELUM PI' ? 'OPEN' : (rawSnap === 'PS' ? 'KENDALA' : rawSnap);
-          }
-          // Bobot PS HANYA diberikan kepada pemilik akhir yang menuntaskan PS (anti double-count)
-          applyToBucket(getOrCreateTeamBucket(team), o, cat, entrySt, isCurrentOwner && entrySt === 'PS');
-        });
-        return;
-      }
-    }
-
-    // Fallback normal (order tanpa histori / unassigned)
-    if (includeCurrent) {
-      applyToBucket(getOrCreateTeamBucket(curTeam), o, cat, curSt, curSt === 'PS');
-    }
+    entries.forEach(entry => {
+      applyToBucket(getOrCreateTeamBucket(entry.team), o, cat, entry.status, entry.allowPsWeight);
+    });
   });
 
   // Update tab counters
@@ -3271,14 +3321,13 @@ function renderTeknisiAnalysis(start, end) {
     const curTeam = getOrderTeam(o);
     const cat = getOrderCategory(o);
 
-    let includeOrder = false;
-    if (curSt === 'OPEN' || curSt === 'OGP') {
-      includeOrder = true;
-    } else if (curSt === 'PS') {
-      includeOrder = inRange(getEffectivePsDate(o) || o.date_created);
-    } else {
-      includeOrder = inRange(o.updated_at) || inRange(getEffectiveStatusDate(o) || o.date_created);
-    }
+    const includeOrder = isOrderCurrentInTaPeriod_(o, curSt, start, end) || (
+      !isOfficialSystemDatedStatus_(o, curSt) &&
+      (timHistoryByScMap.get(o.sc_normalized) || []).some(h => {
+        const s = String(h.tanggal || '').slice(0, 10);
+        return Boolean(s) && (!startYMD || s >= startYMD) && (!endYMD || s <= endYMD);
+      })
+    );
     if (!includeOrder) return;
 
     tabCounts[cat] = (tabCounts[cat] || 0) + 1;
@@ -4256,51 +4305,19 @@ function getFilteredOrders() {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
         const taStart = cf.start ? new Date(cf.start) : null;
         const taEnd = cf.end ? new Date(cf.end) : null;
-        const inTaRange = (isoStr) => {
-          if (!taStart || !taEnd) return true;
-          if (!isoStr) return false;
-          const d = new Date(isoStr);
-          return !isNaN(d) && d >= taStart && d <= taEnd;
-        };
-        const taStartYMD = taStart ? toLocalYMD(taStart) : '';
-        const taEndYMD = taEnd ? toLocalYMD(taEnd) : '';
-        const ymdInTaRange = (ymdStr) => {
-          if (!taStartYMD || !taEndYMD) return true;
-          const s = String(ymdStr || '').slice(0, 10);
-          return Boolean(s) && s >= taStartYMD && s <= taEndYMD;
-        };
-
-        const curSt = getTeamAnalysisStatus(o);
-        let includeCurrent = false;
-        if (curSt === 'OPEN' || curSt === 'OGP') {
-          includeCurrent = true;
-        } else if (curSt === 'PS') {
-          includeCurrent = inTaRange(getEffectivePsDate(o) || o.date_created);
-        } else {
-          includeCurrent = inTaRange(o.updated_at) || inTaRange(getEffectiveStatusDate(o) || o.date_created);
-        }
-
         const tk = cf.teamKey || '';
-        const curMatch = tk === '__UNASSIGNED__' ? !timName : (!tk || timName === tk);
-        const histInPeriod = (timHistoryByScMap.get(o.sc_normalized) || []).filter(h => ymdInTaRange(h.tanggal));
+        const entries = getOrderTeamAnalysisEntries_(o, taStart, taEnd);
+        if (entries.length === 0) return false;
 
-        if (!includeCurrent && histInPeriod.length === 0) return false;
-
-        if (curMatch && includeCurrent) {
-          if (cf.value && curSt !== cf.value) return false;
-        } else if (tk !== '__UNASSIGNED__') {
-          // Cek apakah SC ini pernah dipegang tim tersebut di histori carry-over pada periode terpilih
-          const histMatch = histInPeriod.some(h => {
-            if (resolveHistoryTeamName(h) !== tk) return false;
-            if (!cf.value) return true;
-            const rs = String(h.status_snapshot || 'KENDALA').trim().toUpperCase();
-            const normSnap = rs === 'BELUM PI' ? 'OPEN' : (rs === 'PS' ? 'KENDALA' : rs);
-            return normSnap === cf.value;
-          });
-          if (!histMatch) return false;
-        } else {
-          return false;
-        }
+        const matched = entries.some(entry => {
+          const teamOk = tk === '__UNASSIGNED__'
+            ? !entry.team && !entry.teamName
+            : (!tk || entry.teamName === tk);
+          if (!teamOk) return false;
+          if (cf.value && entry.status !== cf.value) return false;
+          return true;
+        });
+        if (!matched) return false;
       } else if (cf.type === 'sisa_open') {
         if (currentCategory !== 'ALL' && getOrderCategory(o) !== currentCategory) return false;
         const refD = new Date(o.date_created || getEffectiveBookingDate(o));
