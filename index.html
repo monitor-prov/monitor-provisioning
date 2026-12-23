@@ -612,19 +612,31 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2.5">
           <div id="todayDatePill" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ta-subtle border ta-border text-[11px] font-semibold ta-text-muted">
             <i class="fa-regular fa-calendar text-[#5d87ff] text-[11px]"></i>
             <span>-</span>
           </div>
+
+          <div id="onlineUsersWrap" class="relative">
+            <button type="button" id="onlineUsersBtn" onclick="toggleOnlineUsersDropdown()" title="User sedang login"
+              class="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border ta-border ta-card hover:border-[#5d87ff]/50 transition cursor-pointer">
+              <div id="onlineUsersAvatars" class="flex items-center -space-x-2"></div>
+              <span id="onlineUsersCount" class="text-[11px] font-bold ta-text-muted tabular-nums">0</span>
+            </button>
+
+            <div id="onlineUsersDropdown" class="hidden absolute right-0 mt-2 w-72 ta-card z-50 overflow-hidden">
+              <div class="px-4 py-3 border-b ta-border flex items-center justify-between">
+                <span class="text-xs font-bold ta-text-strong">User Sedang Login</span>
+                <span id="onlineUsersDropdownBadge" class="px-2 py-0.5 rounded-full tile-green text-[#0fa98c] text-[10px] font-bold tabular-nums">0 Online</span>
+              </div>
+              <div id="onlineUsersListBody" class="max-h-72 overflow-y-auto divide-y ta-border"></div>
+            </div>
+          </div>
+
           <button type="button" onclick="toggleTheme()" title="Tema"
             class="w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 flex items-center justify-center transition">
             <i class="theme-icon fa-solid fa-moon text-xs"></i>
-          </button>
-          <button type="button" onclick="loadInitialData({ preserveView: true })" title="Refresh Data"
-            class="px-3.5 py-2 btn-secondary text-xs flex items-center gap-1.5">
-            <i class="fa-solid fa-rotate text-[11px] text-[#5d87ff]"></i>
-            <span class="hidden sm:inline">Refresh</span>
           </button>
           <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#fa896b] flex items-center justify-center">
             <i class="fa-solid fa-power-off text-xs"></i>
@@ -634,7 +646,6 @@
 
       <main class="p-4 lg:p-7 flex-1 max-w-[1680px] w-full mx-auto space-y-6">
 
-        <!-- TAILWINDADMIN PAGE HEADER BANNER -->
         <div class="ta-banner px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 id="pageBannerTitle" class="text-[17px] font-bold ta-text-strong tracking-tight leading-tight">Monitoring Order</h1>
@@ -643,10 +654,6 @@
               <span class="w-1 h-1 rounded-full bg-[#5d87ff]"></span>
               <span id="pageBreadcrumb" class="font-semibold text-[#5d87ff]">Monitoring Order</span>
             </div>
-          </div>
-          <div class="hidden sm:flex items-center gap-2 text-[11px] font-semibold text-[#5d87ff]">
-            <span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>
-            <span>Realtime Connected</span>
           </div>
         </div>
 
@@ -2022,6 +2029,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=77"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>

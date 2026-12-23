@@ -611,6 +611,8 @@ let lastLoginPasswordAttempt = '';
 let allManagedUsers = [];
 let activeEditUserId = null;
 let realtimeChannel = null;
+let presenceChannel = null;
+let onlineUsersList = [];
 
 function isAdminUser() { return currentUserRole === 'admin'; }
 function isServiceAreaUser() { return currentUserRole === 'service_area' && Boolean(currentUserSA); }
@@ -1712,6 +1714,7 @@ function initKeyboardShortcuts() {
       closeParetoDetailModal();
       closePsReDailyModal();
       closeKpiDetailModal();
+      closeOnlineUsersDropdown();
       toggleMobileSidebar(false);
     }
   });
@@ -1916,6 +1919,7 @@ function showLoginScreen() {
   currentUserProfile = null;
   lastLoginPasswordAttempt = '';
   if (realtimeChannel) { sbClient.removeChannel(realtimeChannel); realtimeChannel = null; }
+  stopPresenceTracking();
 }
 
 async function handleLogin(e) {
@@ -1941,6 +1945,7 @@ async function handleLogin(e) {
 
 async function handleLogout() {
   lastLoginPasswordAttempt = '';
+  await stopPresenceTracking();
   await sbClient.auth.signOut();
   showLoginScreen();
 }
@@ -2293,7 +2298,8 @@ async function loadInitialData(options = {}) {
     const fullName = data.user?.full_name || 'User';
     document.getElementById('userBadgeName').textContent = fullName;
     document.getElementById('userBadgeRole').textContent = isServiceAreaUser() ? currentUserSA : currentUserRole;
-    document.getElementById('userAvatar').textContent = fullName.charAt(0).toUpperCase();
+    document.getElementById('userAvatar').textContent = getAvatarInitials_(fullName, currentUserRole, currentUserSA, currentSession?.user?.email);
+    syncSelfPresence_();
 
     allOrders = data.orders || [];
     allTeknisi = (data.teknisi || []).map(t => ({
@@ -2359,6 +2365,7 @@ function initSupabaseRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'roster_harian' }, scheduleRealtimeRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'order_tim_history' }, scheduleRealtimeRefresh)
     .subscribe();
+  initPresenceTracking();
 }
 
 // ==================== DROPDOWN OPTIONS ====================
@@ -8821,3 +8828,215 @@ window.handleSaveUserModal = handleSaveUserModal;
 window.resetUserPassword = resetUserPassword;
 window.toggleUserActive = toggleUserActive;
 window.deleteManagedUser = deleteManagedUser;
+
+
+// =====================================================================
+// HEADER ONLINE USERS AVATARS (SUPABASE REALTIME PRESENCE)
+// =====================================================================
+
+function getAvatarInitials_(fullName, role, sa, email) {
+  if (role === 'service_area' && sa) {
+    const s = normalizeSAName(sa);
+    if (s === 'SA PEKALONGAN') return 'PK';
+    if (s === 'SA PEMALANG') return 'PM';
+    if (s === 'SA TEGAL') return 'TG';
+    if (s === 'SA BREBES') return 'BR';
+  }
+  const clean = String(fullName || '').trim();
+  if (clean) {
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return clean.slice(0, 2).toUpperCase();
+  }
+  return String(email || 'U').slice(0, 2).toUpperCase();
+}
+
+function getOnlineAvatarStyle_(u) {
+  if (u.role === 'admin') return { bg: '#5d87ff', fg: '#ffffff' };
+  if (u.role === 'service_area') {
+    const sa = normalizeSAName(u.service_area);
+    if (sa === 'SA PEKALONGAN') return { bg: '#13deb9', fg: '#0b2e28' };
+    if (sa === 'SA PEMALANG') return { bg: '#49beff', fg: '#082436' };
+    if (sa === 'SA TEGAL') return { bg: '#ffae1f', fg: '#2b1d00' };
+    if (sa === 'SA BREBES') return { bg: '#fa896b', fg: '#ffffff' };
+    return { bg: '#0fa98c', fg: '#ffffff' };
+  }
+  return { bg: '#6366f1', fg: '#ffffff' };
+}
+
+function buildSelfPresencePayload_() {
+  const user = currentSession?.user;
+  if (!user?.id) return null;
+  const fullName = currentUserProfile?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User';
+  return {
+    id: user.id,
+    email: user.email || '',
+    full_name: fullName,
+    role: currentUserRole || 'viewer',
+    service_area: currentUserRole === 'service_area' ? (currentUserSA || null) : null,
+    online_at: new Date().toISOString()
+  };
+}
+
+function syncPresenceListFromChannel_() {
+  const map = new Map();
+  if (presenceChannel) {
+    const state = presenceChannel.presenceState() || {};
+    Object.entries(state).forEach(([key, entries]) => {
+      if (!Array.isArray(entries) || entries.length === 0) return;
+      const latest = entries[entries.length - 1];
+      const uid = latest?.id || key;
+      if (!uid) return;
+      map.set(uid, {
+        id: uid,
+        email: latest?.email || '',
+        full_name: latest?.full_name || latest?.email?.split('@')[0] || 'User',
+        role: latest?.role || 'viewer',
+        service_area: latest?.service_area || null,
+        online_at: latest?.online_at || ''
+      });
+    });
+  }
+  const selfPayload = buildSelfPresencePayload_();
+  if (selfPayload && !map.has(selfPayload.id)) {
+    map.set(selfPayload.id, selfPayload);
+  }
+
+  const selfId = selfPayload?.id || '';
+  const roleOrder = { admin: 1, service_area: 2, viewer: 3 };
+  onlineUsersList = Array.from(map.values()).sort((a, b) => {
+    if (a.id === selfId) return -1;
+    if (b.id === selfId) return 1;
+    const ra = roleOrder[a.role] || 9;
+    const rb = roleOrder[b.role] || 9;
+    if (ra !== rb) return ra - rb;
+    return String(a.full_name || a.email).localeCompare(String(b.full_name || b.email));
+  });
+  renderOnlineUsersHeader();
+}
+
+function initPresenceTracking() {
+  const selfPayload = buildSelfPresencePayload_();
+  if (!selfPayload) return;
+
+  onlineUsersList = [selfPayload];
+  renderOnlineUsersHeader();
+
+  if (presenceChannel) return;
+  presenceChannel = sbClient.channel('kawal-online-users', {
+    config: { presence: { key: selfPayload.id } }
+  });
+
+  presenceChannel
+    .on('presence', { event: 'sync' }, () => syncPresenceListFromChannel_())
+    .on('presence', { event: 'join' }, () => syncPresenceListFromChannel_())
+    .on('presence', { event: 'leave' }, () => syncPresenceListFromChannel_())
+    .subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        const latestSelf = buildSelfPresencePayload_();
+        if (latestSelf && presenceChannel) {
+          try { await presenceChannel.track(latestSelf); } catch (_e) {}
+        }
+      }
+    });
+}
+
+async function syncSelfPresence_() {
+  const selfPayload = buildSelfPresencePayload_();
+  if (!selfPayload) return;
+  if (presenceChannel) {
+    try { await presenceChannel.track(selfPayload); } catch (_e) {}
+  }
+  syncPresenceListFromChannel_();
+}
+
+async function stopPresenceTracking() {
+  if (presenceChannel) {
+    try { await presenceChannel.untrack(); } catch (_e) {}
+    try { sbClient.removeChannel(presenceChannel); } catch (_e) {}
+    presenceChannel = null;
+  }
+  onlineUsersList = [];
+  closeOnlineUsersDropdown();
+  renderOnlineUsersHeader();
+}
+
+function renderOnlineUsersHeader() {
+  const stackEl = document.getElementById('onlineUsersAvatars');
+  const countEl = document.getElementById('onlineUsersCount');
+  const badgeEl = document.getElementById('onlineUsersDropdownBadge');
+  const listEl = document.getElementById('onlineUsersListBody');
+  if (!stackEl) return;
+
+  const list = onlineUsersList || [];
+  const selfId = currentSession?.user?.id || '';
+  const maxVisible = 5;
+  const visible = list.slice(0, maxVisible);
+  const overflow = Math.max(0, list.length - maxVisible);
+
+  if (countEl) countEl.textContent = String(list.length);
+  if (badgeEl) badgeEl.textContent = `${list.length} Online`;
+
+  const avatarItems = visible.map(u => {
+    const initials = getAvatarInitials_(u.full_name, u.role, u.service_area, u.email);
+    const st = getOnlineAvatarStyle_(u);
+    const roleTxt = u.role === 'service_area' && u.service_area ? u.service_area : String(u.role || 'viewer').toUpperCase();
+    const tip = `${u.full_name}${u.id === selfId ? ' (Anda)' : ''} • ${roleTxt}`;
+    return `<span title="${esc(tip)}" style="background:${st.bg};color:${st.fg};"
+      class="relative inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ring-2 ring-white dark:ring-[#1c2536] select-none shrink-0">
+      ${esc(initials)}
+      <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#13deb9] ring-[1.5px] ring-white dark:ring-[#1c2536]"></span>
+    </span>`;
+  });
+
+  if (overflow > 0) {
+    avatarItems.push(`<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ta-subtle ta-text-strong ring-2 ring-white dark:ring-[#1c2536] shrink-0">+${overflow}</span>`);
+  }
+  stackEl.innerHTML = avatarItems.join('');
+
+  if (listEl) {
+    if (list.length === 0) {
+      listEl.innerHTML = '<div class="px-4 py-6 text-center text-xs ta-text-muted">Belum ada user online</div>';
+    } else {
+      listEl.innerHTML = list.map(u => {
+        const initials = getAvatarInitials_(u.full_name, u.role, u.service_area, u.email);
+        const st = getOnlineAvatarStyle_(u);
+        const isSelf = u.id === selfId;
+        const roleTxt = u.role === 'service_area' && u.service_area ? u.service_area : String(u.role || 'viewer').toUpperCase();
+        return `<div class="px-4 py-2.5 flex items-center gap-3 ta-row transition-colors">
+          <span style="background:${st.bg};color:${st.fg};"
+            class="relative inline-flex items-center justify-center w-8 h-8 rounded-full text-[11px] font-bold shrink-0">
+            ${esc(initials)}
+            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#13deb9] ring-2 ring-white dark:ring-[#20293a]"></span>
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold ta-text-strong truncate flex items-center gap-1.5">
+              <span class="truncate">${esc(u.full_name)}</span>
+              ${isSelf ? '<span class="px-1.5 py-0.2 rounded tile-blue text-[#5d87ff] text-[9px] font-bold shrink-0">Anda</span>' : ''}
+            </div>
+            <div class="text-[10.5px] ta-text-muted truncate">${esc(roleTxt)} • ${esc(u.email)}</div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+}
+
+function toggleOnlineUsersDropdown() {
+  document.getElementById('onlineUsersDropdown')?.classList.toggle('hidden');
+}
+
+function closeOnlineUsersDropdown() {
+  document.getElementById('onlineUsersDropdown')?.classList.add('hidden');
+}
+
+document.addEventListener('click', (e) => {
+  const wrap = document.getElementById('onlineUsersWrap');
+  const dd = document.getElementById('onlineUsersDropdown');
+  if (wrap && dd && !dd.classList.contains('hidden') && !wrap.contains(e.target)) {
+    dd.classList.add('hidden');
+  }
+});
+
+window.toggleOnlineUsersDropdown = toggleOnlineUsersDropdown;
+window.closeOnlineUsersDropdown = closeOnlineUsersDropdown;
