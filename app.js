@@ -5412,6 +5412,56 @@ function renderSaSummaryModalTable() {
   }).join('');
 }
 
+KAWAL_V40.kpiShowH1 = true;
+
+function formatKpiDeltaHtmlV40(curVal, prevVal, opts = {}) {
+  const { showPrev = true, isPct = true, sizeCls = 'text-[9.5px]' } = opts;
+  const curR = Number((Number(curVal) || 0).toFixed(2));
+  const prevR = Number((Number(prevVal) || 0).toFixed(2));
+  const diff = Number((curR - prevR).toFixed(2));
+  const suf = isPct ? '%' : '';
+
+  let deltaHtml = '<span class="ta-text-muted opacity-50 font-normal">—</span>';
+  if (Math.abs(diff) >= 0.005) {
+    if (diff > 0) {
+      deltaHtml = `<span class="text-[#0fa98c] font-semibold"><span class="text-[7px] mr-[1px] align-middle">&#9650;</span>+${diff.toFixed(2)}</span>`;
+    } else {
+      deltaHtml = `<span class="text-rose-500 font-semibold"><span class="text-[7px] mr-[1px] align-middle">&#9660;</span>${diff.toFixed(2)}</span>`;
+    }
+  }
+
+  if (!showPrev) {
+    return `<span class="inline-flex items-center font-mono ${sizeCls} tabular-nums leading-none whitespace-nowrap">${deltaHtml}</span>`;
+  }
+  return `<span class="inline-flex items-center justify-center gap-1 font-mono ${sizeCls} tabular-nums leading-tight whitespace-nowrap"><span class="ta-text-muted font-normal">${prevR.toFixed(2)}${suf}</span>${deltaHtml}</span>`;
+}
+
+function buildKpiDeltaTipV40(hiLabel, h1Label, curVal, prevVal, isPct = true) {
+  const curR = Number((Number(curVal) || 0).toFixed(2));
+  const prevR = Number((Number(prevVal) || 0).toFixed(2));
+  const diff = Number((curR - prevR).toFixed(2));
+  const suf = isPct ? '%' : '';
+  const sign = diff > 0 ? '+' : '';
+  return `H-1 (${h1Label}): ${prevR.toFixed(2)}${suf} → HI (${hiLabel}): ${curR.toFixed(2)}${suf} (${sign}${diff.toFixed(2)}${suf})`;
+}
+
+function syncH1SwitchUi_(btnId, trackId, isOn) {
+  const btn = document.getElementById(btnId);
+  const track = document.getElementById(trackId);
+  if (btn) btn.setAttribute('aria-checked', isOn ? 'true' : 'false');
+  if (track) {
+    track.className = isOn
+      ? 'w-6 h-3.5 rounded-full bg-[#13deb9] p-0.5 flex items-center justify-end transition-colors'
+      : 'w-6 h-3.5 rounded-full bg-slate-400/50 dark:bg-slate-600 p-0.5 flex items-center justify-start transition-colors';
+  }
+}
+
+function toggleKpiH1Compare() {
+  KAWAL_V40.kpiShowH1 = !KAWAL_V40.kpiShowH1;
+  syncH1SwitchUi_('btnKpiToggleH1', 'kpiH1SwitchTrack', KAWAL_V40.kpiShowH1);
+  renderKpiProvTableV40(window.__kawalAllOrdersV40 || allOrders || []);
+}
+
 function toggleKpiSaV40(sa) {
   KAWAL_V40.expandedSa[sa] = !KAWAL_V40.expandedSa[sa];
   renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
@@ -5462,6 +5512,10 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
   const ffgIncidents = (ffgncRows || []).filter(g => {
     const id = String(g.order_id || '').trim();
     if (!id || !ffgIds.has(id) || Number(g.flag_exclude_all || 0) !== 0) return false;
+    if (periodEnd && g.trouble_opentime) {
+      const ot = new Date(g.trouble_opentime);
+      if (!isNaN(ot.getTime()) && ot > periodEnd) return false;
+    }
     let age = Number(g.umur_psb_ggn);
     if (!Number.isFinite(age) || age <= 0) {
       const ps = ffgUniverse.find(r => String(r.order_id || '').trim() === id);
@@ -5500,10 +5554,44 @@ function renderKpiProvTableV40(orders) {
   if (!tbody) return;
   window.__kawalAllOrdersV40 = orders || [];
 
+  const now = new Date();
+  const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
+  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
+  const isCurMonth = selYear === now.getFullYear() && selMonth === (now.getMonth() + 1);
+  const lastDay = isCurMonth ? now.getDate() : new Date(selYear, selMonth, 0).getDate();
+  const periodStart = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
+  const periodEnd = new Date(selYear, selMonth - 1, lastDay, 23, 59, 59, 999);
+  const hasH1 = lastDay > 1;
+  const periodEndH1 = hasH1 ? new Date(selYear, selMonth - 1, lastDay - 1, 23, 59, 59, 999) : null;
+  const reportMonthKey = `${selYear}-${String(selMonth).padStart(2,'0')}`;
+
+  const monthShort = (MONTH_NAMES[selMonth - 1] || '').slice(0, 3);
+  const hiLabel = `${String(lastDay).padStart(2, '0')} ${monthShort}`;
+  const h1Label = hasH1 ? `${String(lastDay - 1).padStart(2, '0')} ${monthShort}` : '';
+  const showH1 = Boolean(KAWAL_V40.kpiShowH1 !== false && hasH1);
+
+  syncH1SwitchUi_('btnKpiToggleH1', 'kpiH1SwitchTrack', KAWAL_V40.kpiShowH1 !== false);
+  const h1Badge = document.getElementById('kpiH1Badge');
+  if (h1Badge) {
+    if (showH1) {
+      h1Badge.textContent = `vs H-1 (${h1Label})`;
+      h1Badge.classList.remove('hidden');
+    } else {
+      h1Badge.classList.add('hidden');
+    }
+  }
+  document.querySelectorAll('#kpiProvCard .kpi-h1-colsub').forEach(el => {
+    el.classList.toggle('hidden', !showH1);
+  });
+
   const f = (n) => Number(n || 0).toFixed(2);
-  const realCell = (val, isBelow, padCls) => {
+  const realCell = (val, prevVal, isBelow, padCls, isSub = false) => {
     const cls = isBelow ? 'text-rose-500 font-semibold' : 'ta-text-strong font-semibold';
-    return `<td class="px-1.5 ${padCls} text-center whitespace-nowrap ${cls}">${f(val)}%</td>`;
+    const tip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, val, prevVal, true))}"` : '';
+    const subHtml = showH1
+      ? `<div class="mt-0.5">${formatKpiDeltaHtmlV40(val, prevVal, { showPrev: true, isPct: true, sizeCls: isSub ? 'text-[8.5px]' : 'text-[9px]' })}</div>`
+      : '';
+    return `<td${tip} class="px-2 ${padCls} text-center whitespace-nowrap leading-tight"><div class="${cls}">${f(val)}%</div>${subHtml}</td>`;
   };
   const achCell = (val, isBelow, padCls) => {
     const pillCls = isBelow
@@ -5516,24 +5604,21 @@ function renderKpiProvTableV40(orders) {
       </span>
     </td>`;
   };
-  const totalKpiCell = (val, padCls, isStrong) => {
+  const totalKpiCell = (val, prevVal, padCls, isStrong, isSub = false) => {
     const isBelow = Number(val || 0) < 100;
     const pillCls = isBelow
       ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30'
       : 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/35';
-    return `<td class="px-3 ${padCls} text-center whitespace-nowrap">
+    const tip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, val, prevVal, false))}"` : '';
+    const subHtml = showH1
+      ? `<div class="mt-0.5">${formatKpiDeltaHtmlV40(val, prevVal, { showPrev: true, isPct: false, sizeCls: isSub ? 'text-[8.5px]' : 'text-[9px]' })}</div>`
+      : '';
+    return `<td${tip} class="px-2.5 ${padCls} text-center whitespace-nowrap">
       <span class="inline-flex items-center justify-center min-w-[58px] px-2 py-0.5 rounded-md border text-[11px] ${isStrong ? 'font-extrabold' : 'font-bold'} ${pillCls}">${f(val)}</span>
+      ${subHtml}
     </td>`;
   };
 
-  const now = new Date();
-  const selYear = Number(tsOvYear?.getValue() || now.getFullYear());
-  const selMonth = Number(tsOvMonth?.getValue() || (now.getMonth() + 1));
-  const isCurMonth = selYear === now.getFullYear() && selMonth === (now.getMonth() + 1);
-  const lastDay = isCurMonth ? now.getDate() : new Date(selYear, selMonth, 0).getDate();
-  const periodStart = new Date(selYear, selMonth - 1, 1, 0, 0, 0, 0);
-  const periodEnd = new Date(selYear, selMonth - 1, lastDay, 23, 59, 59, 999);
-  const reportMonthKey = `${selYear}-${String(selMonth).padStart(2,'0')}`;
   let html = '';
 
   KAWAL_V40.saList.forEach(sa => {
@@ -5541,6 +5626,7 @@ function renderKpiProvTableV40(orders) {
     const saFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === sa);
     const saFfgnc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === sa);
     const k = calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey, periodStart, periodEnd);
+    const k1 = showH1 ? calcKpiRowV40(saOrders, saFfg, saFfgnc, reportMonthKey, periodStart, periodEndH1) : k;
     const open = !!KAWAL_V40.expandedSa[sa];
 
     html += `<tr onclick="toggleKpiSaV40('${sa}')" class="cursor-pointer ta-row transition-colors font-semibold">
@@ -5552,11 +5638,11 @@ function renderKpiProvTableV40(orders) {
           <span>${sa}</span>
         </span>
       </td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiPs}</td>${realCell(k.ttiReal, k.ttiAch < 100, 'py-2.5')}${achCell(k.ttiAch, k.ttiAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttiScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgPs}</td>${realCell(k.ffgReal, k.ffgAch < 100, 'py-2.5')}${achCell(k.ffgAch, k.ffgAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ffgScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrGgn}</td>${realCell(k.ttrReal, k.ttrAch < 100, 'py-2.5')}${achCell(k.ttrAch, k.ttrAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttrScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlPs}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlRe}</td>${realCell(k.psReReal, k.psReAch < 100, 'py-2.5')}${achCell(k.psReAch, k.psReAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.psReScore)}</td>
-      ${totalKpiCell(k.totalKpi, 'py-2.5', true)}
+      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiPs}</td>${realCell(k.ttiReal, k1.ttiReal, k.ttiAch < 100, 'py-2.5')}${achCell(k.ttiAch, k.ttiAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttiScore)}</td>
+      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgPs}</td>${realCell(k.ffgReal, k1.ffgReal, k.ffgAch < 100, 'py-2.5')}${achCell(k.ffgAch, k.ffgAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ffgScore)}</td>
+      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrGgn}</td>${realCell(k.ttrReal, k1.ttrReal, k.ttrAch < 100, 'py-2.5')}${achCell(k.ttrAch, k.ttrAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttrScore)}</td>
+      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlPs}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlRe}</td>${realCell(k.psReReal, k1.psReReal, k.psReAch < 100, 'py-2.5')}${achCell(k.psReAch, k.psReAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.psReScore)}</td>
+      ${totalKpiCell(k.totalKpi, k1.totalKpi, 'py-2.5', true)}
     </tr>`;
 
     if (open) {
@@ -5566,13 +5652,14 @@ function renderKpiProvTableV40(orders) {
         const sFfg = saFfg.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
         const sNc = saFfgnc.filter(r => String(r.sto || '').toUpperCase().trim() === sto);
         const sk = calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey, periodStart, periodEnd);
+        const sk1 = showH1 ? calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey, periodStart, periodEndH1) : sk;
         html += `<tr class="text-[10.5px] ta-subtle/30 ta-row transition-colors">
           <td class="sticky left-0 z-10 ta-subtle px-4 py-1.5 pl-9 border-r ta-border ta-text-muted font-mono"><span class="opacity-50 mr-1.5">└</span>${sto}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiPs}</td>${realCell(sk.ttiReal, sk.ttiAch < 100, 'py-1.5')}${achCell(sk.ttiAch, sk.ttiAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttiScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgPs}</td>${realCell(sk.ffgReal, sk.ffgAch < 100, 'py-1.5')}${achCell(sk.ffgAch, sk.ffgAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ffgScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrGgn}</td>${realCell(sk.ttrReal, sk.ttrAch < 100, 'py-1.5')}${achCell(sk.ttrAch, sk.ttrAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttrScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlRe}</td>${realCell(sk.psReReal, sk.psReAch < 100, 'py-1.5')}${achCell(sk.psReAch, sk.psReAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.psReScore)}</td>
-          ${totalKpiCell(sk.totalKpi, 'py-1.5', false)}
+          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiPs}</td>${realCell(sk.ttiReal, sk1.ttiReal, sk.ttiAch < 100, 'py-1.5', true)}${achCell(sk.ttiAch, sk.ttiAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttiScore)}</td>
+          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgPs}</td>${realCell(sk.ffgReal, sk1.ffgReal, sk.ffgAch < 100, 'py-1.5', true)}${achCell(sk.ffgAch, sk.ffgAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ffgScore)}</td>
+          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrGgn}</td>${realCell(sk.ttrReal, sk1.ttrReal, sk.ttrAch < 100, 'py-1.5', true)}${achCell(sk.ttrAch, sk.ttrAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttrScore)}</td>
+          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlRe}</td>${realCell(sk.psReReal, sk1.psReReal, sk.psReAch < 100, 'py-1.5', true)}${achCell(sk.psReAch, sk.psReAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.psReScore)}</td>
+          ${totalKpiCell(sk.totalKpi, sk1.totalKpi, 'py-1.5', false, true)}
         </tr>`;
       });
     }
@@ -5583,14 +5670,15 @@ function renderKpiProvTableV40(orders) {
   const branchFfg = KAWAL_V40.ffgRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
   const branchFfgnc = KAWAL_V40.ffgncRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
   const bk = calcKpiRowV40(branchOrders, branchFfg, branchFfgnc, reportMonthKey, periodStart, periodEnd);
+  const bk1 = showH1 ? calcKpiRowV40(branchOrders, branchFfg, branchFfgnc, reportMonthKey, periodStart, periodEndH1) : bk;
 
   html += `<tr class="border-t-2 ta-border ta-subtle font-bold">
     <td class="sticky left-0 z-10 ta-subtle px-4 py-3 border-r ta-border whitespace-nowrap ta-text-strong">BRANCH PEKALONGAN</td>
-    <td class="px-1.5 py-3 text-center">${bk.ttiComply}</td><td class="px-1.5 py-3 text-center">${bk.ttiPs}</td>${realCell(bk.ttiReal, bk.ttiAch < 100, 'py-3')}${achCell(bk.ttiAch, bk.ttiAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttiScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.ffgComply}</td><td class="px-1.5 py-3 text-center">${bk.ffgPs}</td>${realCell(bk.ffgReal, bk.ffgAch < 100, 'py-3')}${achCell(bk.ffgAch, bk.ffgAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ffgScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.ttrComply}</td><td class="px-1.5 py-3 text-center">${bk.ttrGgn}</td>${realCell(bk.ttrReal, bk.ttrAch < 100, 'py-3')}${achCell(bk.ttrAch, bk.ttrAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttrScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.psReJmlPs}</td><td class="px-1.5 py-3 text-center">${bk.psReJmlRe}</td>${realCell(bk.psReReal, bk.psReAch < 100, 'py-3')}${achCell(bk.psReAch, bk.psReAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.psReScore)}</td>
-    ${totalKpiCell(bk.totalKpi, 'py-3', true)}
+    <td class="px-1.5 py-3 text-center">${bk.ttiComply}</td><td class="px-1.5 py-3 text-center">${bk.ttiPs}</td>${realCell(bk.ttiReal, bk1.ttiReal, bk.ttiAch < 100, 'py-3')}${achCell(bk.ttiAch, bk.ttiAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttiScore)}</td>
+    <td class="px-1.5 py-3 text-center">${bk.ffgComply}</td><td class="px-1.5 py-3 text-center">${bk.ffgPs}</td>${realCell(bk.ffgReal, bk1.ffgReal, bk.ffgAch < 100, 'py-3')}${achCell(bk.ffgAch, bk.ffgAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ffgScore)}</td>
+    <td class="px-1.5 py-3 text-center">${bk.ttrComply}</td><td class="px-1.5 py-3 text-center">${bk.ttrGgn}</td>${realCell(bk.ttrReal, bk1.ttrReal, bk.ttrAch < 100, 'py-3')}${achCell(bk.ttrAch, bk.ttrAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttrScore)}</td>
+    <td class="px-1.5 py-3 text-center">${bk.psReJmlPs}</td><td class="px-1.5 py-3 text-center">${bk.psReJmlRe}</td>${realCell(bk.psReReal, bk1.psReReal, bk.psReAch < 100, 'py-3')}${achCell(bk.psReAch, bk.psReAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.psReScore)}</td>
+    ${totalKpiCell(bk.totalKpi, bk1.totalKpi, 'py-3', true)}
   </tr>`;
 
   tbody.innerHTML = html;
@@ -5598,37 +5686,62 @@ function renderKpiProvTableV40(orders) {
   // Render 5-card SaaS Summary Strip untuk Branch Pekalongan
   const strip = document.getElementById('kpiBranchSummaryStrip');
   if (strip) {
-    const cardItem = (title, realTxt, achVal, subTxt, barColor) => {
+    const cardItem = (title, realVal, prevVal, achVal, subTxt, barColor) => {
       const below = Number(achVal) < 100;
       const pctBar = Math.min(100, Math.max(0, Number(achVal) || 0));
       const badgeCls = below
         ? 'bg-rose-500/15 text-rose-500'
         : 'bg-[#13deb9]/15 text-[#0fa98c]';
-      return `<div class="rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5">
+      const inlineDelta = showH1
+        ? formatKpiDeltaHtmlV40(realVal, prevVal, { showPrev: false, isPct: true, sizeCls: 'text-[10.5px]' })
+        : '';
+      const footerLine = showH1
+        ? `<span class="font-mono">H-1: ${f(prevVal)}%</span> • ${subTxt}`
+        : subTxt;
+      const tip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, realVal, prevVal, true))}"` : '';
+      return `<div${tip} class="rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">${title}</span>
           <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${badgeCls}">${f(achVal)}%</span>
         </div>
-        <div class="text-lg font-extrabold ta-text-strong tabular-nums leading-none">${realTxt}</div>
+        <div class="flex items-baseline gap-1.5 flex-wrap">
+          <span class="text-lg font-extrabold ta-text-strong tabular-nums leading-none">${f(realVal)}%</span>
+          ${inlineDelta}
+        </div>
         <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
           <div class="h-full rounded-full transition-all duration-300" style="width:${pctBar.toFixed(1)}%; background:${below ? '#f43f5e' : barColor}"></div>
         </div>
-        <div class="text-[10px] ta-text-muted tabular-nums truncate">${subTxt}</div>
+        <div class="text-[10px] ta-text-muted tabular-nums truncate">${footerLine}</div>
       </div>`;
     };
     const totBelow = Number(bk.totalKpi) < 100;
+    const totBarPct = Math.min(100, Math.max(0, Number(bk.totalKpi) || 0));
+    const totInlineDelta = showH1
+      ? formatKpiDeltaHtmlV40(bk.totalKpi, bk1.totalKpi, { showPrev: false, isPct: false, sizeCls: 'text-[10.5px]' })
+      : '';
+    const totFooter = showH1
+      ? `<span class="font-mono">H-1: ${f(bk1.totalKpi)}</span> • Target 100`
+      : 'Total KPI Score (Target 100)';
+    const totTip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, bk.totalKpi, bk1.totalKpi, false))}"` : '';
+
     strip.innerHTML = [
-      cardItem('TTI 3x24 Jam', `${f(bk.ttiReal)}%`, bk.ttiAch, `${bk.ttiComply} / ${bk.ttiPs} PS • Score ${f(bk.ttiScore)}`, '#5d87ff'),
-      cardItem('FFG', `${f(bk.ffgReal)}%`, bk.ffgAch, `${bk.ffgComply} / ${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1'),
-      cardItem('TTR FFG', `${f(bk.ttrReal)}%`, bk.ttrAch, `${bk.ttrComply} / ${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f'),
-      cardItem('PS / RE', `${f(bk.psReReal)}%`, bk.psReAch, `${bk.psReJmlPs} / ${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9'),
-      `<div class="rounded-lg border ${totBelow ? 'border-rose-500/35 bg-rose-500/5' : 'border-[#13deb9]/40 bg-[#13deb9]/5'} p-3 flex flex-col justify-between gap-1.5">
+      cardItem('TTI 3x24 Jam', bk.ttiReal, bk1.ttiReal, bk.ttiAch, `${bk.ttiComply}/${bk.ttiPs} PS • Score ${f(bk.ttiScore)}`, '#5d87ff'),
+      cardItem('FFG', bk.ffgReal, bk1.ffgReal, bk.ffgAch, `${bk.ffgComply}/${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1'),
+      cardItem('TTR FFG', bk.ttrReal, bk1.ttrReal, bk.ttrAch, `${bk.ttrComply}/${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f'),
+      cardItem('PS / RE', bk.psReReal, bk1.psReReal, bk.psReAch, `${bk.psReJmlPs}/${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9'),
+      `<div${totTip} class="rounded-lg border ${totBelow ? 'border-rose-500/35 bg-rose-500/5' : 'border-[#13deb9]/40 bg-[#13deb9]/5'} p-3 flex flex-col justify-between gap-1.5">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted">Branch Pekalongan</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${totBelow ? 'bg-rose-500/15 text-rose-500' : 'bg-[#13deb9]/20 text-[#0fa98c]'}">${totBelow ? 'BELOW' : 'ON TARGET'}</span>
+          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">Branch Pekalongan</span>
+          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold whitespace-nowrap ${totBelow ? 'bg-rose-500/15 text-rose-500' : 'bg-[#13deb9]/20 text-[#0fa98c]'}">${totBelow ? 'BELOW' : 'ON TARGET'}</span>
         </div>
-        <div class="text-2xl font-extrabold tabular-nums leading-none ${totBelow ? 'text-rose-500' : 'text-[#0fa98c]'}">${f(bk.totalKpi)}</div>
-        <div class="text-[10px] ta-text-muted">Total KPI Score (Target 100)</div>
+        <div class="flex items-baseline gap-1.5 flex-wrap">
+          <span class="text-xl font-extrabold tabular-nums leading-none ${totBelow ? 'text-rose-500' : 'text-[#0fa98c]'}">${f(bk.totalKpi)}</span>
+          ${totInlineDelta}
+        </div>
+        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-300" style="width:${totBarPct.toFixed(1)}%; background:${totBelow ? '#f43f5e' : '#13deb9'}"></div>
+        </div>
+        <div class="text-[10px] ta-text-muted tabular-nums truncate">${totFooter}</div>
       </div>`
     ].join('');
   }
@@ -5639,7 +5752,14 @@ const DAY_SHORT_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 KAWAL_V40.psReDailyMode = 'both'; // 'both' | 'pct' | 'count'
 KAWAL_V40.psReDailyShowChart = true;
+KAWAL_V40.psReDailyShowH1 = true;
 KAWAL_V40.psReDailyExpandedSa = {};
+
+function togglePsReDailyH1() {
+  KAWAL_V40.psReDailyShowH1 = !KAWAL_V40.psReDailyShowH1;
+  syncH1SwitchUi_('btnPsReToggleH1', 'psReH1SwitchTrack', KAWAL_V40.psReDailyShowH1);
+  renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || [], { skipChart: true });
+}
 KAWAL_V40.psReDailyCache = null;
 KAWAL_V40.psReModalState = { title: '', pctText: '', meetsTarget: true, tab: 'ps', psRows: [], reRows: [] };
 
@@ -5882,9 +6002,18 @@ function renderPsReDailyTableV40(orders, options = {}) {
   const periodEnd = new Date(selYear, selMonth - 1, endDay, 23, 59, 59, 999);
   const monthName = MONTH_NAMES[selMonth - 1] || '';
 
+  const hasH1 = endDay > 1;
+  const showH1 = Boolean(KAWAL_V40.psReDailyShowH1 !== false && hasH1);
+  const monthShort = monthName.slice(0, 3);
+  const hiLabel = `${String(endDay).padStart(2, '0')} ${monthShort}`;
+  const h1Label = hasH1 ? `${String(endDay - 1).padStart(2, '0')} ${monthShort}` : '';
+  syncH1SwitchUi_('btnPsReToggleH1', 'psReH1SwitchTrack', KAWAL_V40.psReDailyShowH1 !== false);
+
   if (subEl) {
     const periodText = endDay === 1 ? `1 ${monthName} ${selYear}` : `1 – ${endDay} ${monthName} ${selYear}`;
-    subEl.textContent = `${periodText} • Target ${PS_RE_DAILY_TARGET}%`;
+    subEl.textContent = showH1
+      ? `${periodText} • Target ${PS_RE_DAILY_TARGET}% • vs H-1 (${h1Label})`
+      : `${periodText} • Target ${PS_RE_DAILY_TARGET}%`;
   }
 
   const makeRowBucket = () => {
@@ -5981,7 +6110,10 @@ function renderPsReDailyTableV40(orders, options = {}) {
     <tr>
       <th class="psre-sticky-left px-4 py-2.5 text-left font-bold border-b ta-border min-w-[175px] ta-text-strong">Service Area / STO</th>
       ${dayHeadersHtml.join('')}
-      <th class="psre-sticky-right px-2.5 py-2 text-center font-bold border-b ta-border border-t-2 border-t-[#13deb9] text-[#0fa98c] whitespace-nowrap">MTD</th>
+      <th class="psre-sticky-right px-2.5 py-2 text-center font-bold border-b ta-border border-t-2 border-t-[#13deb9] text-[#0fa98c] whitespace-nowrap">
+        <div>MTD</div>
+        ${showH1 ? '<div class="text-[8px] font-medium ta-text-muted normal-case tracking-normal mt-0.5 leading-none">HI / H-1</div>' : ''}
+      </th>
     </tr>`;
 
   const renderDayCell = (scopeType, scopeKey, scopeLabel, dayNum, dayObj, isSub, isBranch) => {
@@ -6042,22 +6174,47 @@ function renderPsReDailyTableV40(orders, options = {}) {
     const pillCls = meets
       ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30'
       : 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25';
+
+    // Hitung MTD H-1 (tanggal 1 s.d. endDay - 1) agar selaras dengan KPI Provisioning
+    const lastDayObj = bucket.days[endDay] || { ps: [], re: [] };
+    const h1PsCnt = psCnt - lastDayObj.ps.length;
+    const h1ReCnt = reCnt - lastDayObj.re.length;
+    const h1PctVal = h1ReCnt > 0 ? (h1PsCnt / h1ReCnt) * 100 : 0;
+    const h1SizeCls = isSub ? 'text-[8.5px]' : 'text-[9px]';
+
+    let h1LineHtml = '';
+    if (showH1) {
+      if (hasPct) {
+        h1LineHtml = `<div class="mt-0.5">${formatKpiDeltaHtmlV40(pctVal, h1PctVal, { showPrev: true, isPct: true, sizeCls: h1SizeCls })}</div>`;
+      } else if (h1ReCnt > 0) {
+        h1LineHtml = `<div class="mt-0.5 font-mono ${h1SizeCls} ta-text-muted whitespace-nowrap">${h1PctVal.toFixed(2)}% —</div>`;
+      } else if (h1PsCnt > 0) {
+        h1LineHtml = `<div class="mt-0.5 font-mono ${h1SizeCls} ta-text-muted whitespace-nowrap">&gt;100% —</div>`;
+      }
+    }
+
     const sArg = esc(scopeKey);
-    const tip = `${scopeLabel} • MTD: PS ${psCnt} / RE ${reCnt} (${pctText})`;
+    const tip = (showH1 && hasPct)
+      ? `${scopeLabel} • MTD (${hiLabel}): ${pctText} (${psCnt}/${reCnt}) | H-1 (${h1Label}): ${h1PctVal.toFixed(2)}% (${h1PsCnt}/${h1ReCnt})`
+      : `${scopeLabel} • MTD: PS ${psCnt} / RE ${reCnt} (${pctText})`;
 
     let innerHtml = '';
     if (mode === 'pct') {
-      innerHtml = `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${pillCls}">${pctText}</span>`;
+      innerHtml = `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${pillCls}">${pctText}</span>${h1LineHtml}`;
     } else if (mode === 'count') {
-      innerHtml = `<div class="text-[11px] font-mono font-bold ${meets ? 'text-[#0fa98c]' : 'text-rose-500'} whitespace-nowrap">${psCnt} / ${reCnt}</div>`;
+      const h1CountSub = showH1
+        ? `<div class="mt-0.5 inline-flex items-center justify-center gap-1 font-mono ${h1SizeCls} whitespace-nowrap"><span class="ta-text-muted">H-1 ${h1PsCnt}/${h1ReCnt}</span>${hasPct ? formatKpiDeltaHtmlV40(pctVal, h1PctVal, { showPrev: false, isPct: true, sizeCls: h1SizeCls }) : ''}</div>`
+        : '';
+      innerHtml = `<div class="text-[11px] font-mono font-bold ${meets ? 'text-[#0fa98c]' : 'text-rose-500'} whitespace-nowrap">${psCnt} / ${reCnt}</div>${h1CountSub}`;
     } else {
       innerHtml = `<span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md border text-[10px] font-bold ${pillCls}">${pctText}</span>
-        <div class="text-[9.5px] font-mono ta-text-muted mt-0.5 whitespace-nowrap">${psCnt} / ${reCnt}</div>`;
+        ${h1LineHtml}
+        <div class="text-[9px] font-mono ta-text-muted mt-0.5 whitespace-nowrap opacity-80">${psCnt} / ${reCnt}</div>`;
     }
 
     return `<td class="psre-sticky-right px-2 ${padY} ${topB} text-center border-b ta-border">
       <button type="button" onclick="openPsReDailyModal('${scopeType}','${sArg}',0)" title="${esc(tip)}"
-        class="w-full py-0.5 rounded hover:bg-[#5d87ff]/10 transition cursor-pointer">
+        class="w-full py-0.5 rounded hover:bg-[#5d87ff]/10 transition cursor-pointer leading-tight">
         ${innerHtml}
       </button>
     </td>`;
@@ -6169,7 +6326,20 @@ function openPsReDailyModal(scopeType, scopeKey, dayNum) {
   const searchEl = document.getElementById('psReModalSearch');
   if (searchEl) searchEl.value = '';
   if (titleEl) titleEl.textContent = `${scopeLabel} • ${dateLabel}`;
-  if (subEl) subEl.textContent = `PS: ${psCnt} (HI: ${psCnt - carryCnt} • Carryover: ${carryCnt}) • RE: ${reCnt}`;
+  if (subEl) {
+    let subText = `PS: ${psCnt} (HI: ${psCnt - carryCnt} • Carryover: ${carryCnt}) • RE: ${reCnt}`;
+    if (isMtd && cache.endDay > 1 && hasPct) {
+      const lastDayObj = bucket.days[cache.endDay] || { ps: [], re: [] };
+      const h1Ps = psCnt - lastDayObj.ps.length;
+      const h1Re = reCnt - lastDayObj.re.length;
+      const h1Pct = h1Re > 0 ? (h1Ps / h1Re) * 100 : 0;
+      const diff = Number((Number(pctVal.toFixed(2)) - Number(h1Pct.toFixed(2))).toFixed(2));
+      const sign = diff > 0 ? '+' : '';
+      const h1Lbl = `${String(cache.endDay - 1).padStart(2, '0')} ${cache.monthName.slice(0, 3)}`;
+      subText += ` • H-1 (${h1Lbl}): ${h1Pct.toFixed(2)}% (${sign}${diff.toFixed(2)}%)`;
+    }
+    subEl.textContent = subText;
+  }
   if (badgeEl) {
     badgeEl.textContent = pctText;
     badgeEl.className = meets
@@ -6934,6 +7104,8 @@ window.setRosterTeam = setRosterTeam;
 window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
 window.applySlaBucketFilter = applySlaBucketFilter;
 window.toggleKpiSaV40 = toggleKpiSaV40;
+window.toggleKpiH1Compare = toggleKpiH1Compare;
+window.togglePsReDailyH1 = togglePsReDailyH1;
 window.renderPsReDailyTableV40 = renderPsReDailyTableV40;
 window.renderPsReDailyChartV40 = renderPsReDailyChartV40;
 window.togglePsReDailyChart = togglePsReDailyChart;

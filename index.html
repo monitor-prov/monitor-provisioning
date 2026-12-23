@@ -491,7 +491,7 @@
         position: sticky;
         right: 0;
         z-index: 15;
-        min-width: 92px;
+        min-width: 114px;
         background-color: var(--bg-subtle);
         border-left: 1px solid var(--border-color);
         box-shadow: -4px 0 8px -2px rgba(15, 23, 42, 0.07);
@@ -1322,19 +1322,28 @@
 
       <!-- KPI Provisioning -->
       <div id="kpiProvCard" class="rounded-xl border ta-border ta-card shadow-sm overflow-hidden">
-        <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5">
+        <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-8 h-8 rounded-lg tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
               <i class="fa-solid fa-gauge-high text-xs"></i>
             </div>
-            <div>
-              <h3 class="text-sm font-bold ta-text-strong leading-tight">KPI Provisioning</h3>
-              <p class="text-[11px] ta-text-muted mt-0.5">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold ta-text-strong leading-tight truncate">KPI Provisioning</h3>
+              <p class="text-[11px] ta-text-muted mt-0.5 truncate">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
             </div>
           </div>
-          <div class="flex items-center gap-2 text-[10px] font-semibold ta-text-muted">
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>Tercapai (&ge;100%)</span>
-            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Di bawah target</span>
+          <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-semibold ta-text-muted">
+            <span class="hidden sm:inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>Tercapai (&ge;100%)</span>
+            <span class="hidden sm:inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Di bawah target</span>
+            <span id="kpiH1Badge" class="hidden px-2 py-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold ta-text-muted tabular-nums">vs H-1 (-)</span>
+            <button type="button" id="btnKpiToggleH1" onclick="toggleKpiH1Compare()" role="switch" aria-checked="true"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border ta-border ta-subtle hover:border-[#5d87ff] text-[10px] font-semibold ta-text-strong transition cursor-pointer"
+              title="Tampilkan / sembunyikan pembanding MTD H-1">
+              <span>H-1</span>
+              <span id="kpiH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-[#13deb9] p-0.5 flex items-center justify-end transition-colors">
+                <span class="w-2.5 h-2.5 rounded-full bg-white shadow-sm"></span>
+              </span>
+            </button>
           </div>
         </div>
 
@@ -1350,13 +1359,16 @@
                 <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-indigo-500 font-bold text-indigo-500">FFG <span class="font-normal opacity-75">(20.35)</span></th>
                 <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-[#ffae1f] font-bold text-[#d98a00]">TTR FFG <span class="font-normal opacity-75">(12.37)</span></th>
                 <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-[#13deb9] font-bold text-[#0fa98c]">PS / RE <span class="font-normal opacity-75">(37.28)</span></th>
-                <th rowspan="2" class="px-4 py-2.5 text-center font-bold border-t-2 border-t-slate-400 ta-text-strong min-w-[96px]">Total KPI</th>
+                <th rowspan="2" class="px-3 py-2 text-center font-bold border-t-2 border-t-slate-400 ta-text-strong min-w-[104px]">
+                  <div>Total KPI</div>
+                  <div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal mt-0.5 leading-none">HI / H-1</div>
+                </th>
               </tr>
               <tr class="border-b ta-border text-[9.5px]">
-                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
-                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
-                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">GGN</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
-                <th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">RE</th><th class="px-1.5 py-1.5 text-center font-semibold">Real</th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-2 py-1.5 text-center font-semibold min-w-[92px]"><div>Real</div><div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal leading-none mt-0.5">HI / H-1</div></th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-2 py-1.5 text-center font-semibold min-w-[92px]"><div>Real</div><div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal leading-none mt-0.5">HI / H-1</div></th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">Comply</th><th class="px-1.5 py-1.5 text-center font-semibold">GGN</th><th class="px-2 py-1.5 text-center font-semibold min-w-[92px]"><div>Real</div><div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal leading-none mt-0.5">HI / H-1</div></th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
+                <th class="px-1.5 py-1.5 text-center font-semibold">PS</th><th class="px-1.5 py-1.5 text-center font-semibold">RE</th><th class="px-2 py-1.5 text-center font-semibold min-w-[92px]"><div>Real</div><div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal leading-none mt-0.5">HI / H-1</div></th><th class="px-1.5 py-1.5 text-center font-semibold">ACH</th><th class="px-1.5 py-1.5 text-center font-semibold border-r ta-border">Score</th>
               </tr>
             </thead>
             <tbody id="kpiProvTableBody" class="divide-y ta-border"></tbody>
@@ -1382,6 +1394,14 @@
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>&ge;86.24%</span>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>&lt;86.24%</span>
             </div>
+            <button type="button" id="btnPsReToggleH1" onclick="togglePsReDailyH1()" role="switch" aria-checked="true"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border ta-border ta-subtle hover:border-[#5d87ff] text-[10px] font-semibold ta-text-strong transition cursor-pointer"
+              title="Tampilkan / sembunyikan pembanding MTD H-1">
+              <span>H-1</span>
+              <span id="psReH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-[#13deb9] p-0.5 flex items-center justify-end transition-colors">
+                <span class="w-2.5 h-2.5 rounded-full bg-white shadow-sm"></span>
+              </span>
+            </button>
             <button type="button" id="btnPsReToggleChart" onclick="togglePsReDailyChart()"
               class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#5d87ff] bg-[#5d87ff]/15 text-[#5d87ff] text-[10.5px] font-semibold transition cursor-pointer"
               title="Tampilkan / sembunyikan grafik">
@@ -1748,7 +1768,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=67"></script>
+<script src="app.js?v=68"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
