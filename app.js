@@ -2335,12 +2335,22 @@ function hasOrderKendalaReason(order) {
   );
 }
 
+function getOrderFalloutDate(order) {
+  return isValidOperationalDate(order?.fallout_date_kpro) ? order.fallout_date_kpro : null;
+}
+
 // Klasifikasi bucket harian mutually-exclusive agar Total = Open(HI) + PS(HI) + Kendala(HI) + PI/Batal(HI)
+// Aturan operasional:
+// - Order berhenti pada hari WORKFAIL/KENDALA, kecuali di-reassign kembali ke teknisi (status menjadi OPEN/OGP).
+// - Order CANCELED yang di-cancel di hari berikutnya tidak masuk order harian hari cancel:
+//   * KPRO (punya fallout_date_kpro = max(TGL_FALLOUT_AWAL, TGL_FALLOUT_AKHIR)): pakai tanggal fallout aslinya.
+//   * Non-KPRO / tanpa fallout_date_kpro: hanya dihitung jika dibuat & dibatalkan pada periode berjalan (date_created).
 function classifyDayBucket(order, start, end) {
   const effStatus = getEffectiveStatus(order);
   const psDate = getEffectivePsDate(order);
   const stDate = getEffectiveStatusDate(order);
   const bkDate = getEffectiveBookingDate(order);
+  const falloutDate = getOrderFalloutDate(order);
 
   if (effStatus === 'PS' && dateInBounds(psDate, start, end)) {
     return 'PS';
@@ -2355,8 +2365,19 @@ function classifyDayBucket(order, start, end) {
   if (effStatus === 'KENDALA' && dateInBounds(stDate, start, end)) {
     return 'KENDALA';
   }
-  if (effStatus === 'CANCELED' && hasOrderKendalaReason(order) && dateInBounds(stDate || order.date_created, start, end)) {
-    return 'KENDALA';
+  if (effStatus === 'CANCELED') {
+    if (hasOrderKendalaReason(order)) {
+      if (falloutDate) {
+        if (dateInBounds(falloutDate, start, end)) return 'KENDALA';
+        return null;
+      }
+      // Fallback non-KPRO / belum ada fallout_date_kpro: hanya masuk jika dibuat pada hari berjalan
+      if (dateInBounds(order.date_created, start, end)) return 'KENDALA';
+      return null;
+    }
+    // Cancel tanpa alasan kendala: hanya masuk OTHER jika dibuat pada hari berjalan (cancel lintas hari diabaikan)
+    if (dateInBounds(order.date_created, start, end)) return 'OTHER';
+    return null;
   }
   if (needsWorkfailAttention(order)) {
     const hasManualKendala = Boolean(
@@ -2364,14 +2385,29 @@ function classifyDayBucket(order, start, end) {
       order.detail_kendala_manual ||
       String(order.status_manual || '').trim().toUpperCase() === 'KENDALA'
     );
-    if (dateInBounds(stDate, start, end) || (hasManualKendala && dateInBounds(order.updated_at, start, end))) {
-      return 'KENDALA';
+    const reassignedAfterFallout = Boolean(
+      effStatus === 'OPEN' &&
+      !hasManualKendala &&
+      falloutDate &&
+      stDate &&
+      toTimeMs(stDate) > toTimeMs(falloutDate)
+    );
+    if (!reassignedAfterFallout) {
+      if (hasManualKendala && dateInBounds(order.updated_at, start, end)) {
+        return 'KENDALA';
+      }
+      if (!falloutDate && dateInBounds(stDate, start, end)) {
+        return 'KENDALA';
+      }
+      if (falloutDate && dateInBounds(falloutDate, start, end)) {
+        return 'KENDALA';
+      }
     }
   }
-  if (effStatus === 'OPEN' && (dateInBounds(order.date_created, start, end) || dateInBounds(bkDate, start, end))) {
+  if (effStatus === 'OPEN' && (dateInBounds(order.date_created, start, end) || dateInBounds(bkDate, start, end) || dateInBounds(stDate, start, end))) {
     return 'OPEN';
   }
-  if ((effStatus === 'BELUM PI' || effStatus === 'CANCELED') && dateInBounds(stDate || order.date_created, start, end)) {
+  if (effStatus === 'BELUM PI' && dateInBounds(stDate || order.date_created, start, end)) {
     return 'OTHER';
   }
   return null;
@@ -5516,7 +5552,7 @@ function renderSaSummaryModalTable() {
       </td>
       <td class="py-2.5 px-3">
         ${statusBadge(stInfo.status)}
-        <div class="text-[10px] ta-text-muted font-mono mt-0.5 tabular-nums">${fmtDate(stInfo.status === 'PS' ? getEffectivePsDate(o) : getEffectiveStatusDate(o))}</div>
+        <div class="text-[10px] ta-text-muted font-mono mt-0.5 tabular-nums">${fmtDate(stInfo.status === 'PS' ? getEffectivePsDate(o) : (stInfo.status === 'CANCELED' && getOrderFalloutDate(o) ? getOrderFalloutDate(o) : getEffectiveStatusDate(o)))}</div>
       </td>
       <td class="py-2.5 px-3">
         ${stInfo.status !== 'PS' ? formatSLA(o) : '<span class="ta-text-muted opacity-40">-</span>'}
