@@ -4988,33 +4988,54 @@ function fmtShortDateV40(val) {
 }
 
 function renderLastDatesV40(orders) {
-  const pickDate = (o, keys) => {
-    for (const key of keys) {
-      const value = o && o[key];
-      if (value !== undefined && value !== null && String(value).trim() !== '') return value;
+  const newest = (values) => {
+    let best = null;
+    let bestMs = 0;
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (!isValidOperationalDate(v)) continue;
+      const ms = toTimeMs(v);
+      if (ms > bestMs) {
+        bestMs = ms;
+        best = v;
+      }
     }
-    return null;
+    return best;
   };
-  const newest = values => values.filter(Boolean).sort((a,b) => new Date(b)-new Date(a))[0] || null;
+
   const rows = Array.isArray(orders) ? orders : [];
-  // Gunakan kolom yang memang disimpan pada tabel orders KAWAL.
-  const bima = newest(rows.flatMap(o => [
-    pickDate(o, ['date_modified','Date Modified','DATE_MODIFIED','updated_at']),
-    pickDate(o, ['date_created','Date Created','DATE_CREATED'])
-  ]));
-  const kpro = newest(rows.flatMap(o => [
-    pickDate(o, ['status_date_kpro','ps_date_kpro','statusdate','STATUSDATE','status_date','STATUS_DATE'])
-  ]));
-  const xpro = newest(rows.flatMap(o => [
-    pickDate(o, ['last_updated_xpro','ps_date_xpro','last_updated_date','LAST_UPDATED_DATE','lastUpdatedDate'])
-  ]));
-  const setTxt = (id, label, val) => {
+  // Last update data murni dari kolom masing-masing file (BUKAN orders.updated_at / waktu upload):
+  // - BIMA: status_date (atau date_modified bila tersedia; KPRO/XPRO & edit manual tidak mengubah status_date)
+  // - KPRO: status_date_kpro / ps_date_kpro
+  // - XPRO: last_updated_xpro / ps_date_xpro
+  const bimaVals = [];
+  const kproVals = [];
+  const xproVals = [];
+  for (let i = 0; i < rows.length; i++) {
+    const o = rows[i];
+    if (!o) continue;
+    if (o.date_modified) bimaVals.push(o.date_modified);
+    if (o.status_date) bimaVals.push(o.status_date);
+    if (o.status_date_kpro) kproVals.push(o.status_date_kpro);
+    if (o.ps_date_kpro) kproVals.push(o.ps_date_kpro);
+    if (o.last_updated_xpro) xproVals.push(o.last_updated_xpro);
+    if (o.ps_date_xpro) xproVals.push(o.ps_date_xpro);
+  }
+
+  const bima = newest(bimaVals) || (isValidOperationalDate(KAWAL_V40.syncMeta.BIMA) ? KAWAL_V40.syncMeta.BIMA : null);
+  const kpro = newest(kproVals) || (isValidOperationalDate(KAWAL_V40.syncMeta.KPRO) ? KAWAL_V40.syncMeta.KPRO : null);
+  const xpro = newest(xproVals) || (isValidOperationalDate(KAWAL_V40.syncMeta.XPRO) ? KAWAL_V40.syncMeta.XPRO : null);
+
+  const setTxt = (id, label, val, tip) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = `${label}: ${fmtShortDateV40(val)}`;
+    if (el) {
+      el.textContent = `${label}: ${fmtShortDateV40(val)}`;
+      if (tip) el.title = tip;
+    }
   };
-  setTxt('lastDateBima', 'BIMA', bima || KAWAL_V40.syncMeta.BIMA);
-  setTxt('lastDateKpro', 'KPRO', kpro || KAWAL_V40.syncMeta.KPRO);
-  setTxt('lastDateXpro', 'XPRO', xpro || KAWAL_V40.syncMeta.XPRO);
+  setTxt('lastDateBima', 'BIMA', bima, 'Max tanggal data pada file BIMA (Status Date / Date Modified)');
+  setTxt('lastDateKpro', 'KPRO', kpro, 'Max tanggal data pada file KPRO (STATUSDATE)');
+  setTxt('lastDateXpro', 'XPRO', xpro, 'Max tanggal data pada file XPRO (LAST_UPDATED_DATE)');
 }
 
 KAWAL_V40.saMatrixOrders = [];
@@ -7885,7 +7906,7 @@ async function loadKawalV40Extras(orders) {
         sb.from('kpi_ffgnc').select('*')
       ]);
       if (metaRes && metaRes.data) {
-        metaRes.data.forEach(m => { KAWAL_V40.syncMeta[m.source] = m.last_data_date || m.updated_at; });
+        metaRes.data.forEach(m => { KAWAL_V40.syncMeta[m.source] = isValidOperationalDate(m.last_data_date) ? m.last_data_date : null; });
       }
       if (ffgRes && ffgRes.data) KAWAL_V40.ffgRows = ffgRes.data;
       if (ncRes && ncRes.data) KAWAL_V40.ffgncRows = ncRes.data;
