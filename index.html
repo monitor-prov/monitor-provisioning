@@ -17,50 +17,66 @@
   <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
     :root {
       --bg-canvas: #f8fafc;
       --bg-sidebar: #ffffff;
-      --bg-header: #ffffff;
+      --bg-header: rgba(255, 255, 255, 0.92);
       --bg-card: #ffffff;
       --bg-input: #ffffff;
-      --bg-subtle: #f1f5f9;
-      --bg-hover: #f8fafc;
-      --border-color: #e2e8f0;
-      --border-input: #cbd5e1;
-      --text-main: #1e293b;
-      --text-strong: #0f172a;
-      --text-muted: #64748b;
-      --text-faint: #94a3b8;
-      --accent: #1d4ed8;
-      --accent-hover: #1e40af;
-      --accent-soft: #eff6ff;
-      --accent-border: #bfdbfe;
+      --bg-subtle: #f4f7fb;
+      --bg-hover: #f6f9fc;
+      --border-color: #e5eaef;
+      --border-input: #dfe5ef;
+      --text-main: #3f4d63;
+      --text-strong: #2a3547;
+      --text-muted: #5a6a85;
+      --text-faint: #8c9ab0;
+      --accent: #5d87ff;
+      --accent-hover: #4570ea;
+      --accent-soft: #ecf2ff;
+      --accent-border: rgba(93, 135, 255, 0.3);
+      --card-shadow: 0 2px 12px -2px rgba(42, 53, 71, 0.05), 0 1px 3px rgba(42, 53, 71, 0.03);
+      --card-shadow-hover: 0 10px 24px -6px rgba(42, 53, 71, 0.1), 0 2px 6px rgba(42, 53, 71, 0.04);
+      --banner-bg: #ecf2ff;
+      --tile-blue-bg: #ecf2ff;
+      --tile-cyan-bg: #e8f7ff;
+      --tile-green-bg: #e6fffa;
+      --tile-amber-bg: #fef5e5;
+      --tile-coral-bg: #fbf2ef;
     }
 
     html.dark {
-      --bg-canvas: #0d1117;
-      --bg-sidebar: #131820;
-      --bg-header: #131820;
-      --bg-card: #161b22;
-      --bg-input: #0d1117;
-      --bg-subtle: #1f2630;
-      --bg-hover: #1c222b;
-      --border-color: #2a3340;
-      --border-input: #364152;
-      --text-main: #e2e8f0;
-      --text-strong: #f8fafc;
-      --text-muted: #94a3b8;
+      --bg-canvas: #171f2e;
+      --bg-sidebar: #1c2536;
+      --bg-header: rgba(28, 37, 54, 0.92);
+      --bg-card: #20293a;
+      --bg-input: #171f2e;
+      --bg-subtle: #263247;
+      --bg-hover: #27344a;
+      --border-color: #2e3b52;
+      --border-input: #384763;
+      --text-main: #cbd5e1;
+      --text-strong: #eaeff4;
+      --text-muted: #7c8fac;
       --text-faint: #64748b;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --accent-soft: rgba(59, 130, 246, 0.14);
-      --accent-border: rgba(59, 130, 246, 0.35);
+      --accent: #5d87ff;
+      --accent-hover: #4570ea;
+      --accent-soft: rgba(93, 135, 255, 0.16);
+      --accent-border: rgba(93, 135, 255, 0.36);
+      --card-shadow: 0 2px 14px -2px rgba(0, 0, 0, 0.28);
+      --card-shadow-hover: 0 12px 26px -6px rgba(0, 0, 0, 0.42);
+      --banner-bg: rgba(93, 135, 255, 0.13);
+      --tile-blue-bg: rgba(93, 135, 255, 0.15);
+      --tile-cyan-bg: rgba(73, 190, 255, 0.14);
+      --tile-green-bg: rgba(19, 222, 185, 0.12);
+      --tile-amber-bg: rgba(255, 174, 31, 0.13);
+      --tile-coral-bg: rgba(250, 137, 107, 0.14);
     }
 
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-canvas);
       color: var(--text-main);
       font-size: 13px;
@@ -73,22 +89,29 @@
     .ta-card {
       background-color: var(--bg-card);
       border: 1px solid var(--border-color);
-      border-radius: 6px;
+      border-radius: 12px;
+      box-shadow: var(--card-shadow);
     }
     .ta-surface {
       background-color: var(--bg-card);
+      box-shadow: var(--card-shadow);
+    }
+    .ta-banner {
+      background-color: var(--banner-bg);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
     }
     .ta-input {
       background-color: var(--bg-input);
       color: var(--text-strong);
       border: 1px solid var(--border-input);
-      border-radius: 6px;
+      border-radius: 8px;
     }
     .ta-input::placeholder { color: var(--text-muted); }
     .ta-input:focus {
       border-color: var(--accent);
       outline: none;
-      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14);
+      box-shadow: 0 0 0 3px rgba(93, 135, 255, 0.16);
     }
     .ta-subtle { background-color: var(--bg-subtle); border-color: var(--border-color); }
     .ta-border { border-color: var(--border-color); }
@@ -100,78 +123,121 @@
       background-color: var(--accent);
       color: #ffffff;
       border: 1px solid var(--accent);
-      border-radius: 6px;
+      border-radius: 8px;
       font-weight: 600;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      box-shadow: 0 4px 12px -2px rgba(93, 135, 255, 0.35);
+      transition: all 150ms ease;
     }
-    .btn-primary:hover { background-color: var(--accent-hover); border-color: var(--accent-hover); }
-    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+      border-color: var(--accent-hover);
+      box-shadow: 0 6px 16px -3px rgba(93, 135, 255, 0.48);
+    }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
     .btn-secondary {
       background-color: var(--bg-card);
       color: var(--text-strong);
       border: 1px solid var(--border-input);
-      border-radius: 6px;
-      font-weight: 500;
-      transition: background-color 120ms ease, border-color 120ms ease;
+      border-radius: 8px;
+      font-weight: 600;
+      transition: all 150ms ease;
     }
-    .btn-secondary:hover { background-color: var(--bg-subtle); border-color: var(--text-muted); }
+    .btn-secondary:hover {
+      background-color: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
 
-    .tile-blue, .tile-green, .tile-amber, .tile-red, .tile-cyan {
-      background-color: var(--bg-subtle);
+    .stat-tile {
+      border-radius: 12px;
       border: 1px solid var(--border-color);
+      box-shadow: var(--card-shadow);
+      transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+    }
+    .stat-tile-blue  { background-color: var(--tile-blue-bg); border-color: rgba(93, 135, 255, 0.22); }
+    .stat-tile-cyan  { background-color: var(--tile-cyan-bg); border-color: rgba(73, 190, 255, 0.25); }
+    .stat-tile-green { background-color: var(--tile-green-bg); border-color: rgba(19, 222, 185, 0.28); }
+    .stat-tile-amber { background-color: var(--tile-amber-bg); border-color: rgba(255, 174, 31, 0.28); }
+    .stat-tile-coral { background-color: var(--tile-coral-bg); border-color: rgba(250, 137, 107, 0.26); }
+
+    .tile-blue  { background-color: rgba(93, 135, 255, 0.13); border: 1px solid rgba(93, 135, 255, 0.24); }
+    .tile-green { background-color: rgba(19, 222, 185, 0.14); border: 1px solid rgba(19, 222, 185, 0.28); }
+    .tile-amber { background-color: rgba(255, 174, 31, 0.15); border: 1px solid rgba(255, 174, 31, 0.28); }
+    .tile-red   { background-color: rgba(250, 137, 107, 0.15); border: 1px solid rgba(250, 137, 107, 0.3); }
+    .tile-cyan  { background-color: rgba(73, 190, 255, 0.15); border: 1px solid rgba(73, 190, 255, 0.3); }
+
+    .ps-mini-tile {
+      background-color: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(19, 222, 185, 0.22);
+      border-radius: 8px;
+      transition: all 140ms ease;
+    }
+    html.dark .ps-mini-tile {
+      background-color: rgba(23, 31, 46, 0.55);
+      border-color: rgba(19, 222, 185, 0.2);
+    }
+    .ps-mini-tile:hover {
+      border-color: #13deb9;
+      background-color: var(--bg-card);
     }
 
     #sidebar {
-      width: 236px;
+      width: 256px;
       background-color: var(--bg-sidebar);
       border-right: 1px solid var(--border-color);
-      transition: width 180ms ease, transform 180ms ease;
+      transition: width 200ms ease, transform 200ms ease;
     }
-    #sidebar.sidebar-collapsed { width: 64px; }
+    #sidebar.sidebar-collapsed { width: 74px; }
     #sidebar.sidebar-collapsed .nav-label,
     #sidebar.sidebar-collapsed .nav-section-title,
     #sidebar.sidebar-collapsed .sidebar-brand-text,
     #sidebar.sidebar-collapsed .sidebar-user-meta { display: none; }
     #sidebar.sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
     #sidebar.sidebar-collapsed .sidebar-brand-wrap { justify-content: center; }
-    #sidebar.sidebar-collapsed .sidebar-footer-user { justify-content: center; }
+    #sidebar.sidebar-collapsed .sidebar-footer-user { justify-content: center; padding: 8px; }
     #sidebar.sidebar-collapsed #collapseIcon { transform: rotate(180deg); }
 
     .nav-btn {
-      border-radius: 6px;
-      transition: background-color 120ms ease, color 120ms ease;
+      border-radius: 8px;
+      transition: all 150ms ease;
     }
     .nav-btn-active {
-      background-color: var(--accent-soft);
-      color: var(--accent);
+      background-color: var(--accent);
+      color: #ffffff;
       font-weight: 600;
+      box-shadow: 0 6px 16px -4px rgba(93, 135, 255, 0.48);
     }
     .nav-btn-idle {
       color: var(--text-muted);
       font-weight: 500;
     }
     .nav-btn-idle:hover {
-      background-color: var(--bg-subtle);
-      color: var(--text-strong);
+      background-color: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .sidebar-profile-box {
+      background-color: var(--accent-soft);
+      border-radius: 10px;
     }
 
     .ts-wrapper { width: 100%; }
     .ts-control {
-      border-radius: 6px !important;
+      border-radius: 8px !important;
       border: 1px solid var(--border-input) !important;
       background-color: var(--bg-input) !important;
       color: var(--text-strong) !important;
-      padding: 0.35rem 0.6rem !important;
+      padding: 0.38rem 0.65rem !important;
       font-size: 0.78rem !important;
-      min-height: 36px !important;
+      min-height: 38px !important;
       box-shadow: none !important;
     }
     .ts-control > input { color: var(--text-strong) !important; font-size: 0.78rem !important; }
     .ts-control > input::placeholder { color: var(--text-muted) !important; }
     .ts-wrapper.focus .ts-control {
       border-color: var(--accent) !important;
-      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.14) !important;
+      box-shadow: 0 0 0 3px rgba(93, 135, 255, 0.16) !important;
     }
     .ts-wrapper.disabled .ts-control {
       background-color: var(--bg-subtle) !important;
@@ -182,10 +248,10 @@
       background: var(--accent-soft) !important;
       color: var(--accent) !important;
       border: 1px solid var(--accent-border) !important;
-      border-radius: 4px !important;
+      border-radius: 6px !important;
       font-size: 0.7rem !important;
       font-weight: 600 !important;
-      padding: 1px 6px !important;
+      padding: 1px 7px !important;
       margin: 1px 4px 1px 0 !important;
     }
     .ts-wrapper.multi .ts-control > div.item .remove {
@@ -195,13 +261,13 @@
       padding-left: 5px !important;
     }
     .ts-dropdown {
-      border-radius: 6px !important;
-      border: 1px solid var(--border-input) !important;
+      border-radius: 10px !important;
+      border: 1px solid var(--border-color) !important;
       background-color: var(--bg-card) !important;
       color: var(--text-main) !important;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16) !important;
       font-size: 0.78rem !important;
-      margin-top: 3px !important;
+      margin-top: 4px !important;
       overflow: hidden;
       z-index: 1200 !important;
     }
@@ -212,10 +278,10 @@
       font-weight: 700 !important;
       letter-spacing: 0.05em !important;
       text-transform: uppercase !important;
-      padding: 5px 10px !important;
+      padding: 6px 10px !important;
       border-bottom: 1px solid var(--border-color);
     }
-    .ts-dropdown .option { padding: 6px 10px !important; color: var(--text-main) !important; }
+    .ts-dropdown .option { padding: 7px 11px !important; color: var(--text-main) !important; }
     .ts-dropdown .option.active, .ts-dropdown .option:hover {
       background: var(--accent-soft) !important;
       color: var(--accent) !important;
@@ -224,20 +290,20 @@
 
     .flatpickr-calendar {
       background: var(--bg-card) !important;
-      border: 1px solid var(--border-input) !important;
-      border-radius: 6px !important;
+      border: 1px solid var(--border-color) !important;
+      border-radius: 12px !important;
       color: var(--text-main) !important;
-      font-family: 'Inter', sans-serif !important;
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
       font-size: 0.78rem !important;
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12) !important;
+      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16) !important;
     }
     .flatpickr-months .flatpickr-month, .flatpickr-weekdays, span.flatpickr-weekday {
       background: transparent !important;
       color: var(--text-muted) !important;
       fill: var(--text-muted) !important;
     }
-    .flatpickr-day { color: var(--text-main) !important; }
-    .flatpickr-day:hover { background: var(--bg-subtle) !important; border-color: var(--bg-subtle) !important; }
+    .flatpickr-day { color: var(--text-main) !important; border-radius: 7px !important; }
+    .flatpickr-day:hover { background: var(--accent-soft) !important; border-color: transparent !important; color: var(--accent) !important; }
     .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
       background: var(--accent) !important;
       border-color: var(--accent) !important;
@@ -257,52 +323,55 @@
     .swal2-popup {
       background: var(--bg-card) !important;
       color: var(--text-main) !important;
-      border-radius: 8px !important;
-      border: 1px solid var(--border-input) !important;
-      font-family: 'Inter', sans-serif !important;
+      border-radius: 14px !important;
+      border: 1px solid var(--border-color) !important;
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
+      box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.24) !important;
       overflow: visible !important;
     }
     .swal2-html-container { color: var(--text-muted) !important; overflow: visible !important; }
-    .swal2-title { color: var(--text-strong) !important; font-size: 1rem !important; font-weight: 600 !important; }
-    .swal2-confirm { background-color: var(--accent) !important; border-radius: 6px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.5rem 1.1rem !important; }
-    .swal2-cancel { background-color: var(--bg-subtle) !important; color: var(--text-main) !important; border-radius: 6px !important; font-size: 0.8rem !important; font-weight: 500 !important; padding: 0.5rem 1.1rem !important; }
+    .swal2-title { color: var(--text-strong) !important; font-size: 1.05rem !important; font-weight: 700 !important; }
+    .swal2-confirm { background-color: var(--accent) !important; border-radius: 8px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
+    .swal2-cancel { background-color: var(--bg-subtle) !important; color: var(--text-main) !important; border-radius: 8px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
 
     .ts-team-dd {
       z-index: 9999 !important;
       margin-top: 0 !important;
-      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16) !important;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18) !important;
     }
     .ts-team-dd .ts-dropdown-content { max-height: 165px !important; overflow-y: auto !important; }
 
     .att-btn {
-      padding: 4px 8px;
+      padding: 4px 9px;
       font-size: 10px;
       font-weight: 600;
-      border-radius: 4px;
+      border-radius: 6px;
       border: 1px solid var(--border-input);
       background: var(--bg-input);
       color: var(--text-muted);
-      transition: all 120ms ease;
+      transition: all 140ms ease;
       cursor: pointer;
     }
-    .att-btn:hover { border-color: var(--accent); color: var(--text-strong); }
-    .att-btn.active-HADIR  { background: #059669; border-color: #059669; color: #ffffff; }
+    .att-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .att-btn.active-HADIR  { background: #13deb9; border-color: #13deb9; color: #0a2e28; }
     .att-btn.active-BACKUP { background: var(--accent); border-color: var(--accent); color: #ffffff; }
-    .att-btn.active-IZIN   { background: #d97706; border-color: #d97706; color: #ffffff; }
-    .att-btn.active-SAKIT  { background: #dc2626; border-color: #dc2626; color: #ffffff; }
-    .att-btn.active-CUTI   { background: #475569; border-color: #475569; color: #ffffff; }
+    .att-btn.active-IZIN   { background: #ffae1f; border-color: #ffae1f; color: #2b1d00; }
+    .att-btn.active-SAKIT  { background: #fa896b; border-color: #fa896b; color: #ffffff; }
+    .att-btn.active-CUTI   { background: #6366f1; border-color: #6366f1; color: #ffffff; }
     .att-btn.active-OFF    { background: #64748b; border-color: #64748b; color: #ffffff; }
 
     .sum-click {
       cursor: pointer;
-      transition: background-color 120ms ease, box-shadow 120ms ease;
     }
-    .sum-click:hover { background-color: var(--bg-hover); }
-    .sum-active { box-shadow: inset 0 2px 0 0 var(--accent) !important; background-color: var(--accent-soft) !important; }
-    .sum-active-green { box-shadow: inset 0 2px 0 0 #059669 !important; background-color: rgba(5, 150, 105, 0.06) !important; }
-    .sum-active-amber { box-shadow: inset 0 2px 0 0 #d97706 !important; background-color: rgba(217, 119, 6, 0.06) !important; }
-    .sum-active-cyan { box-shadow: inset 0 2px 0 0 #0284c7 !important; background-color: rgba(2, 132, 199, 0.06) !important; }
-    .ps-box-match { border-color: #059669 !important; }
+    .sum-click:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--card-shadow-hover);
+    }
+    .sum-active       { box-shadow: 0 0 0 2px #5d87ff, var(--card-shadow-hover) !important; }
+    .sum-active-green { box-shadow: 0 0 0 2px #13deb9, var(--card-shadow-hover) !important; }
+    .sum-active-amber { box-shadow: 0 0 0 2px #ffae1f, var(--card-shadow-hover) !important; }
+    .sum-active-cyan  { box-shadow: 0 0 0 2px #49beff, var(--card-shadow-hover) !important; }
+    .ps-box-match { border-color: #13deb9 !important; box-shadow: 0 0 0 1px rgba(19, 222, 185, 0.35); }
 
     th.sortable { cursor: pointer; user-select: none; }
     th.sortable:hover { color: var(--accent); }
@@ -328,7 +397,7 @@
     }
 
     table.sa-matrix-table { border-collapse: separate; border-spacing: 0; }
-    table.sa-matrix-table .sa-grp-alt { background-color: rgba(148, 163, 184, 0.05); }
+    table.sa-matrix-table .sa-grp-alt { background-color: rgba(93, 135, 255, 0.03); }
     html.dark table.sa-matrix-table .sa-grp-alt { background-color: rgba(255, 255, 255, 0.02); }
     table.sa-matrix-table tbody tr.ta-row:hover td { background-color: var(--bg-hover); }
     table.sa-matrix-table .sa-sticky-left {
@@ -403,69 +472,73 @@
       content: ''; position: absolute; left: -11px; top: 50%;
       width: 9px; height: 1px; background-color: var(--border-input);
     }
-    .pareto-track { background-color: rgba(148, 163, 184, 0.2); }
+    .pareto-track { background-color: rgba(148, 163, 184, 0.22); }
 
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border-input); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-input); border-radius: 4px; }
   </style>
 </head>
-<body class="antialiased selection:bg-[#1d4ed8] selection:text-white">
+<body class="antialiased selection:bg-[#5d87ff] selection:text-white">
 
-  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-6">
-    <div class="w-full max-w-[380px] ta-surface border ta-border rounded-lg p-8">
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-6" style="background: radial-gradient(circle at 18% 20%, rgba(93,135,255,0.12), transparent 42%), radial-gradient(circle at 82% 80%, rgba(73,190,255,0.12), transparent 44%), var(--bg-canvas);">
+    <div class="w-full max-w-[410px] ta-card p-8">
       <div class="flex items-center justify-between pb-6 mb-6 border-b ta-border">
         <div class="flex items-center gap-3">
-          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-9 h-9 rounded-md object-cover shrink-0 border ta-border" />
+          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
           <div>
-            <h1 class="font-bold text-base ta-text-strong tracking-tight">KAWAL</h1>
-            <p class="text-[11px] ta-text-muted">Kendali Aktivasi &amp; Analisa Lapangan</p>
+            <h1 class="font-extrabold text-lg ta-text-strong tracking-tight leading-none">KAWAL</h1>
+            <p class="text-[11.5px] ta-text-muted mt-1">Kendali Aktivasi &amp; Analisa Lapangan</p>
           </div>
         </div>
-        <button type="button" onclick="toggleTheme()" title="Tema"
-          class="w-8 h-8 rounded-md border ta-border ta-subtle flex items-center justify-center ta-text-muted hover:ta-text-strong transition">
+        <button type="button" onclick="toggleTheme()" title="Ubah Tema"
+          class="w-9 h-9 rounded-full border ta-border ta-subtle flex items-center justify-center ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 transition">
           <i class="theme-icon fa-solid fa-moon text-xs"></i>
         </button>
       </div>
 
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label for="loginEmail" class="block text-xs font-medium ta-text-strong mb-1.5">Email</label>
-          <input id="loginEmail" type="email" required autocomplete="username" placeholder="nama@prov.com"
-            class="w-full px-3 py-2 text-sm ta-input transition" />
+          <label for="loginEmail" class="block text-xs font-semibold ta-text-strong mb-1.5">Email</label>
+          <div class="relative">
+            <i class="fa-regular fa-envelope absolute left-3.5 top-3 ta-text-muted text-xs pointer-events-none"></i>
+            <input id="loginEmail" type="email" required autocomplete="username" placeholder="nama@prov.com"
+              class="w-full pl-9 pr-3.5 py-2.5 text-sm ta-input transition" />
+          </div>
         </div>
         <div>
-          <label for="loginPassword" class="block text-xs font-medium ta-text-strong mb-1.5">Password</label>
+          <label for="loginPassword" class="block text-xs font-semibold ta-text-strong mb-1.5">Password</label>
           <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3.5 top-3 ta-text-muted text-xs pointer-events-none"></i>
             <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
-              class="w-full pl-3 pr-9 py-2 text-sm ta-input transition" />
+              class="w-full pl-9 pr-10 py-2.5 text-sm ta-input transition" />
             <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" tabindex="-1"
-              class="absolute right-2.5 top-2.5 ta-text-muted hover:ta-text-strong text-xs">
+              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff] text-xs p-0.5">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
         </div>
-        <button id="btnLoginSubmit" type="submit" class="w-full py-2.5 text-xs btn-primary">
-          Masuk
+        <button id="btnLoginSubmit" type="submit" class="w-full py-2.5 text-xs btn-primary mt-2">
+          Masuk ke Dashboard
         </button>
       </form>
     </div>
   </div>
 
   <div id="appShell" class="hidden min-h-screen flex">
-    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-black/40 z-40 hidden lg:hidden"></div>
+    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-40 hidden lg:hidden"></div>
 
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
-      <div class="h-14 px-4 border-b ta-border flex items-center justify-between sidebar-brand-wrap relative">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-7 h-7 rounded object-cover shrink-0 border ta-border" />
+      <div class="h-16 px-5 border-b ta-border flex items-center justify-between sidebar-brand-wrap relative">
+        <div class="flex items-center gap-3 min-w-0">
+          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-8 h-8 rounded-lg object-cover shrink-0 shadow-sm border ta-border" />
           <div class="leading-tight sidebar-brand-text truncate">
-            <div class="font-bold text-sm ta-text-strong tracking-tight">KAWAL</div>
-            <div class="text-[10px] ta-text-muted truncate">Provisioning Ops</div>
+            <div class="font-extrabold text-[15px] ta-text-strong tracking-tight">KAWAL</div>
+            <div class="text-[10.5px] ta-text-muted font-medium truncate">Provisioning Ops</div>
           </div>
         </div>
-        <button type="button" onclick="toggleSidebarCollapse()" title="Sidebar"
-          class="hidden lg:flex w-5 h-5 rounded-full ta-surface border ta-border ta-text-muted hover:ta-text-strong items-center justify-center absolute -right-2.5 top-4 z-50 transition">
+        <button type="button" onclick="toggleSidebarCollapse()" title="Ciutkan Sidebar"
+          class="hidden lg:flex w-6 h-6 rounded-full ta-surface border ta-border ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 items-center justify-center absolute -right-3 top-5 z-50 transition">
           <i id="collapseIcon" class="fa-solid fa-chevron-left text-[9px] transition-transform duration-200"></i>
         </button>
         <button type="button" onclick="toggleMobileSidebar(false)" class="lg:hidden ta-text-muted hover:ta-text-strong p-1">
@@ -473,275 +546,309 @@
         </button>
       </div>
 
-      <nav class="p-3 flex-1 space-y-1 overflow-y-auto">
-        <div class="nav-section-title px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider ta-text-muted">Operasional</div>
+      <nav class="p-3.5 flex-1 space-y-1 overflow-y-auto">
+        <div class="nav-section-title px-3 pt-1 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Operasional</div>
         <button type="button" id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
-          class="nav-btn nav-btn-active w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-table-list w-4 text-center text-[13px] shrink-0"></i>
+          class="nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-table-list w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
         <button type="button" id="navTeamAnalysis" onclick="switchView('teamAnalysis')" title="Analisa Tim"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-chart-bar w-4 text-center text-[13px] shrink-0"></i>
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-chart-column w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Analisa Tim</span>
         </button>
         <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-chart-pie w-4 text-center text-[13px] shrink-0"></i>
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-chart-pie w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Analytics</span>
         </button>
 
-        <div class="nav-section-title px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider ta-text-muted">Master Data</div>
+        <div class="nav-section-title px-3 pt-5 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Master Data</div>
         <button type="button" id="navTeamRoster" onclick="switchView('teamRoster')" title="Tim & Roster"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-clipboard-user w-4 text-center text-[13px] shrink-0"></i>
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-clipboard-user w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Tim &amp; Roster</span>
         </button>
         <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="Teknisi"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-users-gear w-4 text-center text-[13px] shrink-0"></i>
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-users-gear w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Teknisi</span>
         </button>
 
-        <div class="admin-strict-only hidden nav-section-title px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider ta-text-muted">Administrasi</div>
+        <div class="admin-strict-only hidden nav-section-title px-3 pt-5 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Administrasi</div>
         <button type="button" id="navUsers" onclick="switchView('users')" title="Manajemen User"
-          class="admin-strict-only hidden nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer">
-          <i class="fa-solid fa-user-shield w-4 text-center text-[13px] shrink-0"></i>
+          class="admin-strict-only hidden nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+          <i class="fa-solid fa-user-shield w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Manajemen User</span>
         </button>
       </nav>
 
-      <div class="p-3 border-t ta-border">
-        <div class="flex items-center justify-between gap-2 sidebar-footer-user">
+      <div class="p-3.5 border-t ta-border">
+        <div class="sidebar-profile-box flex items-center justify-between gap-2.5 p-3 sidebar-footer-user">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div id="userAvatar" class="w-7 h-7 rounded-md ta-subtle border ta-border ta-text-strong flex items-center justify-center text-xs font-semibold shrink-0">U</div>
+            <div id="userAvatar" class="w-9 h-9 rounded-full bg-[#5d87ff] text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">U</div>
             <div class="min-w-0 sidebar-user-meta">
-              <div id="userBadgeName" class="text-xs font-semibold ta-text-strong truncate">User</div>
-              <div id="userBadgeRole" class="text-[10px] ta-text-muted uppercase font-medium truncate">VIEWER</div>
+              <div id="userBadgeName" class="text-xs font-bold ta-text-strong truncate">User</div>
+              <div id="userBadgeRole" class="text-[10.5px] text-[#5d87ff] uppercase font-semibold truncate">VIEWER</div>
             </div>
           </div>
-          <button type="button" onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-7 h-7 rounded-md ta-text-muted hover:text-rose-600 hover:bg-rose-500/10 flex items-center justify-center transition">
-            <i class="fa-solid fa-arrow-right-from-bracket text-xs"></i>
+          <button type="button" onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-8 h-8 rounded-lg text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white flex items-center justify-center transition">
+            <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
       </div>
     </aside>
 
     <div class="flex-1 flex flex-col min-w-0">
-      <header style="background-color: var(--bg-header);" class="sticky top-0 z-30 h-14 border-b ta-border px-4 lg:px-6 flex items-center justify-between gap-3">
+      <header style="background-color: var(--bg-header);" class="sticky top-0 z-30 h-16 border-b ta-border backdrop-blur-md px-4 lg:px-7 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden w-8 h-8 rounded-md border ta-border ta-subtle ta-text-strong flex items-center justify-center">
+          <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border ta-border ta-subtle ta-text-strong flex items-center justify-center">
             <i class="fa-solid fa-bars text-xs"></i>
           </button>
           <div class="min-w-0 flex items-center gap-2.5">
-            <h2 id="pageTitle" class="text-[15px] font-semibold ta-text-strong tracking-tight leading-none truncate">Monitoring Order</h2>
-            <span id="userScopePill" class="hidden px-2 py-0.5 rounded text-[10px] font-semibold ta-subtle border ta-border ta-text-muted uppercase tracking-wider"></span>
+            <h2 id="pageTitle" class="text-base font-bold ta-text-strong tracking-tight leading-none truncate">Monitoring Order</h2>
+            <span id="userScopePill" class="hidden px-2.5 py-1 rounded-full text-[10px] font-bold tile-blue text-[#5d87ff] uppercase tracking-wider"></span>
           </div>
         </div>
 
         <div class="flex items-center gap-2">
-          <div id="todayDatePill" class="hidden md:inline-flex items-center px-2.5 py-1 text-[11px] font-medium ta-text-muted">
+          <div id="todayDatePill" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ta-subtle border ta-border text-[11px] font-semibold ta-text-muted">
+            <i class="fa-regular fa-calendar text-[#5d87ff] text-[11px]"></i>
             <span>-</span>
           </div>
           <button type="button" onclick="toggleTheme()" title="Tema"
-            class="w-8 h-8 rounded-md border ta-border ta-surface ta-text-muted hover:ta-text-strong flex items-center justify-center transition">
+            class="w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 flex items-center justify-center transition">
             <i class="theme-icon fa-solid fa-moon text-xs"></i>
           </button>
-          <button type="button" onclick="loadInitialData({ preserveView: true })" title="Refresh"
-            class="px-3 py-1.5 btn-secondary text-xs flex items-center gap-1.5">
-            <i class="fa-solid fa-rotate text-[11px] ta-text-muted"></i>
+          <button type="button" onclick="loadInitialData({ preserveView: true })" title="Refresh Data"
+            class="px-3.5 py-2 btn-secondary text-xs flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate text-[11px] text-[#5d87ff]"></i>
             <span class="hidden sm:inline">Refresh</span>
           </button>
-          <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-8 h-8 rounded-md border ta-border ta-surface ta-text-muted hover:text-rose-600 flex items-center justify-center">
-            <i class="fa-solid fa-arrow-right-from-bracket text-xs"></i>
+          <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#fa896b] flex items-center justify-center">
+            <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
       </header>
 
-      <main class="p-4 lg:p-6 flex-1 max-w-[1680px] w-full mx-auto">
+      <main class="p-4 lg:p-7 flex-1 max-w-[1680px] w-full mx-auto space-y-6">
+
+        <!-- TAILWINDADMIN PAGE HEADER BANNER -->
+        <div class="ta-banner px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 id="pageBannerTitle" class="text-[17px] font-bold ta-text-strong tracking-tight leading-tight">Monitoring Order</h1>
+            <div class="flex items-center gap-2 text-[11.5px] ta-text-muted mt-0.5">
+              <span>Home</span>
+              <span class="w-1 h-1 rounded-full bg-[#5d87ff]"></span>
+              <span id="pageBreadcrumb" class="font-semibold text-[#5d87ff]">Monitoring Order</span>
+            </div>
+          </div>
+          <div class="hidden sm:flex items-center gap-2 text-[11px] font-semibold text-[#5d87ff]">
+            <span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>
+            <span>Realtime Connected</span>
+          </div>
+        </div>
 
         <!-- VIEW 1: MONITORING ORDERS -->
-        <section id="viewOrders" class="space-y-5">
+        <section id="viewOrders" class="space-y-6">
 
-          <!-- UNIFIED METRIC RAIL -->
-          <div class="ta-surface border ta-border rounded-md grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 divide-y sm:divide-y-0 sm:divide-x ta-border">
+          <!-- TAILWINDADMIN PASTEL STAT CARDS -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
             <div id="cardTotalToday" onclick="applyCardFilter('total_today')" role="button" tabindex="0"
-              class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 p-4 flex flex-col justify-between">
-              <div>
-                <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted truncate">Total • <span id="sumTotalDateLbl">-</span></div>
-                <div id="sumTotalToday" class="text-[28px] font-bold ta-text-strong tabular-nums leading-tight mt-1">0</div>
+              class="stat-tile stat-tile-blue sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 p-5 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Total • <span id="sumTotalDateLbl">-</span></div>
+                  <div id="sumTotalToday" class="text-[30px] font-extrabold text-[#5d87ff] tabular-nums leading-tight mt-1.5">0</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center shrink-0">
+                  <i class="fa-solid fa-layer-group text-sm"></i>
+                </div>
               </div>
-              <div class="mt-3 pt-2.5 border-t ta-border flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium">
+              <div class="mt-4 pt-3 border-t border-[#5d87ff]/15 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold">
                 <button type="button" id="chipOpenToday" onclick="event.stopPropagation(); applyCardFilter('open_today')"
-                  class="px-1.5 py-0.5 rounded ta-subtle text-[#1d4ed8] dark:text-[#60a5fa] hover:underline transition tabular-nums">
+                  class="px-2 py-0.5 rounded-md bg-white/75 dark:bg-[#171f2e]/60 text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition tabular-nums">
                   Open <b id="sumOpenToday">0</b>
                 </button>
                 <button type="button" id="chipOtherToday" onclick="event.stopPropagation(); applyCardFilter('other_today')"
-                  class="px-1.5 py-0.5 rounded ta-subtle ta-text-muted hover:ta-text-strong transition tabular-nums">
+                  class="px-2 py-0.5 rounded-md bg-white/60 dark:bg-[#171f2e]/45 ta-text-muted hover:ta-text-strong transition tabular-nums">
                   PI/Btl <b id="sumOtherToday">0</b>
                 </button>
               </div>
-              <div id="sumTotalMonthMeta" class="text-[11px] ta-text-muted mt-1.5 tabular-nums truncate">Bln ini: 0</div>
+              <div id="sumTotalMonthMeta" class="text-[11px] ta-text-muted mt-2 tabular-nums truncate">Bln ini: 0</div>
             </div>
 
             <div id="cardSisaOpen" onclick="applyCardFilter('sisa_open')" role="button" tabindex="0"
-              class="sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 p-4 flex flex-col justify-between">
-              <div>
-                <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted truncate">Sisa Open</div>
-                <div id="sumOpenMonth" class="text-[28px] font-bold ta-text-strong tabular-nums leading-tight mt-1">0</div>
+              class="stat-tile stat-tile-coral sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 p-5 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#fa896b]">Sisa Open</div>
+                  <div id="sumOpenMonth" class="text-[30px] font-extrabold text-[#fa896b] tabular-nums leading-tight mt-1.5">0</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-[#fa896b]/15 text-[#fa896b] flex items-center justify-center shrink-0">
+                  <i class="fa-regular fa-clock text-sm"></i>
+                </div>
               </div>
-              <div id="sumOpenBreakdown" class="text-[11px] font-medium ta-text-strong mt-3 pt-2.5 border-t ta-border tabular-nums">
-                HI: <span id="sumSisaOpenHI" class="text-[#1d4ed8] dark:text-[#60a5fa] font-semibold">0</span> • Late: <span id="sumSisaOpenLate" class="text-rose-600 dark:text-rose-400 font-semibold">0</span>
+              <div id="sumOpenBreakdown" class="text-[11px] font-semibold ta-text-strong mt-4 pt-3 border-t border-[#fa896b]/15 tabular-nums flex items-center justify-between">
+                <span>HI <b id="sumSisaOpenHI" class="text-[#5d87ff]">0</b></span>
+                <span>Late <b id="sumSisaOpenLate" class="text-[#fa896b]">0</b></span>
               </div>
-              <div id="sumOpenMeta" class="text-[11px] ta-text-muted mt-1 truncate">Pasang Baru</div>
+              <div id="sumOpenMeta" class="text-[11px] ta-text-muted mt-2 truncate">Pasang Baru</div>
             </div>
 
             <div id="cardPsToday" onclick="applyCardFilter('ps_today')" role="button" tabindex="0"
-              class="sum-click sm:col-span-2 lg:col-span-7 xl:col-span-5 p-4 flex flex-col justify-between">
+              class="stat-tile stat-tile-green sum-click sm:col-span-2 lg:col-span-7 xl:col-span-5 p-5 flex flex-col justify-between">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">PS &amp; Prognosa • <span id="sumPsDateLbl">-</span></div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS &amp; Prognosa • <span id="sumPsDateLbl">-</span></div>
                   <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 mt-1">
-                    <span id="sumPsTodayTotal" class="text-[28px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums leading-tight">0</span>
+                    <span id="sumPsTodayTotal" class="text-[30px] font-extrabold text-[#0fa98c] tabular-nums leading-tight">0</span>
                     <button type="button" id="chipOgpToday" onclick="event.stopPropagation(); applyCardFilter('ogp_today')"
-                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-400 hover:bg-sky-600 hover:text-white transition tabular-nums"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#49beff]/20 text-[#0e88c2] hover:bg-[#49beff] hover:text-white transition tabular-nums"
                       title="OGP hari ini">
                       <span>+<b id="sumOgpTodayTotal">0</b> OGP</span>
                     </button>
-                    <span class="text-[11px] font-medium ta-text-muted tabular-nums">Prognosa <b id="sumPrognosaTotal" class="ta-text-strong">0</b></span>
+                    <span class="text-[11.5px] font-semibold ta-text-muted tabular-nums">Prognosa <b id="sumPrognosaTotal" class="ta-text-strong">0</b></span>
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
-                  <div class="inline-flex p-0.5 rounded-md ta-subtle border ta-border text-[10px] font-semibold">
+                  <div class="inline-flex p-0.5 rounded-lg bg-white/80 dark:bg-[#171f2e]/70 border border-[#13deb9]/25 text-[10px] font-bold">
                     <button type="button" id="btnPsModeAktual" onclick="setPsCardMode('aktual')"
-                      class="px-2 py-0.5 rounded bg-emerald-600 text-white transition">Aktual</button>
+                      class="px-2.5 py-1 rounded-md bg-[#13deb9] text-[#0b2e28] transition">Aktual</button>
                     <button type="button" id="btnPsModePrognosa" onclick="setPsCardMode('prognosa')"
-                      class="px-2 py-0.5 rounded ta-text-muted hover:ta-text-strong transition">Prognosa</button>
+                      class="px-2.5 py-1 rounded-md ta-text-muted hover:text-[#0e88c2] transition">Prognosa</button>
                   </div>
                   <button type="button" onclick="copyPrognosaSummary()" title="Salin ringkasan prognosa"
-                    class="w-7 h-7 rounded-md border ta-border ta-surface ta-text-muted hover:ta-text-strong flex items-center justify-center transition">
+                    class="w-8 h-8 rounded-lg border border-[#13deb9]/25 bg-white/80 dark:bg-[#171f2e]/70 ta-text-muted hover:text-[#0fa98c] flex items-center justify-center transition">
                     <i class="fa-regular fa-copy text-[11px]"></i>
                   </button>
                 </div>
               </div>
-              <div class="mt-2 h-1 w-full rounded-full ta-subtle overflow-hidden flex">
-                <div id="psProgressBarPs" class="h-full bg-emerald-600 transition-all duration-300" style="width:0%"></div>
-                <div id="psProgressBarOgp" class="h-full bg-sky-500 transition-all duration-300" style="width:0%"></div>
+              <div class="mt-2.5 h-1.5 w-full rounded-full bg-white/80 dark:bg-[#171f2e]/60 overflow-hidden flex">
+                <div id="psProgressBarPs" class="h-full bg-[#13deb9] transition-all duration-300" style="width:0%"></div>
+                <div id="psProgressBarOgp" class="h-full bg-[#49beff] transition-all duration-300" style="width:0%"></div>
               </div>
-              <div class="grid grid-cols-3 gap-x-3 gap-y-1 mt-2.5 pt-2 border-t ta-border text-left">
+              <div class="grid grid-cols-3 gap-1.5 mt-3 text-left">
                 <div id="psBoxINDIHOME" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'INDIHOME')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">IndiHome</span>
-                  <span class="flex items-center gap-1"><span id="psIndihomeToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpIndihomeChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'INDIHOME')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">IndiHome</span>
+                  <span class="flex items-center gap-1"><span id="psIndihomeToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpIndihomeChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'INDIHOME')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxHSI" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'HSI')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">HSI</span>
-                  <span class="flex items-center gap-1"><span id="psHsiToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpHsiChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'HSI')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">HSI</span>
+                  <span class="flex items-center gap-1"><span id="psHsiToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpHsiChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'HSI')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxDATIN" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DATIN')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">DATIN</span>
-                  <span class="flex items-center gap-1"><span id="psDatinToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpDatinChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DATIN')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">DATIN</span>
+                  <span class="flex items-center gap-1"><span id="psDatinToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpDatinChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DATIN')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxTIF" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'TIF')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">TIF</span>
-                  <span class="flex items-center gap-1"><span id="psTifToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpTifChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'TIF')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">TIF</span>
+                  <span class="flex items-center gap-1"><span id="psTifToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpTifChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'TIF')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxORBIT" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'ORBIT')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">Orbit</span>
-                  <span class="flex items-center gap-1"><span id="psOrbitToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpOrbitChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'ORBIT')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">Orbit</span>
+                  <span class="flex items-center gap-1"><span id="psOrbitToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpOrbitChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'ORBIT')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxPDA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'PDA')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">PDA</span>
-                  <span class="flex items-center gap-1"><span id="psPdaToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpPdaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'PDA')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">PDA</span>
+                  <span class="flex items-center gap-1"><span id="psPdaToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpPdaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'PDA')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxMO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'MO')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">Modif</span>
-                  <span class="flex items-center gap-1"><span id="psMoToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpMoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'MO')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">Modif</span>
+                  <span class="flex items-center gap-1"><span id="psMoToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpMoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'MO')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxDO" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'DO')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">DO</span>
-                  <span class="flex items-center gap-1"><span id="psDoToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpDoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DO')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">DO</span>
+                  <span class="flex items-center gap-1"><span id="psDoToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpDoChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'DO')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
                 <div id="psBoxLAINNYA" onclick="event.stopPropagation(); applyCardFilter('ps_bucket', 'LAINNYA')" role="button" tabindex="0"
-                  class="flex items-center justify-between py-0.5 px-1.5 rounded border border-transparent hover:ta-subtle transition cursor-pointer">
-                  <span class="text-[10px] font-medium ta-text-muted uppercase">Lainnya</span>
-                  <span class="flex items-center gap-1"><span id="psLainnyaToday" class="text-xs font-bold ta-text-strong tabular-nums">0</span><button type="button" id="ogpLainnyaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'LAINNYA')" class="hidden text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums">+0</button></span>
+                  class="ps-mini-tile flex items-center justify-between py-1 px-2 cursor-pointer">
+                  <span class="text-[10px] font-semibold ta-text-muted uppercase">Lainnya</span>
+                  <span class="flex items-center gap-1"><span id="psLainnyaToday" class="text-xs font-extrabold ta-text-strong tabular-nums">0</span><button type="button" id="ogpLainnyaChip" onclick="event.stopPropagation(); applyCardFilter('ogp_bucket', 'LAINNYA')" class="hidden text-[10px] font-bold text-[#0e88c2] hover:underline tabular-nums">+0</button></span>
                 </div>
               </div>
             </div>
 
             <div id="cardKendalaToday" onclick="applyCardFilter('kendala_today')" role="button" tabindex="0"
-              class="sum-click sm:col-span-2 lg:col-span-5 xl:col-span-3 p-4 flex flex-col justify-between">
-              <div>
-                <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Kendala • <span id="sumKendalaDateLbl">-</span></div>
-                <div class="flex items-baseline gap-2 mt-1">
-                  <span id="sumKendalaToday" class="text-[28px] font-bold text-amber-600 dark:text-amber-400 tabular-nums leading-tight">0</span>
-                  <span id="sumKendalaMeta" class="text-[11px] ta-text-muted truncate">Pasang Baru</span>
+              class="stat-tile stat-tile-amber sum-click sm:col-span-2 lg:col-span-5 xl:col-span-3 p-5 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Kendala • <span id="sumKendalaDateLbl">-</span></div>
+                  <div class="flex items-baseline gap-2 mt-1.5">
+                    <span id="sumKendalaToday" class="text-[30px] font-extrabold text-[#d98a00] tabular-nums leading-tight">0</span>
+                    <span id="sumKendalaMeta" class="text-[11px] ta-text-muted truncate">Pasang Baru</span>
+                  </div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center shrink-0">
+                  <i class="fa-solid fa-triangle-exclamation text-sm"></i>
                 </div>
               </div>
-              <div id="sumSubKendalaList" class="mt-2.5 pt-2 border-t ta-border flex flex-wrap gap-1 max-h-[82px] overflow-y-auto">
+              <div id="sumSubKendalaList" class="mt-3 pt-2.5 border-t border-[#ffae1f]/20 flex flex-wrap gap-1.5 max-h-[88px] overflow-y-auto">
                 <span class="text-[11px] ta-text-muted">—</span>
               </div>
             </div>
           </div>
 
-          <!-- FILTERS & TABLE SURFACE -->
-          <div class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="p-4 space-y-3 border-b ta-border">
-              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b ta-border">
-                <div class="inline-flex flex-wrap gap-1">
-                  <button type="button" data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition">
+          <!-- FILTERS & TABLE CARD -->
+          <div class="ta-card overflow-hidden">
+            <div class="p-5 space-y-3.5 border-b ta-border">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b ta-border">
+                <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl ta-subtle border ta-border">
+                  <button type="button" data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition">
                     Pasang Baru <span id="cntPSB" class="ml-1 text-[10px] font-mono opacity-85">0</span>
                   </button>
-                  <button type="button" data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-cat="MO" onclick="setCategory('MO')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Modifikasi <span id="cntMO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-cat="PDA" onclick="setCategory('PDA')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Pindah Alamat <span id="cntPDA" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-cat="DO" onclick="setCategory('DO')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Cabut / DO <span id="cntDO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-cat="ORBIT" onclick="setCategory('ORBIT')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-cat="ORBIT" onclick="setCategory('ORBIT')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Orbit <span id="cntORBIT" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
-                    Lainnya <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-amber-600 dark:text-amber-400">0</span>
+                  <button type="button" data-cat="LAINNYA" onclick="setCategory('LAINNYA')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                    Lainnya <span id="cntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
                   </button>
-                  <button type="button" data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-cat="ALL" onclick="setCategory('ALL')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Semua <span id="cntALL" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-start">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-start">
                 <div><select id="filterDateField" placeholder="Acuan Tanggal"></select></div>
                 <div><select id="filterYear" multiple placeholder="Tahun"></select></div>
                 <div><select id="filterMonth" multiple placeholder="Bulan"></select></div>
                 <div class="relative">
-                  <i class="fa-regular fa-calendar-days absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
                   <input id="filterDateRange" type="text" readonly placeholder="Rentang Tanggal"
-                    class="w-full h-[36px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
+                    class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
                   <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Tanggal"
-                    class="hidden absolute right-2.5 top-2 ta-text-muted hover:text-rose-600 text-xs">
+                    class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
                 </div>
                 <div>
-                  <button type="button" onclick="resetAllFilters()" class="w-full h-[36px] px-3 btn-secondary text-xs flex items-center justify-center gap-1.5">
-                    Reset Filter
+                  <button type="button" onclick="resetAllFilters()" class="w-full h-[38px] px-3 btn-secondary text-xs flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-filter-circle-xmark text-[11px]"></i>
+                    <span>Reset Filter</span>
                   </button>
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
                 <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
                 <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
                 <div><select id="filterTim" multiple placeholder="Tim"></select></div>
@@ -751,45 +858,49 @@
                 <div><select id="filterProduct" multiple placeholder="Produk"></select></div>
               </div>
 
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t ta-border text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t ta-border text-xs">
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" id="btnToggleAtensi" onclick="toggleAtensiFilter()"
-                    class="px-2.5 py-1 rounded-md border border-rose-500/35 bg-rose-500/5 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white font-medium text-[11px] flex items-center gap-1.5 transition">
+                    class="px-3 py-1.5 rounded-lg border border-[#fa896b]/40 bg-[#fa896b]/10 text-[#fa896b] hover:bg-[#fa896b] hover:text-white font-semibold text-[11px] flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
                     <span>Belum WORKFAIL <strong id="atensiCountBadge" class="font-mono ml-1">0</strong></span>
                   </button>
                   <button type="button" id="activeCardPill" onclick="clearActiveCardFilter()"
-                    class="hidden px-2.5 py-1 rounded-md border border-[#1d4ed8]/35 bg-[#eff6ff] dark:bg-[#1d4ed8]/20 text-[#1d4ed8] dark:text-[#93c5fd] font-medium text-[11px] flex items-center gap-1.5 transition">
+                    class="hidden px-3 py-1.5 rounded-lg tile-blue text-[#5d87ff] font-semibold text-[11px] flex items-center gap-1.5 transition">
                     <span id="activeCardPillText">-</span>
                     <i class="fa-solid fa-xmark text-[10px]"></i>
                   </button>
-                  <span id="smartAxisBadge" class="hidden px-2 py-0.5 rounded ta-subtle border ta-border ta-text-muted text-[10px] font-medium"></span>
+                  <span id="smartAxisBadge" class="hidden px-2.5 py-1 rounded-full ta-subtle border ta-border ta-text-muted text-[10px] font-semibold"></span>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                  <button type="button" onclick="applySlaBucketFilter('LATE > 3 Hari')" class="px-2 py-0.5 rounded bg-rose-600/10 text-rose-600 dark:text-rose-400 border border-rose-500/25 hover:bg-rose-600/20 cursor-pointer">&gt;3H: <b id="cntLate3">0</b></button>
-                  <button type="button" onclick="applySlaBucketFilter('LATE > 2 Hari')" class="px-2 py-0.5 rounded bg-orange-600/10 text-orange-600 dark:text-orange-400 border border-orange-500/25 hover:bg-orange-600/20 cursor-pointer">&gt;2H: <b id="cntLate2">0</b></button>
-                  <button type="button" onclick="applySlaBucketFilter('LATE > 1 Hari')" class="px-2 py-0.5 rounded bg-amber-600/10 text-amber-700 dark:text-amber-400 border border-amber-500/25 hover:bg-amber-600/20 cursor-pointer">&gt;1H: <b id="cntLate1">0</b></button>
-                  <button type="button" onclick="applySlaBucketFilter('ORDER HI')" class="px-2 py-0.5 rounded bg-blue-600/10 text-blue-700 dark:text-blue-400 border border-blue-500/25 hover:bg-blue-600/20 cursor-pointer">HI: <b id="cntHI">0</b></button>
-                  <button type="button" onclick="applySlaBucketFilter('ORDER H+')" class="px-2 py-0.5 rounded ta-subtle ta-text-muted border ta-border hover:ta-text-strong cursor-pointer">H+: <b id="cntHPlus">0</b></button>
+                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                  <button type="button" onclick="applySlaBucketFilter('LATE > 3 Hari')" class="px-2.5 py-1 rounded-full bg-rose-500/12 text-rose-500 border border-rose-500/25 hover:bg-rose-500 hover:text-white transition cursor-pointer">&gt;3H: <b id="cntLate3">0</b></button>
+                  <button type="button" onclick="applySlaBucketFilter('LATE > 2 Hari')" class="px-2.5 py-1 rounded-full bg-[#fa896b]/15 text-[#fa896b] border border-[#fa896b]/30 hover:bg-[#fa896b] hover:text-white transition cursor-pointer">&gt;2H: <b id="cntLate2">0</b></button>
+                  <button type="button" onclick="applySlaBucketFilter('LATE > 1 Hari')" class="px-2.5 py-1 rounded-full bg-[#ffae1f]/15 text-[#d98a00] border border-[#ffae1f]/30 hover:bg-[#ffae1f] hover:text-[#2b1d00] transition cursor-pointer">&gt;1H: <b id="cntLate1">0</b></button>
+                  <button type="button" onclick="applySlaBucketFilter('ORDER HI')" class="px-2.5 py-1 rounded-full bg-[#5d87ff]/12 text-[#5d87ff] border border-[#5d87ff]/25 hover:bg-[#5d87ff] hover:text-white transition cursor-pointer">HI: <b id="cntHI">0</b></button>
+                  <button type="button" onclick="applySlaBucketFilter('ORDER H+')" class="px-2.5 py-1 rounded-full ta-subtle ta-text-muted border ta-border hover:text-[#5d87ff] transition cursor-pointer">H+: <b id="cntHPlus">0</b></button>
                 </div>
               </div>
             </div>
 
-            <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider ta-text-muted">Daftar Order</h3>
-              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold ta-text-strong">Daftar Order</h3>
+                <p class="text-[11px] ta-text-muted">Sinkronisasi BIMA, KPRO, dan XPRO</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:flex-none sm:w-72">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
                   <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint'); debouncedOrderSearch()"
-                    class="w-full pl-8 pr-9 py-1.5 text-xs ta-input transition" />
-                  <kbd id="kbdSearchHint" class="hidden sm:inline-block absolute right-2.5 top-1.5 px-1.5 py-0.5 text-[10px] font-mono ta-text-muted ta-subtle border ta-border rounded pointer-events-none">/</kbd>
+                    class="w-full pl-8 pr-9 py-2 text-xs ta-input transition" />
+                  <kbd id="kbdSearchHint" class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 py-0.5 text-[10px] font-mono ta-text-muted ta-subtle border ta-border rounded pointer-events-none">/</kbd>
                   <button type="button" id="btnClearSearch" onclick="clearSearchField('searchInput')" title="Hapus pencarian"
-                    class="hidden absolute right-2 top-1.5 w-5 h-5 rounded ta-text-muted hover:text-rose-600 flex items-center justify-center transition">
+                    class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 </div>
                 <button type="button" onclick="exportMonitoringOrders()" title="Unduh Excel"
-                  class="can-download px-3 py-1.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0">
-                  <i class="fa-solid fa-download text-[11px] ta-text-muted"></i>
+                  class="can-download px-3.5 py-2 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0">
+                  <i class="fa-solid fa-file-excel text-xs text-[#0fa98c]"></i>
                   <span>Unduh Excel</span>
                 </button>
               </div>
@@ -798,19 +909,19 @@
             <div class="overflow-auto max-h-[75vh]">
               <table class="order-sticky-table w-full text-left text-xs">
                 <thead>
-                  <tr class="ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="sticky-col sticky-col-1 py-3 px-2 text-center">No</th>
-                    <th class="sticky-col sticky-col-2 py-3 px-3">SC &amp; Workorder</th>
-                    <th class="sticky-col sticky-col-3 py-3 px-3">Service Area / STO</th>
-                    <th class="sticky-col sticky-col-4 py-3 px-3">ODP</th>
-                    <th class="py-3 px-3">Service No.</th>
-                    <th class="py-3 px-3">Status</th>
-                    <th class="py-3 px-3 min-w-[150px]">Product &amp; Package</th>
-                    <th class="py-3 px-3 min-w-[145px]">Created / Booking</th>
-                    <th class="py-3 px-3 min-w-[125px]">Prioritas SLA</th>
-                    <th class="py-3 px-3 min-w-[165px]">Tim / Teknisi</th>
-                    <th class="py-3 px-3 min-w-[210px]">Kendala &amp; Keterangan</th>
-                    <th class="py-3 px-3 text-center w-20">Aksi</th>
+                  <tr class="ta-text-muted font-bold text-[11px] uppercase tracking-wider">
+                    <th class="sticky-col sticky-col-1 py-3.5 px-2 text-center">No</th>
+                    <th class="sticky-col sticky-col-2 py-3.5 px-3.5">SC &amp; Workorder</th>
+                    <th class="sticky-col sticky-col-3 py-3.5 px-3.5">Service Area / STO</th>
+                    <th class="sticky-col sticky-col-4 py-3.5 px-3.5">ODP</th>
+                    <th class="py-3.5 px-3.5">Service No.</th>
+                    <th class="py-3.5 px-3.5">Status</th>
+                    <th class="py-3.5 px-3.5 min-w-[155px]">Product &amp; Package</th>
+                    <th class="py-3.5 px-3.5 min-w-[145px]">Created / Booking</th>
+                    <th class="py-3.5 px-3.5 min-w-[125px]">Prioritas SLA</th>
+                    <th class="py-3.5 px-3.5 min-w-[165px]">Tim / Teknisi</th>
+                    <th class="py-3.5 px-3.5 min-w-[210px]">Kendala &amp; Keterangan</th>
+                    <th class="py-3.5 px-3.5 text-center w-20">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="orderTableBody" class="divide-y ta-border">
@@ -819,120 +930,140 @@
               </table>
             </div>
 
-            <div class="px-4 py-2.5 ta-subtle border-t ta-border flex flex-wrap items-center justify-between gap-2 text-xs ta-text-muted">
-              <span id="tableInfo" class="tabular-nums">Menampilkan 0 data</span>
+            <div class="px-5 py-3 ta-subtle border-t ta-border flex flex-wrap items-center justify-between gap-2 text-xs ta-text-muted">
+              <span id="tableInfo" class="font-medium tabular-nums">Menampilkan 0 data</span>
               <div class="inline-flex items-center gap-1.5">
-                <button type="button" onclick="changePage(-1)" class="px-2.5 py-1 btn-secondary text-xs">Prev</button>
-                <span id="pageIndicator" class="px-2 py-1 font-mono font-semibold ta-text-strong tabular-nums">1 / 1</span>
-                <button type="button" onclick="changePage(1)" class="px-2.5 py-1 btn-secondary text-xs">Next</button>
+                <button type="button" onclick="changePage(-1)" class="px-3 py-1.5 btn-secondary text-xs">Prev</button>
+                <span id="pageIndicator" class="px-2.5 py-1 font-mono font-bold ta-text-strong tabular-nums">1 / 1</span>
+                <button type="button" onclick="changePage(1)" class="px-3 py-1.5 btn-secondary text-xs">Next</button>
               </div>
             </div>
           </div>
         </section>
 
         <!-- VIEW 2: ANALISA TIM -->
-        <section id="viewTeamAnalysis" class="hidden space-y-5">
+        <section id="viewTeamAnalysis" class="hidden space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="inline-flex gap-1 ta-subtle p-1 rounded-md border ta-border">
+            <div class="inline-flex gap-1 ta-card p-1">
               <button type="button" id="tabTaTeam" onclick="setTaViewMode('team')"
-                class="px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition cursor-pointer">
+                class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition cursor-pointer">
                 Per Tim
               </button>
               <button type="button" id="tabTaTeknisi" onclick="setTaViewMode('teknisi')"
-                class="px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition cursor-pointer">
+                class="px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">
                 Per Teknisi
               </button>
             </div>
           </div>
 
-          <div class="ta-surface border ta-border rounded-md grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x ta-border">
-            <div class="p-4">
-              <div id="taKpiTeamsTitle" class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Tim Aktif</div>
-              <div id="taKpiTeams" class="text-2xl font-bold ta-text-strong tabular-nums mt-1">0</div>
-              <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1">FULL 0 • SOLO 0 • ABSEN 0</div>
-            </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Assigned</div>
-              <div id="taKpiAssigned" class="text-2xl font-bold ta-text-strong tabular-nums mt-1">0</div>
-              <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1">Unassigned: 0</div>
-            </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Open Aktif</div>
-              <div id="taKpiOpen" class="text-2xl font-bold ta-text-strong tabular-nums mt-1">0</div>
-              <div id="taKpiActiveMeta" class="text-[11px] ta-text-muted mt-1">OGP: 0 • Kendala: 0</div>
-            </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">PS &amp; Bobot PS</div>
-              <div class="flex items-baseline gap-2 mt-1">
-                <span id="taKpiPs" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">0</span>
-                <span id="taKpiBobotMeta" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 font-mono tabular-nums">0 bbt</span>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="stat-tile stat-tile-blue p-5 flex items-start justify-between gap-3">
+              <div>
+                <div id="taKpiTeamsTitle" class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Tim Aktif</div>
+                <div id="taKpiTeams" class="text-2xl font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
+                <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1.5">FULL 0 • SOLO 0 • ABSEN 0</div>
               </div>
-              <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1">CR: 0% • Kendala: 0</div>
+              <div class="w-10 h-10 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-people-group text-sm"></i>
+              </div>
+            </div>
+            <div class="stat-tile stat-tile-cyan p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned</div>
+                <div id="taKpiAssigned" class="text-2xl font-extrabold text-[#0e88c2] tabular-nums mt-1">0</div>
+                <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1.5">Unassigned: 0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#49beff]/20 text-[#0e88c2] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-clipboard-check text-sm"></i>
+              </div>
+            </div>
+            <div class="stat-tile stat-tile-amber p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Open Aktif</div>
+                <div id="taKpiOpen" class="text-2xl font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
+                <div id="taKpiActiveMeta" class="text-[11px] ta-text-muted mt-1.5">OGP: 0 • Kendala: 0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-bolt text-sm"></i>
+              </div>
+            </div>
+            <div class="stat-tile stat-tile-green p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS &amp; Bobot PS</div>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span id="taKpiPs" class="text-2xl font-extrabold text-[#0fa98c] tabular-nums">0</span>
+                  <span id="taKpiBobotMeta" class="text-xs font-bold text-[#0fa98c] font-mono tabular-nums">0 bbt</span>
+                </div>
+                <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1.5">CR: 0% • Kendala: 0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#13deb9]/20 text-[#0fa98c] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-award text-sm"></i>
+              </div>
             </div>
           </div>
 
-          <div class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="p-4 space-y-3 border-b ta-border">
-              <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b ta-border">
-                <div class="inline-flex flex-wrap gap-1">
-                  <button type="button" data-tacat="ALL" onclick="setTaCategory('ALL')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition">
+          <div class="ta-card overflow-hidden">
+            <div class="p-5 space-y-3.5 border-b ta-border">
+              <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b ta-border">
+                <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl ta-subtle border ta-border">
+                  <button type="button" data-tacat="ALL" onclick="setTaCategory('ALL')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition">
                     Semua <span id="taCntALL" class="ml-1 text-[10px] font-mono opacity-85">0</span>
                   </button>
-                  <button type="button" data-tacat="PSB" onclick="setTaCategory('PSB')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-tacat="PSB" onclick="setTaCategory('PSB')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Pasang Baru <span id="taCntPSB" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-tacat="PDA" onclick="setTaCategory('PDA')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-tacat="PDA" onclick="setTaCategory('PDA')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     PDA <span id="taCntPDA" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-tacat="MO" onclick="setTaCategory('MO')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-tacat="MO" onclick="setTaCategory('MO')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Modifikasi <span id="taCntMO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-tacat="DO" onclick="setTaCategory('DO')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-tacat="DO" onclick="setTaCategory('DO')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Cabut / DO <span id="taCntDO" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-tacat="ORBIT" onclick="setTaCategory('ORBIT')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                  <button type="button" data-tacat="ORBIT" onclick="setTaCategory('ORBIT')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                     Orbit <span id="taCntORBIT" class="ml-1 text-[10px] font-mono opacity-75">0</span>
                   </button>
-                  <button type="button" data-tacat="LAINNYA" onclick="setTaCategory('LAINNYA')" class="ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition">
-                    Lainnya <span id="taCntLAINNYA" class="ml-1 text-[10px] font-mono text-amber-600 dark:text-amber-400">0</span>
+                  <button type="button" data-tacat="LAINNYA" onclick="setTaCategory('LAINNYA')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
+                    Lainnya <span id="taCntLAINNYA" class="ml-1 text-[10px] font-mono text-[#d98a00]">0</span>
                   </button>
                 </div>
                 <span class="text-[11px] ta-text-muted">Bobot: PSB &amp; PDA <b class="ta-text-strong">1</b> • MO, DO, Orbit <b class="ta-text-strong">0.25</b></span>
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 items-center">
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-center">
                 <div><select id="taPeriodMode" placeholder="Periode"></select></div>
                 <div id="taDateRangeWrap" class="hidden relative">
-                  <i class="fa-regular fa-calendar-days absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
                   <input id="taDateRange" type="text" readonly placeholder="Rentang"
-                    class="w-full h-[36px] pl-8 pr-3 text-xs ta-input cursor-pointer transition" />
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input cursor-pointer transition" />
                 </div>
                 <div><select id="taFilterSA" multiple placeholder="Service Area"></select></div>
                 <div id="taFilterRosterWrap"><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
               </div>
             </div>
 
-            <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+            <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div class="flex items-center gap-2">
-                  <h3 id="taTableTitle" class="text-sm font-semibold ta-text-strong">Performa Tim</h3>
-                  <span id="taPeriodLabel" class="text-[11px] font-medium ta-text-muted font-mono">-</span>
+                  <h3 id="taTableTitle" class="text-sm font-bold ta-text-strong">Performa Tim</h3>
+                  <span id="taPeriodLabel" class="px-2 py-0.5 rounded-full ta-subtle border ta-border text-[10.5px] font-semibold ta-text-muted font-mono">-</span>
                 </div>
-                <div id="taStatusLegend" class="hidden xl:flex items-center gap-2.5 text-[10px] font-medium ta-text-muted">
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Kritis</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Open HI</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>OGP</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Kendala</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Clear / PS</span>
-                  <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Batal</span>
+                <div id="taStatusLegend" class="hidden xl:flex items-center gap-2.5 text-[10.5px] font-medium ta-text-muted">
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Kritis</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#5d87ff]"></span>Open HI</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#49beff]"></span>OGP</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#ffae1f]"></span>Kendala</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#13deb9]"></span>Clear / PS</span>
+                  <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-400"></span>Batal</span>
                 </div>
               </div>
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
                 <input id="taSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('taSearch', 'btnClearTaSearch'); debouncedTaSearch()"
-                  class="w-full pl-8 pr-8 py-1.5 text-xs ta-input transition" />
+                  class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
                 <button type="button" id="btnClearTaSearch" onclick="clearSearchField('taSearch')" title="Hapus pencarian"
-                  class="hidden absolute right-2 top-1.5 w-5 h-5 rounded ta-text-muted hover:text-rose-600 flex items-center justify-center transition">
+                  class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                   <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
               </div>
@@ -941,21 +1072,21 @@
             <div id="taTeamTableWrap" class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="py-2.5 px-3 w-10 text-center">No</th>
-                    <th class="py-2.5 px-3 min-w-[215px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
-                    <th class="py-2.5 px-3 min-w-[105px]">Service Area</th>
-                    <th class="py-2.5 px-3 min-w-[100px]">Roster</th>
-                    <th class="py-2.5 px-3 min-w-[165px]">Jenis Order</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('total')">Total</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('open')">Open</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('ogp')">OGP</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('ps')">PS</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('kendala')">Kendala</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('canceled')">Batal</th>
-                    <th class="py-2.5 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')">Bobot PS</th>
-                    <th id="taLoadColHead" class="py-2.5 px-3 text-center sortable min-w-[105px]" onclick="sortTeamAnalysis('load')">Bobot / Org</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-3 w-10 text-center">No</th>
+                    <th class="py-3 px-3 min-w-[215px] sortable" onclick="sortTeamAnalysis('nama')">Tim &amp; Anggota</th>
+                    <th class="py-3 px-3 min-w-[105px]">Service Area</th>
+                    <th class="py-3 px-3 min-w-[100px]">Roster</th>
+                    <th class="py-3 px-3 min-w-[165px]">Jenis Order</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('total')">Total</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('open')">Open</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ogp')">OGP</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('ps')">PS</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('kendala')">Kendala</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('canceled')">Batal</th>
+                    <th class="py-3 px-3 min-w-[115px] sortable" onclick="sortTeamAnalysis('cr')">CR %</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTeamAnalysis('bobot')">Bobot PS</th>
+                    <th id="taLoadColHead" class="py-3 px-3 text-center sortable min-w-[105px]" onclick="sortTeamAnalysis('load')">Bobot / Org</th>
                   </tr>
                 </thead>
                 <tbody id="teamAnalysisBody" class="divide-y ta-border"></tbody>
@@ -966,15 +1097,15 @@
             <div id="taTekTableWrap" class="hidden overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="py-2.5 px-3 w-10 text-center">No</th>
-                    <th class="py-2.5 px-3 min-w-[205px] sortable" onclick="sortTekAnalysis('nama')">Teknisi</th>
-                    <th class="py-2.5 px-3 min-w-[170px]">Tim Asal &amp; Area</th>
-                    <th class="py-2.5 px-3 min-w-[130px] sortable" onclick="sortTekAnalysis('days')">Kehadiran</th>
-                    <th class="py-2.5 px-3 min-w-[165px]">Jenis Order (PS)</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTekAnalysis('ps')">Order PS</th>
-                    <th class="py-2.5 px-3 text-center sortable" onclick="sortTekAnalysis('bobot')">Bobot PS</th>
-                    <th class="py-2.5 px-3 text-center sortable min-w-[105px]" onclick="sortTekAnalysis('avg')">Bobot / Hari</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-3 w-10 text-center">No</th>
+                    <th class="py-3 px-3 min-w-[205px] sortable" onclick="sortTekAnalysis('nama')">Teknisi</th>
+                    <th class="py-3 px-3 min-w-[170px]">Tim Asal &amp; Area</th>
+                    <th class="py-3 px-3 min-w-[130px] sortable" onclick="sortTekAnalysis('days')">Kehadiran</th>
+                    <th class="py-3 px-3 min-w-[165px]">Jenis Order (PS)</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTekAnalysis('ps')">Order PS</th>
+                    <th class="py-3 px-3 text-center sortable" onclick="sortTekAnalysis('bobot')">Bobot PS</th>
+                    <th class="py-3 px-3 text-center sortable min-w-[105px]" onclick="sortTekAnalysis('avg')">Bobot / Hari</th>
                   </tr>
                 </thead>
                 <tbody id="taTekBody" class="divide-y ta-border"></tbody>
@@ -983,52 +1114,54 @@
             </div>
           </div>
 
-          <div class="ta-surface border ta-border rounded-md p-5">
-            <div class="mb-3 flex items-center justify-between">
-              <h3 id="taChartTitle" class="text-sm font-semibold ta-text-strong">Distribusi Order per Tim</h3>
-              <span class="text-[11px] ta-text-muted">Top 15</span>
+          <div class="ta-card p-6">
+            <div class="mb-4 flex items-center justify-between">
+              <div>
+                <h3 id="taChartTitle" class="text-sm font-bold ta-text-strong">Distribusi Order per Tim</h3>
+                <p class="text-[11px] ta-text-muted mt-0.5">Peringkat 15 teratas pada periode terpilih</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full tile-blue text-[#5d87ff] text-[10.5px] font-bold">Top 15</span>
             </div>
             <div id="chartTeamBar" class="w-full min-h-[320px]"></div>
           </div>
         </section>
 
-        <!-- VIEW 3: ANALYTICS OVERVIEW (UNRESTRICTED ALL 4 SA) -->
+        <!-- VIEW 3: ANALYTICS OVERVIEW -->
         <section id="viewOverview" class="hidden space-y-6">
-          <div id="kawalV40TopBar" class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b ta-border text-[11px]">
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="font-semibold uppercase tracking-wider ta-text-muted">Update Data</span>
-              <span id="lastDateBima" class="font-mono ta-text-strong">BIMA: -</span>
-              <span class="ta-text-muted">/</span>
-              <span id="lastDateKpro" class="font-mono ta-text-strong">KPRO: -</span>
-              <span class="ta-text-muted">/</span>
-              <span id="lastDateXpro" class="font-mono ta-text-strong">XPRO: -</span>
+          <div id="kawalV40TopBar" class="ta-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider ta-text-muted">Update Data</span>
+              <span id="lastDateBima" class="px-2.5 py-1 rounded-full tile-blue text-[#5d87ff] font-mono text-[11px] font-semibold">BIMA: -</span>
+              <span id="lastDateKpro" class="px-2.5 py-1 rounded-full tile-green text-[#0fa98c] font-mono text-[11px] font-semibold">KPRO: -</span>
+              <span id="lastDateXpro" class="px-2.5 py-1 rounded-full tile-cyan text-[#0e88c2] font-mono text-[11px] font-semibold">XPRO: -</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="openFfgUploadModal()"
-                class="admin-strict-only hidden px-3 py-1.5 btn-primary text-xs">
-                Impor FFG
+                class="admin-strict-only hidden px-3.5 py-1.5 btn-primary text-xs inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-file-import text-[11px]"></i>
+                <span>Impor FFG</span>
               </button>
             </div>
           </div>
 
           <!-- RINGKASAN SERVICE AREA -->
-          <div id="saSummaryMatrixCard" class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div id="saSummaryMatrixCard" class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-semibold ta-text-strong leading-tight">Ringkasan Service Area</h3>
-                <p class="text-[11px] ta-text-muted mt-0.5">Hari ini (<span id="saSummaryDateLbl">-</span>) • Pagi: Carryover + &lt;12.00 • Siang: &ge;12.00</p>
+                <h3 class="text-sm font-bold ta-text-strong leading-tight">Ringkasan Service Area</h3>
+                <p class="text-[11.5px] ta-text-muted mt-0.5">Hari ini (<span id="saSummaryDateLbl">-</span>) • Pagi: Carryover + &lt;12.00 • Siang: &ge;12.00</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex p-0.5 rounded-md ta-subtle border ta-border text-[11px] font-medium">
+                <div class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[11px] font-semibold">
                   <button type="button" data-sagroup="ALL" onclick="setSaSummaryGroup('ALL')"
-                    class="sa-grp-btn px-2.5 py-1 rounded bg-[#1d4ed8] text-white transition cursor-pointer">Semua</button>
+                    class="sa-grp-btn px-3 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Semua</button>
                   <button type="button" data-sagroup="PSB_UTAMA" onclick="setSaSummaryGroup('PSB_UTAMA')"
-                    class="sa-grp-btn px-2.5 py-1 rounded ta-text-muted hover:ta-text-strong transition cursor-pointer">PSB Utama</button>
+                    class="sa-grp-btn px-3 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">PSB Utama</button>
                   <button type="button" data-sagroup="NON_PSB" onclick="setSaSummaryGroup('NON_PSB')"
-                    class="sa-grp-btn px-2.5 py-1 rounded ta-text-muted hover:ta-text-strong transition cursor-pointer">Non-PSB</button>
+                    class="sa-grp-btn px-3 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">Non-PSB</button>
                 </div>
                 <button type="button" id="btnSaToggleHideZero" onclick="toggleSaSummaryHideZero()"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 btn-secondary text-[11px] cursor-pointer">
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 btn-secondary text-[11px] cursor-pointer">
                   <i id="saHideZeroIcon" class="fa-regular fa-eye-slash text-[10px]"></i>
                   <span>Sembunyikan 0</span>
                 </button>
@@ -1043,53 +1176,53 @@
           </div>
 
           <!-- PERIODE HEADER -->
-          <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t ta-border">
+          <div class="ta-card px-5 py-4 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 class="text-sm font-semibold ta-text-strong">Pasang Baru IndiHome</h3>
-              <p class="text-[11px] ta-text-muted mt-0.5">Periode <strong id="analyticsPeriodLabel" class="ta-text-strong">-</strong></p>
+              <h3 class="text-sm font-bold ta-text-strong">Analisa Pasang Baru IndiHome</h3>
+              <p class="text-[11.5px] ta-text-muted mt-0.5">Periode aktif <strong id="analyticsPeriodLabel" class="text-[#5d87ff]">-</strong></p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
               <div class="w-28"><select id="ovFilterYear" placeholder="Tahun"></select></div>
               <div class="w-36"><select id="ovFilterMonth" placeholder="Bulan"></select></div>
-              <div class="flex items-center divide-x ta-border border rounded-md ta-surface text-xs">
-                <span class="px-3 py-1.5 font-mono ta-text-strong">RE <strong id="ovTotalBadge">0</strong></span>
-                <span class="px-3 py-1.5 font-mono text-emerald-600 dark:text-emerald-400">PS <strong id="ovPsBadge">0</strong></span>
-                <span class="px-3 py-1.5 font-mono text-amber-600 dark:text-amber-400">Kendala <strong id="ovKendalaBadge">0</strong></span>
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="px-3 py-1.5 rounded-lg tile-blue font-mono font-semibold text-[#5d87ff]">RE <strong id="ovTotalBadge">0</strong></span>
+                <span class="px-3 py-1.5 rounded-lg tile-green font-mono font-semibold text-[#0fa98c]">PS <strong id="ovPsBadge">0</strong></span>
+                <span class="px-3 py-1.5 rounded-lg tile-amber font-mono font-semibold text-[#d98a00]">Kendala <strong id="ovKendalaBadge">0</strong></span>
               </div>
             </div>
           </div>
 
           <!-- KPI PROVISIONING -->
-          <div id="kpiProvCard" class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+          <div id="kpiProvCard" class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <h3 class="text-sm font-semibold ta-text-strong">KPI Provisioning</h3>
-                <p class="text-[11px] ta-text-muted mt-0.5">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
+                <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning</h3>
+                <p class="text-[11.5px] ta-text-muted mt-0.5">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
               </div>
-              <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-medium ta-text-muted">
-                <span id="kpiH1Badge" class="hidden px-2 py-0.5 rounded ta-subtle border ta-border tabular-nums">vs H-1 (-)</span>
+              <div class="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold ta-text-muted">
+                <span id="kpiH1Badge" class="hidden px-2.5 py-1 rounded-full ta-subtle border ta-border tabular-nums">vs H-1 (-)</span>
                 <button type="button" id="btnKpiToggleH1" onclick="toggleKpiH1Compare()" role="switch" aria-checked="true"
-                  class="inline-flex items-center gap-1.5 px-2 py-1 btn-secondary text-[10px] cursor-pointer">
-                  <span>H-1</span>
-                  <span id="kpiH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-emerald-600 p-0.5 flex items-center justify-end transition-colors">
+                  class="inline-flex items-center gap-2 px-3 py-1.5 btn-secondary text-[10.5px] cursor-pointer">
+                  <span>Banding H-1</span>
+                  <span id="kpiH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-[#13deb9] p-0.5 flex items-center justify-end transition-colors">
                     <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
                   </span>
                 </button>
               </div>
             </div>
 
-            <div id="kpiBranchSummaryStrip" class="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x ta-border border-b ta-border"></div>
+            <div id="kpiBranchSummaryStrip" class="p-4 grid grid-cols-2 md:grid-cols-5 gap-3 border-b ta-border ta-subtle/40"></div>
 
             <div class="overflow-x-auto">
               <table class="w-full text-[11px] border-collapse tabular-nums">
                 <thead class="ta-subtle text-[10px] uppercase tracking-wider ta-text-muted">
                   <tr class="border-b ta-border">
-                    <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-4 py-2.5 text-left font-semibold border-r ta-border min-w-[175px]">Service Area / STO</th>
-                    <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-blue-600 font-semibold ta-text-strong">TTI 3x24 Jam <span class="font-normal ta-text-muted">(30)</span></th>
-                    <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-slate-500 font-semibold ta-text-strong">FFG <span class="font-normal ta-text-muted">(20.35)</span></th>
-                    <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-amber-600 font-semibold ta-text-strong">TTR FFG <span class="font-normal ta-text-muted">(12.37)</span></th>
-                    <th colspan="5" class="px-2 py-2 text-center border-r ta-border border-t-2 border-t-emerald-600 font-semibold ta-text-strong">PS / RE <span class="font-normal ta-text-muted">(37.28)</span></th>
-                    <th rowspan="2" class="px-3 py-2 text-center font-semibold border-t-2 border-t-slate-400 ta-text-strong min-w-[104px]">
+                    <th rowspan="2" class="sticky left-0 z-10 ta-subtle px-4 py-3 text-left font-bold border-r ta-border min-w-[175px] ta-text-strong">Service Area / STO</th>
+                    <th colspan="5" class="px-2 py-2.5 text-center border-r ta-border border-t-2 border-t-[#5d87ff] font-bold text-[#5d87ff]">TTI 3x24 Jam <span class="font-normal ta-text-muted">(30)</span></th>
+                    <th colspan="5" class="px-2 py-2.5 text-center border-r ta-border border-t-2 border-t-indigo-500 font-bold text-indigo-500">FFG <span class="font-normal ta-text-muted">(20.35)</span></th>
+                    <th colspan="5" class="px-2 py-2.5 text-center border-r ta-border border-t-2 border-t-[#ffae1f] font-bold text-[#d98a00]">TTR FFG <span class="font-normal ta-text-muted">(12.37)</span></th>
+                    <th colspan="5" class="px-2 py-2.5 text-center border-r ta-border border-t-2 border-t-[#13deb9] font-bold text-[#0fa98c]">PS / RE <span class="font-normal ta-text-muted">(37.28)</span></th>
+                    <th rowspan="2" class="px-3 py-2.5 text-center font-bold border-t-2 border-t-slate-400 ta-text-strong min-w-[104px]">
                       <div>Total KPI</div>
                       <div class="kpi-h1-colsub text-[8px] font-medium ta-text-muted normal-case tracking-normal mt-0.5 leading-none">HI / H-1</div>
                     </th>
@@ -1107,37 +1240,38 @@
           </div>
 
           <!-- PS / RE HARIAN -->
-          <div id="psReDailyCard" class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div id="psReDailyCard" class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-semibold ta-text-strong">PS / RE Harian</h3>
-                <p id="psReDailySubtitle" class="text-[11px] ta-text-muted mt-0.5">Target 86.24%</p>
+                <h3 class="text-sm font-bold ta-text-strong">PS / RE Harian</h3>
+                <p id="psReDailySubtitle" class="text-[11.5px] ta-text-muted mt-0.5">Target 86.24%</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="btnPsReToggleH1" onclick="togglePsReDailyH1()" role="switch" aria-checked="true"
-                  class="inline-flex items-center gap-1.5 px-2 py-1 btn-secondary text-[10px] cursor-pointer">
+                  class="inline-flex items-center gap-2 px-3 py-1.5 btn-secondary text-[10.5px] cursor-pointer">
                   <span>H-1</span>
-                  <span id="psReH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-emerald-600 p-0.5 flex items-center justify-end transition-colors">
+                  <span id="psReH1SwitchTrack" class="w-6 h-3.5 rounded-full bg-[#13deb9] p-0.5 flex items-center justify-end transition-colors">
                     <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
                   </span>
                 </button>
                 <button type="button" id="btnPsReToggleChart" onclick="togglePsReDailyChart()"
-                  class="px-2.5 py-1.5 rounded-md border border-[#1d4ed8] bg-[#eff6ff] dark:bg-[#1d4ed8]/20 text-[#1d4ed8] dark:text-[#93c5fd] text-[11px] font-semibold transition cursor-pointer">
-                  Grafik
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#5d87ff] bg-[#5d87ff]/15 text-[#5d87ff] text-[11px] font-semibold transition cursor-pointer">
+                  <i class="fa-solid fa-chart-line text-[10px]"></i>
+                  <span>Grafik</span>
                 </button>
-                <div class="inline-flex p-0.5 rounded-md ta-subtle border ta-border text-[11px] font-medium">
+                <div class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[11px] font-semibold">
                   <button type="button" data-psredmode="both" onclick="setPsReDailyMode('both')"
-                    class="psre-mode-btn px-2.5 py-1 rounded bg-[#1d4ed8] text-white transition cursor-pointer">Ringkas</button>
+                    class="psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer">Ringkas</button>
                   <button type="button" data-psredmode="pct" onclick="setPsReDailyMode('pct')"
-                    class="psre-mode-btn px-2.5 py-1 rounded ta-text-muted hover:ta-text-strong transition cursor-pointer">%</button>
+                    class="psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">%</button>
                   <button type="button" data-psredmode="count" onclick="setPsReDailyMode('count')"
-                    class="psre-mode-btn px-2.5 py-1 rounded ta-text-muted hover:ta-text-strong transition cursor-pointer">PS / RE</button>
+                    class="psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer">PS / RE</button>
                 </div>
               </div>
             </div>
 
-            <div id="psReDailyChartWrap" class="px-4 pt-3 pb-1 border-b ta-border">
-              <div id="chartPsReDaily" class="w-full min-h-[245px]"></div>
+            <div id="psReDailyChartWrap" class="px-5 pt-4 pb-2 border-b ta-border">
+              <div id="chartPsReDaily" class="w-full min-h-[250px]"></div>
             </div>
 
             <div class="overflow-x-auto">
@@ -1149,74 +1283,80 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div class="ta-surface border ta-border rounded-md p-5 lg:col-span-2">
-              <h3 class="text-sm font-semibold ta-text-strong mb-2">Performa per Service Area</h3>
+            <div class="ta-card p-6 lg:col-span-2">
+              <div class="mb-3">
+                <h3 class="text-sm font-bold ta-text-strong">Performa per Service Area</h3>
+                <p class="text-[11px] ta-text-muted">Perbandingan PS, Open, Kendala, dan Batal</p>
+              </div>
               <div id="chartSaBar" class="w-full min-h-[310px]"></div>
             </div>
-            <div class="ta-surface border ta-border rounded-md p-5">
-              <h3 class="text-sm font-semibold ta-text-strong mb-2">Distribusi Status</h3>
+            <div class="ta-card p-6">
+              <div class="mb-3">
+                <h3 class="text-sm font-bold ta-text-strong">Distribusi Status</h3>
+                <p class="text-[11px] ta-text-muted">Proporsi status order periode aktif</p>
+              </div>
               <div id="chartStatusDonut" class="w-full min-h-[310px] flex items-center justify-center"></div>
             </div>
           </div>
 
-          <div class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 flex-wrap">
-                <h3 class="text-sm font-semibold ta-text-strong">Pareto Kendala</h3>
-                <span id="globalParetoBadge" class="text-[11px] font-mono ta-text-muted tabular-nums">0 kendala / 0 order (0%)</span>
+                <h3 class="text-sm font-bold ta-text-strong">Pareto Kendala</h3>
+                <span id="globalParetoBadge" class="px-2.5 py-0.5 rounded-full ta-subtle border ta-border text-[11px] font-mono ta-text-muted tabular-nums">0 kendala / 0 order (0%)</span>
               </div>
-              <div class="flex items-center gap-3 text-[11px] font-medium ta-text-muted">
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Error</span>
-                <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Sub-Error</span>
+              <div class="flex items-center gap-3 text-[11px] font-semibold ta-text-muted">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#fa896b]"></span>Error</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ffae1f]"></span>Sub-Error</span>
               </div>
             </div>
             <div id="chartErrorCodePareto" class="w-full"></div>
           </div>
 
-          <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+          <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
         </section>
 
         <!-- VIEW 4: TIM & ROSTER -->
-        <section id="viewTeamRoster" class="hidden space-y-4">
+        <section id="viewTeamRoster" class="hidden space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="inline-flex gap-1 ta-subtle p-1 rounded-md border ta-border">
+            <div class="inline-flex gap-1 ta-card p-1">
               <button type="button" id="tabRosterDaily" onclick="switchTeamTab('roster')"
-                class="px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition">
+                class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition">
                 Roster Harian
               </button>
               <button type="button" id="tabTeamMapping" onclick="switchTeamTab('mapping')"
-                class="px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition">
+                class="px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition">
                 Mapping Tim
               </button>
             </div>
-            <div id="rosterSummaryChips" class="flex flex-wrap items-center gap-2 text-[11px] font-medium"></div>
+            <div id="rosterSummaryChips" class="flex flex-wrap items-center gap-2 text-[11px] font-semibold"></div>
           </div>
 
-          <div id="panelRosterDaily" class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="p-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div id="panelRosterDaily" class="ta-card overflow-hidden">
+            <div class="p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
                 <div class="relative w-44">
-                  <i class="fa-regular fa-calendar absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <i class="fa-regular fa-calendar absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
                   <input id="rosterDateInput" type="text" readonly placeholder="Tanggal"
-                    class="w-full h-[36px] pl-8 pr-3 text-xs ta-input cursor-pointer font-medium" />
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input cursor-pointer font-semibold" />
                 </div>
                 <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Service Area"></select></div>
               </div>
               <div class="can-manage flex flex-wrap items-center gap-2">
-                <button type="button" onclick="copyRosterFromPrevDay()" class="px-3 py-1.5 btn-secondary text-xs">Salin H-1</button>
-                <button type="button" onclick="markAllRosterPresent()" class="px-3 py-1.5 btn-secondary text-xs">Semua Hadir</button>
-                <button type="button" onclick="saveRosterChanges()" class="px-3.5 py-1.5 btn-primary text-xs">Simpan Roster</button>
+                <button type="button" onclick="copyRosterFromPrevDay()" class="px-3.5 py-2 btn-secondary text-xs">Salin H-1</button>
+                <button type="button" onclick="markAllRosterPresent()" class="px-3.5 py-2 btn-secondary text-xs">Semua Hadir</button>
+                <button type="button" onclick="saveRosterChanges()" class="px-4 py-2 btn-primary text-xs">Simpan Roster</button>
               </div>
             </div>
 
-            <div class="px-4 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider ta-text-muted">Daftar Kehadiran Tim</h3>
+            <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+              <h3 class="text-sm font-bold ta-text-strong">Daftar Kehadiran Tim</h3>
               <div class="relative w-full sm:w-64">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
                 <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('rosterSearch', 'btnClearRosterSearch'); debouncedRosterSearch()"
-                  class="w-full pl-8 pr-8 py-1.5 text-xs ta-input transition" />
+                  class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
                 <button type="button" id="btnClearRosterSearch" onclick="clearSearchField('rosterSearch')" title="Hapus pencarian"
-                  class="hidden absolute right-2 top-1.5 w-5 h-5 rounded ta-text-muted hover:text-rose-600 flex items-center justify-center transition">
+                  class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                   <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
               </div>
@@ -1225,12 +1365,12 @@
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="py-2.5 px-3 min-w-[165px]">Tim &amp; Status</th>
-                    <th class="py-2.5 px-3 min-w-[110px]">Service Area</th>
-                    <th class="py-2.5 px-3 min-w-[180px]">Teknisi</th>
-                    <th class="py-2.5 px-3 min-w-[330px]">Kehadiran</th>
-                    <th class="py-2.5 px-3 min-w-[180px]">Catatan</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-4 min-w-[165px]">Tim &amp; Status</th>
+                    <th class="py-3 px-4 min-w-[110px]">Service Area</th>
+                    <th class="py-3 px-4 min-w-[180px]">Teknisi</th>
+                    <th class="py-3 px-4 min-w-[330px]">Kehadiran</th>
+                    <th class="py-3 px-4 min-w-[180px]">Catatan</th>
                   </tr>
                 </thead>
                 <tbody id="rosterTableBody" class="divide-y ta-border"></tbody>
@@ -1238,37 +1378,38 @@
             </div>
           </div>
 
-          <div id="panelTeamMapping" class="hidden ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="p-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div id="panelTeamMapping" class="hidden ta-card overflow-hidden">
+            <div class="p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
                 <div class="w-48"><select id="mapFilterSA" multiple placeholder="Service Area"></select></div>
                 <div class="relative w-full sm:w-64">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
                   <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('mapSearch', 'btnClearMapSearch'); debouncedMapSearch()"
-                    class="w-full pl-8 pr-8 py-1.5 text-xs ta-input transition" />
+                    class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
                   <button type="button" id="btnClearMapSearch" onclick="clearSearchField('mapSearch')" title="Hapus pencarian"
-                    class="hidden absolute right-2 top-1.5 w-5 h-5 rounded ta-text-muted hover:text-rose-600 flex items-center justify-center transition">
+                    class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 </div>
               </div>
-              <button type="button" onclick="openTeamModal()" class="can-manage px-3.5 py-1.5 btn-primary text-xs">
-                Tambah Tim
+              <button type="button" onclick="openTeamModal()" class="can-manage px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-plus text-[10px]"></i>
+                <span>Tambah Tim</span>
               </button>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold text-[11px] uppercase tracking-wider">
-                    <th class="py-2.5 px-3 w-10 text-center">No</th>
-                    <th class="py-2.5 px-3 min-w-[150px]">Nama Tim</th>
-                    <th class="py-2.5 px-3 min-w-[115px]">Service Area</th>
-                    <th class="py-2.5 px-3 min-w-[115px]">Mitra</th>
-                    <th class="py-2.5 px-3 w-20 text-center">Tipe</th>
-                    <th class="py-2.5 px-3 min-w-[170px]">Teknisi 1 (Leader)</th>
-                    <th class="py-2.5 px-3 min-w-[170px]">Teknisi 2</th>
-                    <th class="py-2.5 px-3 w-24">Status</th>
-                    <th class="py-2.5 px-3 text-right can-manage min-w-[90px]">Aksi</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold text-[11px] uppercase tracking-wider">
+                    <th class="py-3 px-4 w-10 text-center">No</th>
+                    <th class="py-3 px-4 min-w-[150px]">Nama Tim</th>
+                    <th class="py-3 px-4 min-w-[115px]">Service Area</th>
+                    <th class="py-3 px-4 min-w-[115px]">Mitra</th>
+                    <th class="py-3 px-4 w-20 text-center">Tipe</th>
+                    <th class="py-3 px-4 min-w-[170px]">Teknisi 1 (Leader)</th>
+                    <th class="py-3 px-4 min-w-[170px]">Teknisi 2</th>
+                    <th class="py-3 px-4 w-24">Status</th>
+                    <th class="py-3 px-4 text-right can-manage min-w-[90px]">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="teamMappingBody" class="divide-y ta-border"></tbody>
@@ -1279,24 +1420,28 @@
 
         <!-- VIEW 5: MASTER TEKNISI -->
         <section id="viewTeknisi" class="hidden max-w-6xl">
-          <div class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-3">
-              <h3 class="text-sm font-semibold ta-text-strong">Master Teknisi</h3>
-              <button type="button" onclick="openTeknisiModal()" class="can-manage px-3.5 py-1.5 btn-primary text-xs">
-                Tambah Teknisi
+          <div class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold ta-text-strong">Master Teknisi</h3>
+                <p class="text-[11px] ta-text-muted mt-0.5">Daftar teknisi aktif beserta Service Area dan tim penugasan</p>
+              </div>
+              <button type="button" onclick="openTeknisiModal()" class="can-manage px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-plus text-[10px]"></i>
+                <span>Tambah Teknisi</span>
               </button>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold uppercase text-[11px]">
-                    <th class="py-2.5 px-4 w-12 text-center">No</th>
-                    <th class="py-2.5 px-4">NIK</th>
-                    <th class="py-2.5 px-4">Nama Teknisi</th>
-                    <th class="py-2.5 px-4">Service Area</th>
-                    <th class="py-2.5 px-4">Tim</th>
-                    <th class="py-2.5 px-4">Status</th>
-                    <th class="py-2.5 px-4 text-right can-manage">Aksi</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold uppercase text-[11px] tracking-wider">
+                    <th class="py-3 px-4 w-12 text-center">No</th>
+                    <th class="py-3 px-4">NIK</th>
+                    <th class="py-3 px-4">Nama Teknisi</th>
+                    <th class="py-3 px-4">Service Area</th>
+                    <th class="py-3 px-4">Tim</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 px-4 text-right can-manage">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="teknisiTableBody" class="divide-y ta-border"></tbody>
@@ -1306,57 +1451,78 @@
         </section>
 
         <!-- VIEW 6: MANAJEMEN USER (ADMIN ONLY) -->
-        <section id="viewUsers" class="hidden space-y-5">
-          <div class="ta-surface border ta-border rounded-md grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x ta-border">
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Total User</div>
-              <div id="usrKpiTotal" class="text-2xl font-bold ta-text-strong tabular-nums mt-1">0</div>
+        <section id="viewUsers" class="hidden space-y-6">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="stat-tile stat-tile-blue p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Total User</div>
+                <div id="usrKpiTotal" class="text-2xl font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-users text-sm"></i>
+              </div>
             </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Aktif</div>
-              <div id="usrKpiActive" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">0</div>
+            <div class="stat-tile stat-tile-green p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">Aktif</div>
+                <div id="usrKpiActive" class="text-2xl font-extrabold text-[#0fa98c] tabular-nums mt-1">0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#13deb9]/20 text-[#0fa98c] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-user-check text-sm"></i>
+              </div>
             </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Nonaktif</div>
-              <div id="usrKpiInactive" class="text-2xl font-bold text-rose-600 dark:text-rose-400 tabular-nums mt-1">0</div>
+            <div class="stat-tile stat-tile-coral p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#fa896b]">Nonaktif</div>
+                <div id="usrKpiInactive" class="text-2xl font-extrabold text-[#fa896b] tabular-nums mt-1">0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#fa896b]/15 text-[#fa896b] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-user-slash text-sm"></i>
+              </div>
             </div>
-            <div class="p-4">
-              <div class="text-[11px] font-semibold uppercase tracking-wider ta-text-muted">Wajib Ganti Password</div>
-              <div id="usrKpiMustChange" class="text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums mt-1">0</div>
+            <div class="stat-tile stat-tile-amber p-5 flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Wajib Ganti PW</div>
+                <div id="usrKpiMustChange" class="text-2xl font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-key text-sm"></i>
+              </div>
             </div>
           </div>
 
-          <div class="ta-surface border ta-border rounded-md overflow-hidden">
-            <div class="px-4 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+          <div class="ta-card overflow-hidden">
+            <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
                 <div class="relative w-full sm:w-64">
                   <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
                   <input id="usrSearch" type="text" placeholder="Cari email, nama, SA..." oninput="renderUsersTable()"
-                    class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
+                    class="w-full pl-8 pr-3 py-2 text-xs ta-input transition" />
                 </div>
-                <select id="usrRoleFilter" onchange="renderUsersTable()" class="px-2.5 py-1.5 text-xs ta-input">
+                <select id="usrRoleFilter" onchange="renderUsersTable()" class="px-3 py-2 text-xs ta-input font-medium">
                   <option value="ALL">Semua Role</option>
                   <option value="admin">Admin</option>
                   <option value="service_area">Service Area</option>
                   <option value="viewer">Viewer</option>
                 </select>
               </div>
-              <button type="button" onclick="openUserModal()" class="px-3.5 py-1.5 btn-primary text-xs">
-                Tambah User
+              <button type="button" onclick="openUserModal()" class="px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
+                <i class="fa-solid fa-user-plus text-[11px]"></i>
+                <span>Tambah User</span>
               </button>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="ta-subtle border-b ta-border ta-text-muted font-semibold uppercase text-[11px] tracking-wider">
-                    <th class="py-2.5 px-4 w-10 text-center">No</th>
-                    <th class="py-2.5 px-4 min-w-[200px]">Email &amp; Nama</th>
-                    <th class="py-2.5 px-4 min-w-[110px]">Role</th>
-                    <th class="py-2.5 px-4 min-w-[130px]">Service Area</th>
-                    <th class="py-2.5 px-4 min-w-[95px]">Status</th>
-                    <th class="py-2.5 px-4 min-w-[130px]">Keamanan Password</th>
-                    <th class="py-2.5 px-4 min-w-[125px]">Login Terakhir</th>
-                    <th class="py-2.5 px-4 text-right min-w-[200px]">Aksi</th>
+                  <tr class="ta-subtle border-b ta-border ta-text-muted font-bold uppercase text-[11px] tracking-wider">
+                    <th class="py-3 px-4 w-10 text-center">No</th>
+                    <th class="py-3 px-4 min-w-[200px]">Email &amp; Nama</th>
+                    <th class="py-3 px-4 min-w-[115px]">Role</th>
+                    <th class="py-3 px-4 min-w-[130px]">Service Area</th>
+                    <th class="py-3 px-4 min-w-[95px]">Status</th>
+                    <th class="py-3 px-4 min-w-[130px]">Keamanan Password</th>
+                    <th class="py-3 px-4 min-w-[125px]">Login Terakhir</th>
+                    <th class="py-3 px-4 text-right min-w-[215px]">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="usersTableBody" class="divide-y ta-border">
@@ -1372,37 +1538,42 @@
   </div>
 
   <!-- MODAL WAJIB GANTI PASSWORD AWAL -->
-  <div id="forcePasswordModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
-    <div class="ta-surface border ta-border rounded-lg w-full max-w-md overflow-hidden">
-      <div class="px-5 py-4 border-b ta-border">
-        <h3 class="text-sm font-semibold ta-text-strong">Wajib Ganti Password</h3>
-        <p id="forcePwdSubtitle" class="text-xs ta-text-muted mt-1">Akun Anda masih menggunakan password awal. Buat password baru yang kuat untuk melanjutkan.</p>
-      </div>
-      <form id="forcePasswordForm" onsubmit="handleForcePasswordSubmit(event)" class="p-5 space-y-4 text-xs">
+  <div id="forcePasswordModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4">
+    <div class="ta-card w-full max-w-md overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-shield-halved text-sm"></i>
+        </div>
         <div>
-          <label for="fpNewPassword" class="block font-medium ta-text-strong mb-1.5">Password Baru</label>
+          <h3 class="text-sm font-bold ta-text-strong">Wajib Ganti Password</h3>
+          <p id="forcePwdSubtitle" class="text-xs ta-text-muted mt-0.5">Buat password baru yang kuat untuk melanjutkan.</p>
+        </div>
+      </div>
+      <form id="forcePasswordForm" onsubmit="handleForcePasswordSubmit(event)" class="p-6 space-y-4 text-xs">
+        <div>
+          <label for="fpNewPassword" class="block font-semibold ta-text-strong mb-1.5">Password Baru</label>
           <div class="relative">
             <input id="fpNewPassword" type="password" required autocomplete="new-password" oninput="updateForcePasswordStrengthUI()"
-              placeholder="Minimal 8 karakter" class="w-full pl-3 pr-9 py-2 text-xs ta-input" />
+              placeholder="Minimal 8 karakter" class="w-full pl-3.5 pr-9 py-2.5 text-xs ta-input" />
             <button type="button" onclick="togglePasswordVisibility('fpNewPassword', this)" tabindex="-1"
-              class="absolute right-2.5 top-2 ta-text-muted hover:ta-text-strong">
+              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff]">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
         </div>
 
-        <div class="space-y-2">
+        <div class="p-3.5 rounded-xl ta-subtle border ta-border space-y-2.5">
           <div class="flex items-center justify-between text-[11px]">
-            <span class="ta-text-muted">Kekuatan Password</span>
-            <span id="fpStrengthLabel" class="font-semibold ta-text-muted">Belum diisi</span>
+            <span class="ta-text-muted font-medium">Kekuatan Password</span>
+            <span id="fpStrengthLabel" class="font-bold ta-text-muted">Belum diisi</span>
           </div>
           <div class="grid grid-cols-4 gap-1.5 h-1.5">
-            <div id="fpBar1" class="rounded-sm ta-subtle transition-colors"></div>
-            <div id="fpBar2" class="rounded-sm ta-subtle transition-colors"></div>
-            <div id="fpBar3" class="rounded-sm ta-subtle transition-colors"></div>
-            <div id="fpBar4" class="rounded-sm ta-subtle transition-colors"></div>
+            <div id="fpBar1" class="rounded-full bg-slate-300/60 dark:bg-slate-600/60 transition-colors"></div>
+            <div id="fpBar2" class="rounded-full bg-slate-300/60 dark:bg-slate-600/60 transition-colors"></div>
+            <div id="fpBar3" class="rounded-full bg-slate-300/60 dark:bg-slate-600/60 transition-colors"></div>
+            <div id="fpBar4" class="rounded-full bg-slate-300/60 dark:bg-slate-600/60 transition-colors"></div>
           </div>
-          <ul class="grid grid-cols-2 gap-x-3 gap-y-1 pt-1 text-[11px]">
+          <ul class="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-0.5 text-[11px]">
             <li id="fpRuleLen" class="ta-text-muted flex items-center gap-1.5"><i class="fa-regular fa-circle text-[9px]"></i>Minimal 8 karakter</li>
             <li id="fpRuleUpper" class="ta-text-muted flex items-center gap-1.5"><i class="fa-regular fa-circle text-[9px]"></i>Huruf besar (A-Z)</li>
             <li id="fpRuleLower" class="ta-text-muted flex items-center gap-1.5"><i class="fa-regular fa-circle text-[9px]"></i>Huruf kecil (a-z)</li>
@@ -1412,20 +1583,20 @@
         </div>
 
         <div>
-          <label for="fpConfirmPassword" class="block font-medium ta-text-strong mb-1.5">Konfirmasi Password Baru</label>
+          <label for="fpConfirmPassword" class="block font-semibold ta-text-strong mb-1.5">Konfirmasi Password Baru</label>
           <div class="relative">
             <input id="fpConfirmPassword" type="password" required autocomplete="new-password" oninput="updateForcePasswordStrengthUI()"
-              placeholder="Ulangi password baru" class="w-full pl-3 pr-9 py-2 text-xs ta-input" />
+              placeholder="Ulangi password baru" class="w-full pl-3.5 pr-9 py-2.5 text-xs ta-input" />
             <button type="button" onclick="togglePasswordVisibility('fpConfirmPassword', this)" tabindex="-1"
-              class="absolute right-2.5 top-2 ta-text-muted hover:ta-text-strong">
+              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff]">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
-          <p id="fpConfirmMsg" class="hidden mt-1 text-[11px]"></p>
+          <p id="fpConfirmMsg" class="hidden mt-1.5 text-[11px] font-medium"></p>
         </div>
 
         <div class="pt-3 border-t ta-border flex items-center justify-between gap-2">
-          <button type="button" onclick="handleLogout()" class="px-3 py-2 btn-secondary text-xs">Keluar</button>
+          <button type="button" onclick="handleLogout()" class="px-3.5 py-2 btn-secondary text-xs">Keluar</button>
           <button type="submit" id="btnForcePwdSubmit" disabled class="px-4 py-2 btn-primary text-xs">Simpan Password Baru</button>
         </div>
       </form>
@@ -1434,26 +1605,26 @@
 
   <!-- MODAL TAMBAH / EDIT USER -->
   <div id="userModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closeUserModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-md z-10 overflow-hidden">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between">
-        <h3 id="userModalTitle" class="font-semibold text-sm ta-text-strong">Tambah User</h3>
-        <button type="button" onclick="closeUserModal()" class="w-7 h-7 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeUserModal()"></div>
+    <div class="relative ta-card w-full max-w-md z-10 overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between">
+        <h3 id="userModalTitle" class="font-bold text-sm ta-text-strong">Tambah User</h3>
+        <button type="button" onclick="closeUserModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <form id="userForm" onsubmit="handleSaveUserModal(event)" class="p-5 space-y-3.5 text-xs">
+      <form id="userForm" onsubmit="handleSaveUserModal(event)" class="p-6 space-y-4 text-xs">
         <div>
-          <label for="umEmail" class="block font-medium ta-text-strong mb-1">Email</label>
-          <input id="umEmail" type="email" required placeholder="user@prov.com" class="w-full px-3 py-2 text-xs ta-input" />
+          <label for="umEmail" class="block font-semibold ta-text-strong mb-1.5">Email</label>
+          <input id="umEmail" type="email" required placeholder="user@prov.com" class="w-full px-3.5 py-2 text-xs ta-input" />
         </div>
         <div>
-          <label for="umFullName" class="block font-medium ta-text-strong mb-1">Nama Lengkap</label>
-          <input id="umFullName" type="text" required placeholder="Nama tampilan user" class="w-full px-3 py-2 text-xs ta-input" />
+          <label for="umFullName" class="block font-semibold ta-text-strong mb-1.5">Nama Lengkap</label>
+          <input id="umFullName" type="text" required placeholder="Nama tampilan user" class="w-full px-3.5 py-2 text-xs ta-input" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label for="umRole" class="block font-medium ta-text-strong mb-1">Role</label>
+            <label for="umRole" class="block font-semibold ta-text-strong mb-1.5">Role</label>
             <select id="umRole" onchange="onUserModalRoleChange()" class="w-full px-3 py-2 text-xs ta-input">
               <option value="service_area">Service Area</option>
               <option value="viewer">Viewer</option>
@@ -1461,7 +1632,7 @@
             </select>
           </div>
           <div id="umSaWrap">
-            <label for="umServiceArea" class="block font-medium ta-text-strong mb-1">Service Area</label>
+            <label for="umServiceArea" class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
             <select id="umServiceArea" class="w-full px-3 py-2 text-xs ta-input">
               <option value="SA PEKALONGAN">SA PEKALONGAN</option>
               <option value="SA PEMALANG">SA PEMALANG</option>
@@ -1471,30 +1642,28 @@
           </div>
         </div>
 
-        <div id="umPasswordWrap" class="space-y-2 pt-2 border-t ta-border">
+        <div id="umPasswordWrap" class="space-y-2.5 pt-3 border-t ta-border">
           <div class="flex items-center justify-between">
-            <label for="umPassword" class="font-medium ta-text-strong">Password Default</label>
-            <button type="button" onclick="generateUserModalPassword()" class="text-[11px] font-medium text-[#1d4ed8] dark:text-[#60a5fa] hover:underline">Generate Password</button>
+            <label for="umPassword" class="font-semibold ta-text-strong">Password Default</label>
+            <button type="button" onclick="generateUserModalPassword()" class="text-[11px] font-semibold text-[#5d87ff] hover:underline">Generate Password</button>
           </div>
-          <div class="relative">
-            <input id="umPassword" type="text" placeholder="Minimal 8 karakter kuat" oninput="updateUserModalPwdStrength()" class="w-full px-3 py-2 text-xs font-mono ta-input" />
-          </div>
+          <input id="umPassword" type="text" placeholder="Minimal 8 karakter kuat" oninput="updateUserModalPwdStrength()" class="w-full px-3.5 py-2 text-xs font-mono ta-input" />
           <div class="flex items-center justify-between text-[11px]">
             <span class="ta-text-muted">Kekuatan</span>
-            <span id="umStrengthLabel" class="font-semibold ta-text-muted">-</span>
+            <span id="umStrengthLabel" class="font-bold ta-text-muted">-</span>
           </div>
-          <div class="grid grid-cols-4 gap-1 h-1">
-            <div id="umBar1" class="rounded-sm ta-subtle"></div>
-            <div id="umBar2" class="rounded-sm ta-subtle"></div>
-            <div id="umBar3" class="rounded-sm ta-subtle"></div>
-            <div id="umBar4" class="rounded-sm ta-subtle"></div>
+          <div class="grid grid-cols-4 gap-1.5 h-1.5">
+            <div id="umBar1" class="rounded-full ta-subtle"></div>
+            <div id="umBar2" class="rounded-full ta-subtle"></div>
+            <div id="umBar3" class="rounded-full ta-subtle"></div>
+            <div id="umBar4" class="rounded-full ta-subtle"></div>
           </div>
-          <p class="text-[10.5px] ta-text-muted">User wajib mengganti password saat login pertama. Password dienkripsi dengan bcrypt salt.</p>
+          <p class="text-[10.5px] ta-text-muted">User wajib mengganti password saat login pertama (bcrypt + salt).</p>
         </div>
 
         <div class="pt-3 border-t ta-border flex justify-end gap-2">
-          <button type="button" onclick="closeUserModal()" class="px-3.5 py-1.5 btn-secondary text-xs">Batal</button>
-          <button type="submit" id="btnSaveUser" class="px-4 py-1.5 btn-primary text-xs">Simpan</button>
+          <button type="button" onclick="closeUserModal()" class="px-4 py-2 btn-secondary text-xs">Batal</button>
+          <button type="submit" id="btnSaveUser" class="px-4 py-2 btn-primary text-xs">Simpan</button>
         </div>
       </form>
     </div>
@@ -1502,37 +1671,37 @@
 
   <!-- SLIDE-OVER DRAWER: EDIT MANUAL -->
   <div id="editDrawer" class="fixed inset-0 z-50 hidden">
-    <div class="absolute inset-0 bg-black/45" onclick="closeEditDrawer()"></div>
-    <div style="background-color: var(--bg-card);" class="absolute right-0 top-0 h-full w-full max-w-md border-l ta-border flex flex-col">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between">
+    <div class="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" onclick="closeEditDrawer()"></div>
+    <div style="background-color: var(--bg-card);" class="absolute right-0 top-0 h-full w-full max-w-md border-l ta-border shadow-2xl flex flex-col">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between">
         <div class="min-w-0">
-          <h3 class="font-semibold text-sm ta-text-strong font-mono truncate" id="drawerScTitle">Detail Order</h3>
+          <h3 class="font-bold text-sm ta-text-strong font-mono truncate" id="drawerScTitle">Detail Order</h3>
           <p class="text-xs ta-text-muted truncate mt-0.5" id="drawerSubTitle">Customer</p>
         </div>
-        <button type="button" onclick="closeEditDrawer()" class="w-8 h-8 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition">
+        <button type="button" onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <div class="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-        <div id="drawerSystemNotes" class="hidden ta-subtle border ta-border rounded-md p-3 space-y-2 text-[11px]"></div>
+      <div class="p-6 overflow-y-auto flex-1 space-y-4 text-xs">
+        <div id="drawerSystemNotes" class="hidden ta-subtle border ta-border rounded-xl p-3.5 space-y-2 text-[11px]"></div>
 
-        <div class="grid grid-cols-1 gap-3 pb-3 border-b ta-border">
+        <div class="grid grid-cols-1 gap-3 pb-3.5 border-b ta-border">
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Status Manual</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Status Manual</label>
             <select id="editStatusManual"></select>
           </div>
-          <div id="editOgpTeamWarn" class="hidden px-2.5 py-1.5 rounded-md ta-subtle border ta-border text-sky-700 dark:text-sky-400 text-[11px] font-medium">
+          <div id="editOgpTeamWarn" class="hidden px-3 py-2 rounded-lg tile-cyan text-[#0e88c2] text-[11px] font-medium">
             Lengkapi Tim atau Teknisi untuk order OGP.
           </div>
           <div id="editPsDateManualWrap" class="hidden">
-            <label class="block font-medium ta-text-strong mb-1.5">Tanggal PS</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Tanggal PS</label>
             <div class="relative">
-              <i class="fa-regular fa-clock absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+              <i class="fa-regular fa-clock absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
               <input id="editPsDateManual" type="text" readonly placeholder="Pilih tanggal PS"
-                class="w-full h-[36px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
+                class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
               <button type="button" id="btnClearPsDateManual" onclick="clearPsDateManual()"
-                class="hidden absolute right-2.5 top-2 ta-text-muted hover:text-rose-600 text-xs">
+                class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
                 <i class="fa-solid fa-xmark"></i>
               </button>
             </div>
@@ -1540,138 +1709,138 @@
         </div>
 
         <div>
-          <label class="block font-medium ta-text-strong mb-1.5">Order Type</label>
+          <label class="block font-semibold ta-text-strong mb-1.5">Order Type</label>
           <select id="editCrmType"></select>
         </div>
 
         <div>
-          <label class="block font-medium ta-text-strong mb-1.5">ODP</label>
-          <input id="editOdp" type="text" placeholder="ODP-..." class="w-full px-3 py-2 ta-input transition" />
+          <label class="block font-semibold ta-text-strong mb-1.5">ODP</label>
+          <input id="editOdp" type="text" placeholder="ODP-..." class="w-full px-3.5 py-2 ta-input transition" />
         </div>
 
-        <div class="space-y-2.5">
+        <div class="space-y-3">
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Tim</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Tim</label>
             <select id="editTim"></select>
-            <div id="editTeamRosterWarn" class="hidden mt-1.5 px-2.5 py-1.5 rounded-md ta-subtle border ta-border text-amber-700 dark:text-amber-400 text-[11px] font-medium">
+            <div id="editTeamRosterWarn" class="hidden mt-1.5 px-3 py-2 rounded-lg tile-amber text-[#d98a00] text-[11px] font-medium">
               <span></span>
             </div>
           </div>
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Teknisi</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
             <select id="editTeknisi"></select>
           </div>
         </div>
 
         <div class="pt-2 border-t ta-border">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="font-medium ta-text-strong">Kendala</label>
-            <span id="drawerKendalaCatBadge" class="hidden px-2 py-0.5 rounded text-[10px] font-semibold ta-subtle border ta-border text-amber-700 dark:text-amber-400"></span>
+            <label class="font-semibold ta-text-strong">Kendala</label>
+            <span id="drawerKendalaCatBadge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-bold tile-amber text-[#d98a00]"></span>
           </div>
           <select id="editKendalaSub" placeholder="Pilih kendala"></select>
         </div>
 
         <div>
-          <label class="block font-medium ta-text-strong mb-1.5">Keterangan</label>
-          <input id="editKeterangan" type="text" placeholder="Keterangan..." class="w-full px-3 py-2 ta-input transition" />
+          <label class="block font-semibold ta-text-strong mb-1.5">Keterangan</label>
+          <input id="editKeterangan" type="text" placeholder="Keterangan..." class="w-full px-3.5 py-2 ta-input transition" />
         </div>
 
         <div>
-          <label class="block font-medium ta-text-strong mb-1.5">Catatan</label>
-          <textarea id="editKendala" rows="3" placeholder="Catatan tambahan..." class="w-full px-3 py-2 ta-input transition"></textarea>
+          <label class="block font-semibold ta-text-strong mb-1.5">Catatan</label>
+          <textarea id="editKendala" rows="3" placeholder="Catatan tambahan..." class="w-full px-3.5 py-2 ta-input transition"></textarea>
         </div>
       </div>
 
-      <div class="px-5 py-3 border-t ta-border ta-subtle flex justify-end gap-2">
-        <button type="button" onclick="closeEditDrawer()" class="px-3.5 py-1.5 btn-secondary text-xs">Tutup</button>
-        <button type="button" id="btnSaveOrderManual" onclick="saveManualUpdate()" class="can-manage px-4 py-1.5 btn-primary text-xs">Simpan</button>
+      <div class="px-6 py-3.5 border-t ta-border ta-subtle flex justify-end gap-2">
+        <button type="button" onclick="closeEditDrawer()" class="px-4 py-2 btn-secondary text-xs">Tutup</button>
+        <button type="button" id="btnSaveOrderManual" onclick="saveManualUpdate()" class="can-manage px-4 py-2 btn-primary text-xs">Simpan</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL TAMBAH / EDIT TIM -->
   <div id="teamModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closeTeamModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-md z-10 flex flex-col max-h-[90vh]">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between shrink-0">
-        <h3 id="teamModalTitle" class="font-semibold text-sm ta-text-strong">Tambah Tim</h3>
-        <button type="button" onclick="closeTeamModal()" class="w-7 h-7 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeTeamModal()"></div>
+    <div class="relative ta-card w-full max-w-md z-10 flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between shrink-0">
+        <h3 id="teamModalTitle" class="font-bold text-sm ta-text-strong">Tambah Tim</h3>
+        <button type="button" onclick="closeTeamModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
       <form id="teamForm" onsubmit="event.preventDefault(); saveTeamModal();" class="flex flex-col flex-1 min-h-0">
-        <div class="p-5 space-y-3.5 text-xs overflow-y-auto flex-1">
+        <div class="p-6 space-y-4 text-xs overflow-y-auto flex-1">
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Nama Tim</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Nama Tim</label>
             <input id="tmNama" type="text" required placeholder="TIM TEG 01"
-              class="w-full px-3 py-2 text-xs ta-input uppercase transition" />
+              class="w-full px-3.5 py-2 text-xs ta-input uppercase transition" />
           </div>
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Service Area</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
             <select id="tmArea"></select>
           </div>
           <div>
-            <label class="block font-medium ta-text-strong mb-1.5">Mitra</label>
+            <label class="block font-semibold ta-text-strong mb-1.5">Mitra</label>
             <input id="tmMitra" type="text" placeholder="TA / PT ..."
-              class="w-full px-3 py-2 text-xs ta-input transition" />
+              class="w-full px-3.5 py-2 text-xs ta-input transition" />
           </div>
           <div class="pt-3 border-t ta-border space-y-3">
             <div>
-              <label class="block font-medium ta-text-strong mb-1.5">Teknisi 1 (Leader)</label>
+              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 1 (Leader)</label>
               <select id="tmM1"></select>
             </div>
             <div>
-              <label class="block font-medium ta-text-strong mb-1.5">Teknisi 2 (Opsional)</label>
+              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 2 (Opsional)</label>
               <select id="tmM2"></select>
             </div>
           </div>
         </div>
 
-        <div id="teamModalFooter" class="px-5 py-3 border-t ta-border ta-subtle rounded-b-lg flex justify-end gap-2 shrink-0">
-          <button type="button" onclick="closeTeamModal()" class="px-3.5 py-1.5 btn-secondary text-xs">Batal</button>
-          <button type="submit" id="btnSaveTeam" class="px-4 py-1.5 btn-primary text-xs">Simpan</button>
+        <div id="teamModalFooter" class="px-6 py-3.5 border-t ta-border ta-subtle rounded-b-xl flex justify-end gap-2 shrink-0">
+          <button type="button" onclick="closeTeamModal()" class="px-4 py-2 btn-secondary text-xs">Batal</button>
+          <button type="submit" id="btnSaveTeam" class="px-4 py-2 btn-primary text-xs">Simpan</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- MODAL UPLOAD FFG -->
-  <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div class="ta-surface rounded-lg border ta-border w-full max-w-lg p-5 space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b ta-border">
-        <h3 class="text-sm font-semibold ta-text-strong">Impor Data FFG</h3>
-        <button type="button" onclick="closeFfgUploadModal()" class="ta-text-muted hover:ta-text-strong"><i class="fa-solid fa-xmark"></i></button>
+  <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="ta-card w-full max-w-lg p-6 space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b ta-border">
+        <h3 class="text-sm font-bold ta-text-strong">Impor Data FFG</h3>
+        <button type="button" onclick="closeFfgUploadModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <p class="text-xs ta-text-muted">Unggah file Excel dengan sheet <b>TSEL-FFG</b> dan <b>TSEL-FFGNC</b>.</p>
-      <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-md p-2 ta-subtle" />
-      <div id="ffgUploadStatus" class="hidden text-xs rounded-md p-2.5 ta-subtle ta-text-strong"></div>
+      <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-lg p-2.5 ta-subtle" />
+      <div id="ffgUploadStatus" class="hidden text-xs rounded-lg p-3 ta-subtle ta-text-strong"></div>
       <div class="flex justify-end gap-2 pt-2">
-        <button type="button" onclick="closeFfgUploadModal()" class="px-3 py-1.5 btn-secondary text-xs">Tutup</button>
-        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-3.5 py-1.5 btn-primary text-xs">Impor</button>
+        <button type="button" onclick="closeFfgUploadModal()" class="px-4 py-2 btn-secondary text-xs">Tutup</button>
+        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-4 py-2 btn-primary text-xs">Impor</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL DETAIL RINGKASAN SERVICE AREA -->
   <div id="modalSaSummaryDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closeSaSummaryModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeSaSummaryModal()"></div>
+    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="saModalTitle" class="text-sm font-semibold ta-text-strong truncate">Detail Order</h3>
-            <span id="saModalMetricBadge" class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"></span>
+            <h3 id="saModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail Order</h3>
+            <span id="saModalMetricBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"></span>
           </div>
           <p id="saModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeSaSummaryModal()" class="w-8 h-8 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition shrink-0">
+        <button type="button" onclick="closeSaSummaryModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <div class="px-5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <div id="saModalChips" class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium"></div>
+      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div id="saModalChips" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
           <input id="saModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderSaSummaryModalTable()"
@@ -1681,47 +1850,47 @@
 
       <div class="overflow-auto flex-1">
         <table class="w-full text-left border-collapse text-xs">
-          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold">
+          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-bold">
             <tr>
-              <th class="py-2.5 px-3 w-10 text-center">No</th>
-              <th class="py-2.5 px-3 min-w-[180px]">SC / Workorder</th>
-              <th class="py-2.5 px-3 min-w-[80px]">SA / STO</th>
-              <th class="py-2.5 px-3 min-w-[120px]">Status</th>
-              <th class="py-2.5 px-3 min-w-[115px]">Prioritas SLA</th>
-              <th class="py-2.5 px-3 min-w-[130px]">Produk / Paket</th>
-              <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
-              <th class="py-2.5 px-3 min-w-[180px]">Kendala / Catatan</th>
+              <th class="py-3 px-3 w-10 text-center">No</th>
+              <th class="py-3 px-3 min-w-[180px]">SC / Workorder</th>
+              <th class="py-3 px-3 min-w-[80px]">SA / STO</th>
+              <th class="py-3 px-3 min-w-[120px]">Status</th>
+              <th class="py-3 px-3 min-w-[115px]">Prioritas SLA</th>
+              <th class="py-3 px-3 min-w-[130px]">Produk / Paket</th>
+              <th class="py-3 px-3 min-w-[140px]">Tim / Teknisi</th>
+              <th class="py-3 px-3 min-w-[180px]">Kendala / Catatan</th>
             </tr>
           </thead>
           <tbody id="saModalTableBody" class="divide-y ta-border"></tbody>
         </table>
       </div>
 
-      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
-        <span id="saModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
+      <div class="px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <span id="saModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 order</span>
       </div>
     </div>
   </div>
 
   <!-- MODAL DETAIL PARETO KENDALA -->
   <div id="modalParetoDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closeParetoDetailModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeParetoDetailModal()"></div>
+    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="paretoModalTitle" class="text-sm font-semibold ta-text-strong truncate">Detail Kendala</h3>
-            <span id="paretoModalBadge" class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider"></span>
+            <h3 id="paretoModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail Kendala</h3>
+            <span id="paretoModalBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"></span>
           </div>
           <p id="paretoModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeParetoDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition shrink-0">
+        <button type="button" onclick="closeParetoDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <div class="px-5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <span id="paretoModalCountInfo" class="text-[11px] font-medium ta-text-muted tabular-nums">0 order</span>
+      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <span id="paretoModalCountInfo" class="text-[11px] font-semibold ta-text-muted tabular-nums">0 order</span>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
           <input id="paretoModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderParetoDetailModalTable()"
@@ -1731,16 +1900,16 @@
 
       <div class="overflow-auto flex-1">
         <table class="w-full text-left border-collapse text-xs">
-          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold">
+          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-bold">
             <tr>
-              <th class="py-2.5 px-3 w-10 text-center">No</th>
-              <th class="py-2.5 px-3 min-w-[180px]">SC / Workorder</th>
-              <th class="py-2.5 px-3 min-w-[85px]">SA / STO</th>
-              <th class="py-2.5 px-3 min-w-[115px]">Status</th>
-              <th class="py-2.5 px-3 min-w-[115px]">Prioritas SLA</th>
-              <th class="py-2.5 px-3 min-w-[130px]">Produk / Paket</th>
-              <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
-              <th class="py-2.5 px-3 min-w-[190px]">Error / Sub-Error &amp; Catatan</th>
+              <th class="py-3 px-3 w-10 text-center">No</th>
+              <th class="py-3 px-3 min-w-[180px]">SC / Workorder</th>
+              <th class="py-3 px-3 min-w-[85px]">SA / STO</th>
+              <th class="py-3 px-3 min-w-[115px]">Status</th>
+              <th class="py-3 px-3 min-w-[115px]">Prioritas SLA</th>
+              <th class="py-3 px-3 min-w-[130px]">Produk / Paket</th>
+              <th class="py-3 px-3 min-w-[140px]">Tim / Teknisi</th>
+              <th class="py-3 px-3 min-w-[190px]">Error / Sub-Error &amp; Catatan</th>
             </tr>
           </thead>
           <tbody id="paretoModalTableBody" class="divide-y ta-border"></tbody>
@@ -1751,23 +1920,23 @@
 
   <!-- MODAL DETAIL PS / RE HARIAN -->
   <div id="modalPsReDailyDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closePsReDailyModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closePsReDailyModal()"></div>
+    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="psReModalTitle" class="text-sm font-semibold ta-text-strong truncate">Detail PS / RE</h3>
-            <span id="psReModalPctBadge" class="px-2 py-0.5 rounded text-[10px] font-semibold tabular-nums"></span>
+            <h3 id="psReModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail PS / RE</h3>
+            <span id="psReModalPctBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums"></span>
           </div>
           <p id="psReModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closePsReDailyModal()" aria-label="Tutup" class="w-8 h-8 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition shrink-0">
+        <button type="button" onclick="closePsReDailyModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <div class="px-5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <div id="psReModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium"></div>
+      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div id="psReModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
           <input id="psReModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderPsReDailyModalTable()"
@@ -1777,52 +1946,52 @@
 
       <div class="overflow-auto flex-1">
         <table class="w-full text-left border-collapse text-xs">
-          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold">
+          <thead class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-bold">
             <tr>
-              <th class="py-2.5 px-3 w-10 text-center">No</th>
-              <th class="py-2.5 px-3 min-w-[180px]">SC / Workorder</th>
-              <th class="py-2.5 px-3 min-w-[85px]">SA / STO</th>
-              <th class="py-2.5 px-3 min-w-[125px]">Status</th>
-              <th class="py-2.5 px-3 min-w-[130px]">Created / PS</th>
-              <th class="py-2.5 px-3 min-w-[135px]">Tim / Teknisi</th>
-              <th class="py-2.5 px-3 min-w-[180px]">Kendala / Catatan</th>
+              <th class="py-3 px-3 w-10 text-center">No</th>
+              <th class="py-3 px-3 min-w-[180px]">SC / Workorder</th>
+              <th class="py-3 px-3 min-w-[85px]">SA / STO</th>
+              <th class="py-3 px-3 min-w-[125px]">Status</th>
+              <th class="py-3 px-3 min-w-[130px]">Created / PS</th>
+              <th class="py-3 px-3 min-w-[135px]">Tim / Teknisi</th>
+              <th class="py-3 px-3 min-w-[180px]">Kendala / Catatan</th>
             </tr>
           </thead>
           <tbody id="psReModalTableBody" class="divide-y ta-border"></tbody>
         </table>
       </div>
 
-      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
-        <span id="psReModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
+      <div class="px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <span id="psReModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 order</span>
       </div>
     </div>
   </div>
 
   <!-- MODAL DETAIL KPI PROVISIONING -->
   <div id="modalKpiDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-black/50" onclick="closeKpiDetailModal()"></div>
-    <div class="relative ta-surface border ta-border rounded-lg w-full max-w-6xl max-h-[88vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-5 py-3.5 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeKpiDetailModal()"></div>
+    <div class="relative ta-card w-full max-w-6xl max-h-[88vh] flex flex-col z-10 overflow-hidden">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="kpiModalTitle" class="text-sm font-semibold ta-text-strong truncate">Detail KPI Provisioning</h3>
-            <span id="kpiModalBadge" class="px-2 py-0.5 rounded text-[10px] font-semibold border tabular-nums"></span>
+            <h3 id="kpiModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail KPI Provisioning</h3>
+            <span id="kpiModalBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold border tabular-nums"></span>
           </div>
           <p id="kpiModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeKpiDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-md ta-text-muted hover:ta-text-strong flex items-center justify-center transition shrink-0">
+        <button type="button" onclick="closeKpiDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
 
-      <div class="px-5 py-2.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div class="flex flex-wrap items-center gap-2">
-          <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium"></div>
-          <div id="kpiModalPeriodWrap" class="inline-flex p-0.5 rounded-md ta-subtle border ta-border text-[10.5px] font-medium shrink-0" role="group" aria-label="Pilih periode data KPI">
+          <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+          <div id="kpiModalPeriodWrap" class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold shrink-0" role="group" aria-label="Pilih periode data KPI">
             <button type="button" id="btnKpiModalPeriodHi" data-kpiperiod="hi" onclick="setKpiDetailModalPeriod('hi')"
-              class="kpi-modal-period-btn px-2.5 py-1 rounded bg-[#1d4ed8] text-white transition cursor-pointer whitespace-nowrap tabular-nums">s.d. HI</button>
+              class="kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums">s.d. HI</button>
             <button type="button" id="btnKpiModalPeriodH1" data-kpiperiod="h1" onclick="setKpiDetailModalPeriod('h1')"
-              class="kpi-modal-period-btn px-2.5 py-1 rounded ta-text-muted hover:ta-text-strong transition cursor-pointer whitespace-nowrap tabular-nums">MTD H-1</button>
+              class="kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums">MTD H-1</button>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -1832,8 +2001,8 @@
               class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
           </div>
           <button type="button" id="btnKpiModalExport" onclick="exportKpiDetailModalExcel()" title="Unduh Excel data crosscheck"
-            class="can-download px-3 py-1.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
-            <i class="fa-solid fa-download text-[11px] ta-text-muted"></i>
+            class="can-download px-3.5 py-1.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
+            <i class="fa-solid fa-file-excel text-[11px] text-[#0fa98c]"></i>
             <span id="kpiModalExportLabel">Unduh Excel</span>
           </button>
         </div>
@@ -1841,18 +2010,18 @@
 
       <div class="overflow-auto flex-1">
         <table class="w-full text-left border-collapse text-xs">
-          <thead id="kpiModalTableHead" class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold"></thead>
+          <thead id="kpiModalTableHead" class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-bold"></thead>
           <tbody id="kpiModalTableBody" class="divide-y ta-border"></tbody>
         </table>
       </div>
 
-      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <span id="kpiModalFooterInfo" class="ta-text-muted tabular-nums">0 data</span>
+      <div class="px-6 py-3 border-t ta-border ta-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <span id="kpiModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 data</span>
       </div>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=76"></script>
+  <script src="app.js?v=77"></script>
 </body>
 </html>

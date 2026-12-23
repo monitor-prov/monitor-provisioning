@@ -1524,8 +1524,8 @@ function setTabUiOnly(cat) {
   document.querySelectorAll('.cat-tab').forEach(btn => {
     const active = btn.dataset.cat === cat;
     btn.className = active
-      ? 'cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
-      : 'cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition';
+      ? 'cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition'
+      : 'cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
   });
 }
 
@@ -2835,8 +2835,8 @@ function setTaCategory(cat) {
   document.querySelectorAll('.ta-cat-tab').forEach(btn => {
     const active = btn.dataset.tacat === taCategory;
     btn.className = active
-      ? 'ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
-      : 'ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition';
+      ? 'ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition'
+      : 'ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
   });
   renderTeamAnalysis();
 }
@@ -2878,13 +2878,13 @@ function setTaViewMode(mode) {
   const bTek = document.getElementById('tabTaTeknisi');
   if (bTeam) {
     bTeam.className = isTeam
-      ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition cursor-pointer'
-      : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition cursor-pointer';
+      ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition cursor-pointer'
+      : 'px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   }
   if (bTek) {
     bTek.className = !isTeam
-      ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition cursor-pointer'
-      : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition cursor-pointer';
+      ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition cursor-pointer'
+      : 'px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   }
 
   document.getElementById('taTeamTableWrap')?.classList.toggle('hidden', !isTeam);
@@ -3476,7 +3476,7 @@ function drilldownTeam(encodedTeam, statusVal) {
     document.querySelectorAll('.cat-tab').forEach(btn => {
       const active = btn.dataset.cat === cat;
       btn.className = active
-        ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
+        ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
         : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
     });
     currentPage = 1;
@@ -3497,7 +3497,7 @@ function renderTeamChart(topRows) {
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 34 + 60);
   chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
-    chart: { type: 'bar', stacked: true, height: h, toolbar: { show: false }, fontFamily: 'Inter, sans-serif', foreColor },
+    chart: { type: 'bar', stacked: true, height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
     theme: { mode: dark ? 'dark' : 'light' },
     series: [
       { name: 'PS', data: topRows.map(r => r.ps) },
@@ -3767,7 +3767,7 @@ function renderTeknisiChart(topRows) {
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 32 + 60);
   chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
-    chart: { type: 'bar', height: h, toolbar: { show: false }, fontFamily: 'Inter, sans-serif', foreColor },
+    chart: { type: 'bar', height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
     theme: { mode: dark ? 'dark' : 'light' },
     series: [{ name: 'Bobot PS', data: topRows.map(r => r.bobot) }],
     colors: ['#13deb9'],
@@ -3794,11 +3794,11 @@ function switchTeamTab(tab) {
   document.getElementById('rosterSummaryChips').classList.toggle('hidden', !isRoster);
 
   document.getElementById('tabRosterDaily').className = isRoster
-    ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition'
-    : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition';
+    ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition'
+    : 'px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
   document.getElementById('tabTeamMapping').className = !isRoster
-    ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition'
-    : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition';
+    ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition'
+    : 'px-4 py-1.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
 
   if (isRoster) renderRosterTable();
   else renderTeamMappingTable();
@@ -4392,7 +4392,7 @@ function renderOverviewAnalytics() {
   const gridColor = dark ? '#2d384e' : '#e5eaef';
   const foreColor = dark ? '#94a3b8' : '#5a6a85';
   const donutStroke = dark ? '#1f2737' : '#ffffff';
-  const baseChart = { fontFamily: 'Inter, sans-serif', foreColor, toolbar: { show: false } };
+  const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
     const saNames = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
@@ -4412,7 +4412,7 @@ function renderOverviewAnalytics() {
         { name: 'CANCELED', data: canceledData }
       ],
       colors: ['#13deb9', '#5d87ff', '#ffae1f', '#94a3b8'],
-      plotOptions: { bar: { borderRadius: 4, columnWidth: '52%' } },
+      plotOptions: { bar: { borderRadius: 6, borderRadiusApplication: 'end', columnWidth: '46%' } },
       dataLabels: { enabled: false },
       xaxis: { categories: saNames, axisBorder: { color: gridColor }, axisTicks: { color: gridColor } },
       grid: { borderColor: gridColor, strokeDashArray: 4 },
@@ -5014,11 +5014,16 @@ function switchView(view) {
     const hiddenCls = isAdminNav && !isAdminUser() ? ' hidden' : '';
     const extraPrefix = isAdminNav ? 'admin-strict-only ' : '';
     btn.className = k === view
-      ? `${extraPrefix}nav-btn nav-btn-active w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer${hiddenCls}`
-      : `${extraPrefix}nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer${hiddenCls}`;
+      ? `${extraPrefix}nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer${hiddenCls}`
+      : `${extraPrefix}nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer${hiddenCls}`;
   });
 
-  document.getElementById('pageTitle').textContent = titles[view] || 'KAWAL';
+  const viewTitle = titles[view] || 'KAWAL';
+  document.getElementById('pageTitle').textContent = viewTitle;
+  const bTitle = document.getElementById('pageBannerTitle');
+  if (bTitle) bTitle.textContent = viewTitle;
+  const bCrumb = document.getElementById('pageBreadcrumb');
+  if (bCrumb) bCrumb.textContent = viewTitle;
   toggleMobileSidebar(false);
 
   if (view === 'orders') { updateSummaryAndTabCounts(); renderTable(); }
@@ -5043,7 +5048,7 @@ function renderTeknisiTable() {
     const rel = allTeamMembers.find(m => m.teknisi_id === t.id);
     const saName = getTeknisiSA(t);
     const timHtml = tim
-      ? `<span class="px-2 py-0.5 rounded ta-subtle border ta-border ta-text-strong text-[10px] font-semibold">${esc(tim.nama_tim)}</span> <span class="text-[10px] ta-text-muted">${esc(rel?.peran || '')}</span>`
+      ? `<span class="px-2.5 py-0.5 rounded-md tile-blue text-[#5d87ff] text-[10px] font-bold">${esc(tim.nama_tim)}</span> <span class="text-[10px] ta-text-muted">${esc(rel?.peran || '')}</span>`
       : '<span class="ta-text-muted">—</span>';
     return `<tr class="ta-row transition-colors">
       <td class="py-2.5 px-4 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
@@ -5057,7 +5062,7 @@ function renderTeknisiTable() {
         </span>
       </td>
       ${canEdit ? `<td class="py-2.5 px-4 text-right space-x-1">
-        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-surface hover:border-[#1d4ed8] ta-text-muted hover:text-[#1d4ed8] inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-surface hover:border-[#5d87ff] ta-text-muted hover:text-[#5d87ff] inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
         <button type="button" data-id="${t.id}" data-nama="${esc(t.nama)}" onclick="deleteTeknisi(this.dataset.id, this.dataset.nama)" class="w-7 h-7 rounded-md border ta-border ta-surface hover:border-rose-600 ta-text-muted hover:text-rose-600 inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
     </tr>`;
@@ -5294,7 +5299,7 @@ function setSaSummaryGroup(groupKey) {
   document.querySelectorAll('.sa-grp-btn').forEach(btn => {
     const isAct = btn.dataset.sagroup === KAWAL_V40.saGroupFilter;
     btn.className = isAct
-      ? 'sa-grp-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer'
+      ? 'sa-grp-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
       : 'sa-grp-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
   renderSaSummaryMatrixV40(KAWAL_V40.saLastOrders || allOrders || []);
@@ -5649,7 +5654,7 @@ function renderSaSummaryModalChips() {
     const cPs = rows.filter(r => r.dayBucket === 'PS').length;
     const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
     host.innerHTML = [
-      chipBtn('ALL', 'Semua', rows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
       chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
       chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]')
     ].join('');
@@ -5662,9 +5667,9 @@ function renderSaSummaryModalChips() {
     const cKdl = rows.filter(r => r.dayBucket === 'KENDALA').length;
     const cOther = rows.filter(r => r.dayBucket === 'OTHER').length;
     host.innerHTML = [
-      chipBtn('ALL', 'Semua', rows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
       (metric === 'pagi' && cCarry > 0) ? chipBtn('CARRYOVER', 'Carryover', cCarry, 'bg-amber-500 text-white border border-amber-500') : '',
-      (metric === 'pagi' && cHiPagi > 0) ? chipBtn('HI_PAGI', 'HI <12.00', cHiPagi, 'bg-[#1d4ed8] text-white border border-[#5d87ff]') : '',
+      (metric === 'pagi' && cHiPagi > 0) ? chipBtn('HI_PAGI', 'HI <12.00', cHiPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
       cPs > 0 ? chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]') : '',
       cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
       cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
@@ -5676,7 +5681,7 @@ function renderSaSummaryModalChips() {
     const cSiang = rows.filter(r => r.orderShift === 'SIANG').length;
     host.innerHTML = [
       chipBtn('ALL', 'Semua', rows.length, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]'),
-      cPagi > 0 ? chipBtn('SHIFT_PAGI', 'Pagi', cPagi, 'bg-[#1d4ed8] text-white border border-[#5d87ff]') : '',
+      cPagi > 0 ? chipBtn('SHIFT_PAGI', 'Pagi', cPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
       cSiang > 0 ? chipBtn('SHIFT_SIANG', 'Siang', cSiang, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : ''
     ].join('');
   }
@@ -6195,17 +6200,17 @@ function renderKpiProvTableV40(orders) {
       const deltaTip = showH1 ? buildKpiDeltaTipV40(hiLabel, h1Label, realVal, prevVal, true) : '';
       const tip = deltaTip ? `${deltaTip} • Klik untuk crosscheck & unduh data` : 'Klik untuk crosscheck & unduh data';
       return `<div onclick="openKpiDetailModal('BRANCH','BRANCH','${metricGroup}','${defaultTab}')" role="button" tabindex="0" title="${esc(tip)}"
-        class="p-3.5 flex flex-col justify-between gap-1.5 cursor-pointer ta-row transition">
+        class="rounded-xl border ta-border ta-card p-3.5 flex flex-col justify-between gap-2 cursor-pointer hover:border-[#5d87ff]/60 hover:-translate-y-0.5 transition">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-semibold uppercase tracking-wider ta-text-muted truncate">${title}</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold tabular-nums ${badgeCls}">${f(achVal)}%</span>
+          <span class="text-[10.5px] font-bold uppercase tracking-wider ta-text-muted truncate">${title}</span>
+          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold tabular-nums ${badgeCls}">${f(achVal)}%</span>
         </div>
         <div class="flex items-baseline gap-1.5 flex-wrap">
-          <span class="text-lg font-bold ta-text-strong tabular-nums leading-none">${f(realVal)}%</span>
+          <span class="text-xl font-extrabold ta-text-strong tabular-nums leading-none">${f(realVal)}%</span>
           ${inlineDelta}
         </div>
-        <div class="h-1 w-full rounded-full ta-subtle overflow-hidden">
-          <div class="h-full rounded-full transition-all duration-300" style="width:${pctBar.toFixed(1)}%; background:${below ? '#dc2626' : barColor}"></div>
+        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-300" style="width:${pctBar.toFixed(1)}%; background:${below ? '#fa896b' : barColor}"></div>
         </div>
         <div class="text-[10px] ta-text-muted tabular-nums truncate">${footerLine}</div>
       </div>`;
@@ -6225,7 +6230,7 @@ function renderKpiProvTableV40(orders) {
       cardItem('FFG', bk.ffgReal, bk1.ffgReal, bk.ffgAch, `${bk.ffgComply}/${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1', 'FFG', 'all'),
       cardItem('TTR FFG', bk.ttrReal, bk1.ttrReal, bk.ttrAch, `${bk.ttrComply}/${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f', 'TTR_FFG', 'all'),
       cardItem('PS / RE', bk.psReReal, bk1.psReReal, bk.psReAch, `${bk.psReJmlPs}/${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9', 'PS_RE', 'ps'),
-      `<div${totTip} class="p-3.5 flex flex-col justify-between gap-1.5 ta-subtle/40">
+      `<div${totTip} class="rounded-xl border ${totBelow ? 'stat-tile-coral' : 'stat-tile-green'} p-3.5 flex flex-col justify-between gap-2">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">Branch Pekalongan</span>
           <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold whitespace-nowrap ${totBelow ? 'bg-rose-500/15 text-rose-500' : 'bg-[#13deb9]/20 text-[#0fa98c]'}">${totBelow ? 'BELOW' : 'ON TARGET'}</span>
@@ -6359,7 +6364,7 @@ function refreshKpiDetailModalData_() {
   if (btnHi) {
     btnHi.textContent = `s.d. HI (${ctx.hiLabel})`;
     btnHi.className = !isH1
-      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
       : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums';
   }
   if (btnH1) {
@@ -6371,7 +6376,7 @@ function refreshKpiDetailModalData_() {
     btnH1.className = !ctx.hasH1
       ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted opacity-40 cursor-not-allowed whitespace-nowrap tabular-nums'
       : (isH1
-          ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+          ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
           : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums');
   }
 
@@ -6448,7 +6453,7 @@ function renderKpiDetailModalTabs() {
 
   if (metricGroup === 'TTI') {
     host.innerHTML = [
-      btn('all', 'Semua PS', (rows.ttiAll || []).length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
+      btn('all', 'Semua PS', (rows.ttiAll || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
       btn('comply', 'Comply ≤72j', (rows.ttiComply || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
       btn('non_comply', 'Non-Comply', (rows.ttiNonComply || []).length, 'bg-rose-500 text-white border border-rose-500')
     ].join('');
@@ -6467,7 +6472,7 @@ function renderKpiDetailModalTabs() {
   } else {
     host.innerHTML = [
       btn('ps', 'PS', (rows.psRePs || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
-      btn('re', 'RE', (rows.psReRe || []).length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]')
+      btn('re', 'RE', (rows.psReRe || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
     ].join('');
   }
 }
@@ -6974,7 +6979,7 @@ function setPsReDailyMode(mode) {
   document.querySelectorAll('.psre-mode-btn').forEach(btn => {
     const isAct = btn.dataset.psredmode === KAWAL_V40.psReDailyMode;
     btn.className = isAct
-      ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer'
+      ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
       : 'psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
   renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || [], { skipChart: true });
@@ -7050,7 +7055,7 @@ function renderPsReDailyChartV40() {
     chart: {
       type: 'line',
       height: 245,
-      fontFamily: 'Inter, sans-serif',
+      fontFamily: 'Plus Jakarta Sans, sans-serif',
       foreColor,
       toolbar: { show: false },
       zoom: { enabled: false },
@@ -7069,7 +7074,7 @@ function renderPsReDailyChartV40() {
     colors,
     stroke: {
       width: [3, 1.8, 1.8, 1.8, 1.8],
-      curve: 'straight'
+      curve: 'smooth'
     },
     markers: {
       size: [3.5, 0, 0, 0, 0],
@@ -7561,7 +7566,7 @@ function renderPsReDailyModalTabs() {
   };
   host.innerHTML = [
     btn('ps', 'PS', psRows.length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
-    btn('re', 'RE', reRows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]')
+    btn('re', 'RE', reRows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
   ].join('');
 }
 
@@ -8349,7 +8354,7 @@ function evaluatePasswordStrength(pwd) {
   if (s.length > 0) {
     if (metCount <= 2) { level = 1; label = 'Lemah'; color = 'text-rose-600 dark:text-rose-400'; barColor = 'bg-rose-500'; }
     else if (metCount <= 4) { level = 2; label = 'Cukup'; color = 'text-amber-600 dark:text-amber-400'; barColor = 'bg-amber-500'; }
-    else if (s.length < 12) { level = 3; label = 'Kuat'; color = 'text-[#1d4ed8] dark:text-[#60a5fa]'; barColor = 'bg-[#1d4ed8]'; }
+    else if (s.length < 12) { level = 3; label = 'Kuat'; color = 'text-[#5d87ff] dark:text-[#60a5fa]'; barColor = 'bg-[#5d87ff]'; }
     else { level = 4; label = 'Sangat Kuat'; color = 'text-emerald-600 dark:text-emerald-400'; barColor = 'bg-emerald-600'; }
   }
   return { ...rules, metCount, isValid, level, label, color, barColor };
@@ -8537,9 +8542,9 @@ function renderUsersTable() {
 
   const selfId = currentSession?.user?.id || '';
   const roleBadge = (r) => {
-    if (r === 'admin') return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#eff6ff] dark:bg-[#1d4ed8]/20 text-[#1d4ed8] dark:text-[#93c5fd] border border-[#bfdbfe] dark:border-[#1d4ed8]/40 uppercase">Admin</span>';
-    if (r === 'service_area') return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 uppercase">Service Area</span>';
-    return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold ta-subtle ta-text-muted border ta-border uppercase">Viewer</span>';
+    if (r === 'admin') return '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tile-blue text-[#5d87ff] uppercase">Admin</span>';
+    if (r === 'service_area') return '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold tile-green text-[#0fa98c] uppercase">Service Area</span>';
+    return '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ta-subtle ta-text-muted border ta-border uppercase">Viewer</span>';
   };
 
   tbody.innerHTML = filtered.map((u, i) => {
