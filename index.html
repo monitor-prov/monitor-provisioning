@@ -6,6 +6,15 @@
   <title>KAWAL — Kendali Aktivasi, Workorder &amp; Analisa Lapangan</title>
   <link rel="icon" type="image/png" href="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" />
   <link rel="apple-touch-icon" href="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('orderadmin_theme') || 'light';
+        document.documentElement.classList.toggle('dark', t === 'dark');
+        document.documentElement.classList.toggle('light', t !== 'dark');
+      } catch (_e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
@@ -20,146 +29,234 @@
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
     :root {
-      --bg-canvas: #f8fafc;
-      --bg-sidebar: #ffffff;
-      --bg-header: rgba(255, 255, 255, 0.92);
-      --bg-card: #ffffff;
-      --bg-input: #ffffff;
-      --bg-subtle: #f4f7fb;
-      --bg-hover: #f6f9fc;
-      --border-color: #e5eaef;
-      --border-input: #dfe5ef;
-      --text-main: #3f4d63;
-      --text-strong: #2a3547;
-      --text-muted: #5a6a85;
-      --text-faint: #8c9ab0;
-      --accent: #5d87ff;
-      --accent-hover: #4570ea;
-      --accent-soft: #ecf2ff;
-      --accent-border: rgba(93, 135, 255, 0.3);
-      --card-shadow: 0 2px 12px -2px rgba(42, 53, 71, 0.05), 0 1px 3px rgba(42, 53, 71, 0.03);
-      --card-shadow-hover: 0 10px 24px -6px rgba(42, 53, 71, 0.1), 0 2px 6px rgba(42, 53, 71, 0.04);
-      --banner-bg: #ecf2ff;
-      --tile-blue-bg: #ecf2ff;
-      --tile-cyan-bg: #e8f7ff;
-      --tile-green-bg: #e6fffa;
-      --tile-amber-bg: #fef5e5;
-      --tile-coral-bg: #fbf2ef;
+      color-scheme: light;
+      --app-bg: #f6f8fc;
+      --surface: #ffffff;
+      --surface-raised: #ffffff;
+      --surface-muted: #f4f7fb;
+      --surface-hover: #f1f5f9;
+      --border: #e5eaf2;
+      --border-strong: #d5dde9;
+
+      --text-primary: #172033;
+      --text-secondary: #4e5d75;
+      --text-muted: #7c8aa1;
+
+      --primary: #5d87ff;
+      --primary-hover: #4570ea;
+      --primary-soft: #ecf2ff;
+      --primary-border: rgba(93, 135, 255, 0.28);
+
+      --success: #0f9f83;
+      --success-soft: #e6fffa;
+      --warning: #d98a00;
+      --warning-soft: #fef5e5;
+      --danger: #e05c62;
+      --danger-soft: #fbf2ef;
+      --info: #0e88c2;
+      --info-soft: #e8f7ff;
+
+      --sidebar-bg: #ffffff;
+      --sidebar-text: #536075;
+      --sidebar-active-bg: #5d87ff;
+      --sidebar-active-text: #ffffff;
+      --sidebar-hover-bg: #ecf2ff;
+      --sidebar-hover-text: #4570ea;
+
+      --header-bg: rgba(255, 255, 255, 0.92);
+      --banner-bg: #ebf3fe;
+      --banner-border: rgba(93, 135, 255, 0.18);
+      --focus-ring: rgba(93, 135, 255, 0.24);
+      --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.02);
+      --shadow-md: 0 8px 24px -4px rgba(16, 24, 40, 0.08), 0 2px 6px -2px rgba(16, 24, 40, 0.03);
+      --shadow-lg: 0 20px 44px -10px rgba(16, 24, 40, 0.16);
+
+      --bg-canvas: var(--app-bg);
+      --bg-sidebar: var(--sidebar-bg);
+      --bg-header: var(--header-bg);
+      --bg-card: var(--surface);
+      --bg-input: var(--surface);
+      --bg-subtle: var(--surface-muted);
+      --bg-hover: var(--surface-hover);
+      --border-color: var(--border);
+      --border-input: var(--border-strong);
+      --text-main: var(--text-secondary);
+      --text-strong: var(--text-primary);
+      --accent: var(--primary);
+      --accent-hover: var(--primary-hover);
+      --accent-soft: var(--primary-soft);
+      --accent-border: var(--primary-border);
     }
 
     html.dark {
-      --bg-canvas: #171f2e;
-      --bg-sidebar: #1c2536;
-      --bg-header: rgba(28, 37, 54, 0.92);
-      --bg-card: #20293a;
-      --bg-input: #171f2e;
-      --bg-subtle: #263247;
-      --bg-hover: #27344a;
-      --border-color: #2e3b52;
-      --border-input: #384763;
-      --text-main: #cbd5e1;
-      --text-strong: #eaeff4;
-      --text-muted: #7c8fac;
-      --text-faint: #64748b;
-      --accent: #5d87ff;
-      --accent-hover: #4570ea;
-      --accent-soft: rgba(93, 135, 255, 0.16);
-      --accent-border: rgba(93, 135, 255, 0.36);
-      --card-shadow: 0 2px 14px -2px rgba(0, 0, 0, 0.28);
-      --card-shadow-hover: 0 12px 26px -6px rgba(0, 0, 0, 0.42);
-      --banner-bg: rgba(93, 135, 255, 0.13);
-      --tile-blue-bg: rgba(93, 135, 255, 0.15);
-      --tile-cyan-bg: rgba(73, 190, 255, 0.14);
-      --tile-green-bg: rgba(19, 222, 185, 0.12);
-      --tile-amber-bg: rgba(255, 174, 31, 0.13);
-      --tile-coral-bg: rgba(250, 137, 107, 0.14);
+      color-scheme: dark;
+      --app-bg: #101827;
+      --surface: #172235;
+      --surface-raised: #1c2940;
+      --surface-muted: #1e2c42;
+      --surface-hover: #24344d;
+      --border: #2a3950;
+      --border-strong: #3a4c66;
+
+      --text-primary: #edf2fa;
+      --text-secondary: #b7c4d6;
+      --text-muted: #8494ac;
+
+      --primary: #6e94ff;
+      --primary-hover: #85a6ff;
+      --primary-soft: rgba(110, 148, 255, 0.15);
+      --primary-border: rgba(110, 148, 255, 0.34);
+
+      --success: #2dd4b0;
+      --success-soft: rgba(45, 212, 176, 0.12);
+      --warning: #f5b942;
+      --warning-soft: rgba(245, 185, 66, 0.13);
+      --danger: #ff7a80;
+      --danger-soft: rgba(255, 122, 128, 0.13);
+      --info: #5cc3f5;
+      --info-soft: rgba(92, 195, 245, 0.13);
+
+      --sidebar-bg: #141f31;
+      --sidebar-text: #aebbd0;
+      --sidebar-active-bg: #5d87ff;
+      --sidebar-active-text: #ffffff;
+      --sidebar-hover-bg: rgba(110, 148, 255, 0.14);
+      --sidebar-hover-text: #9bb6ff;
+
+      --header-bg: rgba(20, 31, 49, 0.9);
+      --banner-bg: rgba(93, 135, 255, 0.11);
+      --banner-border: rgba(110, 148, 255, 0.24);
+      --focus-ring: rgba(110, 148, 255, 0.32);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
+      --shadow-md: 0 10px 26px -6px rgba(0, 0, 0, 0.36);
+      --shadow-lg: 0 24px 52px -12px rgba(0, 0, 0, 0.5);
     }
 
     body {
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-canvas);
-      color: var(--text-main);
-      font-size: 13px;
+      background-color: var(--app-bg);
+      color: var(--text-secondary);
+      font-size: 13.5px;
       line-height: 1.5;
+      overflow-x: clip;
       -webkit-font-smoothing: antialiased;
     }
     .font-mono { font-family: 'JetBrains Mono', monospace; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
 
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    [role="button"]:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
     .ta-card {
-      background-color: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: 12px;
-      box-shadow: var(--card-shadow);
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-sm);
     }
     .ta-surface {
-      background-color: var(--bg-card);
-      box-shadow: var(--card-shadow);
+      background-color: var(--surface);
+      box-shadow: var(--shadow-sm);
     }
     .ta-banner {
       background-color: var(--banner-bg);
-      border: 1px solid var(--accent-border);
-      border-radius: 12px;
+      border: 1px solid var(--banner-border);
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
     }
     .ta-input {
       background-color: var(--bg-input);
-      color: var(--text-strong);
-      border: 1px solid var(--border-input);
-      border-radius: 8px;
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
     }
     .ta-input::placeholder { color: var(--text-muted); }
+    .ta-input:hover:not(:disabled) { border-color: var(--primary); }
     .ta-input:focus {
-      border-color: var(--accent);
+      border-color: var(--primary);
       outline: none;
-      box-shadow: 0 0 0 3px rgba(93, 135, 255, 0.16);
+      box-shadow: 0 0 0 3px var(--focus-ring);
     }
-    .ta-subtle { background-color: var(--bg-subtle); border-color: var(--border-color); }
-    .ta-border { border-color: var(--border-color); }
-    .ta-text-strong { color: var(--text-strong); }
+    .ta-input:disabled {
+      background-color: var(--surface-muted);
+      color: var(--text-muted);
+      cursor: not-allowed;
+      opacity: 0.78;
+    }
+    .ta-subtle { background-color: var(--surface-muted); border-color: var(--border); }
+    .ta-border { border-color: var(--border); }
+    .ta-text-strong { color: var(--text-primary); }
     .ta-text-muted { color: var(--text-muted); }
-    .ta-row:hover { background-color: var(--bg-hover); }
+    .ta-row { transition: background-color 120ms ease; }
+    .ta-row:hover { background-color: var(--surface-hover); }
 
     .btn-primary {
-      background-color: var(--accent);
+      background-color: var(--primary);
       color: #ffffff;
-      border: 1px solid var(--accent);
-      border-radius: 8px;
+      border: 1px solid transparent;
+      border-radius: 9px;
       font-weight: 600;
-      box-shadow: 0 4px 12px -2px rgba(93, 135, 255, 0.35);
-      transition: all 150ms ease;
+      box-shadow: 0 4px 12px -3px rgba(93, 135, 255, 0.42);
+      transition: background-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
     }
-    .btn-primary:hover {
-      background-color: var(--accent-hover);
-      border-color: var(--accent-hover);
-      box-shadow: 0 6px 16px -3px rgba(93, 135, 255, 0.48);
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+      box-shadow: 0 6px 16px -3px rgba(93, 135, 255, 0.5);
     }
-    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+    .btn-primary:active:not(:disabled) { transform: scale(0.985); }
+    .btn-primary:disabled { opacity: 0.48; cursor: not-allowed; box-shadow: none; }
 
     .btn-secondary {
-      background-color: var(--bg-card);
-      color: var(--text-strong);
-      border: 1px solid var(--border-input);
-      border-radius: 8px;
+      background-color: var(--surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
       font-weight: 600;
-      transition: all 150ms ease;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease;
     }
-    .btn-secondary:hover {
-      background-color: var(--accent-soft);
-      border-color: var(--accent-border);
-      color: var(--accent);
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary);
+    }
+    .btn-secondary:active:not(:disabled) { transform: scale(0.985); }
+    .btn-secondary:disabled { opacity: 0.48; cursor: not-allowed; }
+
+    .btn-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .btn-icon:hover {
+      background-color: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary);
     }
 
     .stat-tile {
-      border-radius: 12px;
-      border: 1px solid var(--border-color);
-      box-shadow: var(--card-shadow);
-      transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
     }
-    .stat-tile-blue  { background-color: var(--tile-blue-bg); border-color: rgba(93, 135, 255, 0.22); }
-    .stat-tile-cyan  { background-color: var(--tile-cyan-bg); border-color: rgba(73, 190, 255, 0.25); }
-    .stat-tile-green { background-color: var(--tile-green-bg); border-color: rgba(19, 222, 185, 0.28); }
-    .stat-tile-amber { background-color: var(--tile-amber-bg); border-color: rgba(255, 174, 31, 0.28); }
-    .stat-tile-coral { background-color: var(--tile-coral-bg); border-color: rgba(250, 137, 107, 0.26); }
+    .stat-tile-blue  { background-color: var(--primary-soft); border-color: rgba(93, 135, 255, 0.22); }
+    .stat-tile-cyan  { background-color: var(--info-soft); border-color: rgba(73, 190, 255, 0.25); }
+    .stat-tile-green { background-color: var(--success-soft); border-color: rgba(19, 222, 185, 0.28); }
+    .stat-tile-amber { background-color: var(--warning-soft); border-color: rgba(255, 174, 31, 0.28); }
+    .stat-tile-coral { background-color: var(--danger-soft); border-color: rgba(250, 137, 107, 0.26); }
 
     .tile-blue  { background-color: rgba(93, 135, 255, 0.13); border: 1px solid rgba(93, 135, 255, 0.24); }
     .tile-green { background-color: rgba(19, 222, 185, 0.14); border: 1px solid rgba(19, 222, 185, 0.28); }
@@ -168,86 +265,170 @@
     .tile-cyan  { background-color: rgba(73, 190, 255, 0.15); border: 1px solid rgba(73, 190, 255, 0.3); }
 
     .ps-mini-tile {
-      background-color: rgba(255, 255, 255, 0.78);
-      border: 1px solid rgba(19, 222, 185, 0.22);
+      background-color: rgba(255, 255, 255, 0.84);
+      border: 1px solid rgba(19, 222, 185, 0.24);
       border-radius: 8px;
-      transition: all 140ms ease;
+      transition: border-color 140ms ease, background-color 140ms ease;
     }
     html.dark .ps-mini-tile {
-      background-color: rgba(23, 31, 46, 0.55);
-      border-color: rgba(19, 222, 185, 0.2);
+      background-color: rgba(16, 24, 39, 0.56);
+      border-color: rgba(45, 212, 176, 0.2);
     }
     .ps-mini-tile:hover {
-      border-color: #13deb9;
-      background-color: var(--bg-card);
+      border-color: var(--success);
+      background-color: var(--surface);
     }
 
-    #sidebar {
-      width: 256px;
-      background-color: var(--bg-sidebar);
-      border-right: 1px solid var(--border-color);
-      transition: width 200ms ease, transform 200ms ease;
+    .sum-click {
+      cursor: pointer;
+      transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
     }
-    #sidebar.sidebar-collapsed { width: 74px; }
+    .sum-click:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+    .sum-active       { box-shadow: 0 0 0 2px var(--primary), var(--shadow-md) !important; }
+    .sum-active-green { box-shadow: 0 0 0 2px #13deb9, var(--shadow-md) !important; }
+    .sum-active-amber { box-shadow: 0 0 0 2px #ffae1f, var(--shadow-md) !important; }
+    .sum-active-cyan  { box-shadow: 0 0 0 2px #49beff, var(--shadow-md) !important; }
+    .ps-box-match { border-color: #13deb9 !important; box-shadow: 0 0 0 1px rgba(19, 222, 185, 0.35); }
+
+    #sidebar {
+      width: 260px;
+      background-color: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1), transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #sidebar.sidebar-collapsed { width: 76px; }
+    #sidebar.sidebar-collapsed nav { overflow: visible; }
     #sidebar.sidebar-collapsed .nav-label,
     #sidebar.sidebar-collapsed .nav-section-title,
     #sidebar.sidebar-collapsed .sidebar-brand-text,
     #sidebar.sidebar-collapsed .sidebar-user-meta { display: none; }
     #sidebar.sidebar-collapsed .nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
-    #sidebar.sidebar-collapsed .sidebar-brand-wrap { justify-content: center; }
+    #sidebar.sidebar-collapsed .sidebar-brand-wrap { justify-content: center; padding-left: 0; padding-right: 0; }
     #sidebar.sidebar-collapsed .sidebar-footer-user { justify-content: center; padding: 8px; }
     #sidebar.sidebar-collapsed #collapseIcon { transform: rotate(180deg); }
 
     .nav-btn {
-      border-radius: 8px;
-      transition: all 150ms ease;
+      position: relative;
+      border-radius: 9px;
+      transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
     .nav-btn-active {
-      background-color: var(--accent);
-      color: #ffffff;
+      background-color: var(--sidebar-active-bg);
+      color: var(--sidebar-active-text);
       font-weight: 600;
-      box-shadow: 0 6px 16px -4px rgba(93, 135, 255, 0.48);
+      box-shadow: 0 6px 16px -4px rgba(93, 135, 255, 0.45);
     }
     .nav-btn-idle {
-      color: var(--text-muted);
+      color: var(--sidebar-text);
       font-weight: 500;
     }
     .nav-btn-idle:hover {
-      background-color: var(--accent-soft);
-      color: var(--accent);
+      background-color: var(--sidebar-hover-bg);
+      color: var(--sidebar-hover-text);
+    }
+
+    #sidebar.sidebar-collapsed .nav-btn[data-tooltip]::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: calc(100% + 12px);
+      top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      padding: 6px 10px;
+      border-radius: 8px;
+      background-color: var(--text-primary);
+      color: var(--surface);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      box-shadow: var(--shadow-md);
+      transition: opacity 140ms ease, transform 140ms ease;
+      z-index: 80;
+    }
+    #sidebar.sidebar-collapsed .nav-btn[data-tooltip]:hover::after,
+    #sidebar.sidebar-collapsed .nav-btn[data-tooltip]:focus-visible::after {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0);
     }
 
     .sidebar-profile-box {
-      background-color: var(--accent-soft);
-      border-radius: 10px;
+      background-color: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      border-radius: 12px;
+    }
+
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.97) translateY(4px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes drawerIn {
+      from { opacity: 0.6; transform: translateX(24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes dropdownIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shimmer {
+      0% { background-position: -240% 0; }
+      100% { background-position: 240% 0; }
+    }
+
+    .ta-modal-panel { animation: modalIn 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .ta-drawer-panel { animation: drawerIn 200ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .ta-dropdown-panel { animation: dropdownIn 150ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+    .ta-skel {
+      display: block;
+      height: 11px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--surface-muted) 25%, var(--border) 50%, var(--surface-muted) 75%);
+      background-size: 240% 100%;
+      animation: shimmer 1.4s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
     }
 
     .ts-wrapper { width: 100%; }
     .ts-control {
-      border-radius: 8px !important;
-      border: 1px solid var(--border-input) !important;
+      border-radius: 9px !important;
+      border: 1px solid var(--border-strong) !important;
       background-color: var(--bg-input) !important;
-      color: var(--text-strong) !important;
-      padding: 0.38rem 0.65rem !important;
+      color: var(--text-primary) !important;
+      padding: 0.4rem 0.68rem !important;
       font-size: 0.78rem !important;
       min-height: 38px !important;
       box-shadow: none !important;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
     }
-    .ts-control > input { color: var(--text-strong) !important; font-size: 0.78rem !important; }
+    .ts-control:hover { border-color: var(--primary) !important; }
+    .ts-control > input { color: var(--text-primary) !important; font-size: 0.78rem !important; }
     .ts-control > input::placeholder { color: var(--text-muted) !important; }
     .ts-wrapper.focus .ts-control {
-      border-color: var(--accent) !important;
-      box-shadow: 0 0 0 3px rgba(93, 135, 255, 0.16) !important;
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 3px var(--focus-ring) !important;
     }
     .ts-wrapper.disabled .ts-control {
-      background-color: var(--bg-subtle) !important;
-      opacity: 0.85;
+      background-color: var(--surface-muted) !important;
+      color: var(--text-muted) !important;
+      opacity: 0.82;
       cursor: not-allowed;
     }
     .ts-wrapper.multi .ts-control > div.item {
-      background: var(--accent-soft) !important;
-      color: var(--accent) !important;
-      border: 1px solid var(--accent-border) !important;
+      background: var(--primary-soft) !important;
+      color: var(--primary) !important;
+      border: 1px solid var(--primary-border) !important;
       border-radius: 6px !important;
       font-size: 0.7rem !important;
       font-weight: 600 !important;
@@ -255,171 +436,190 @@
       margin: 1px 4px 1px 0 !important;
     }
     .ts-wrapper.multi .ts-control > div.item .remove {
-      border-left: 1px solid var(--accent-border) !important;
-      color: var(--accent) !important;
+      border-left: 1px solid var(--primary-border) !important;
+      color: var(--primary) !important;
       margin-left: 5px !important;
       padding-left: 5px !important;
     }
     .ts-dropdown {
       border-radius: 10px !important;
-      border: 1px solid var(--border-color) !important;
-      background-color: var(--bg-card) !important;
-      color: var(--text-main) !important;
-      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16) !important;
+      border: 1px solid var(--border) !important;
+      background-color: var(--surface-raised) !important;
+      color: var(--text-secondary) !important;
+      box-shadow: var(--shadow-md) !important;
       font-size: 0.78rem !important;
       margin-top: 4px !important;
       overflow: hidden;
       z-index: 1200 !important;
     }
     .ts-dropdown .optgroup-header {
-      background: var(--bg-subtle) !important;
+      background: var(--surface-muted) !important;
       color: var(--text-muted) !important;
       font-size: 0.65rem !important;
       font-weight: 700 !important;
       letter-spacing: 0.05em !important;
       text-transform: uppercase !important;
       padding: 6px 10px !important;
-      border-bottom: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border);
     }
-    .ts-dropdown .option { padding: 7px 11px !important; color: var(--text-main) !important; }
+    .ts-dropdown .option { padding: 7px 11px !important; color: var(--text-secondary) !important; }
     .ts-dropdown .option.active, .ts-dropdown .option:hover {
-      background: var(--accent-soft) !important;
-      color: var(--accent) !important;
+      background: var(--primary-soft) !important;
+      color: var(--primary) !important;
       font-weight: 600;
     }
+    .ts-dropdown .no-results { padding: 10px 12px !important; color: var(--text-muted) !important; }
 
     .flatpickr-calendar {
-      background: var(--bg-card) !important;
-      border: 1px solid var(--border-color) !important;
+      background: var(--surface-raised) !important;
+      border: 1px solid var(--border) !important;
       border-radius: 12px !important;
-      color: var(--text-main) !important;
+      color: var(--text-secondary) !important;
       font-family: 'Plus Jakarta Sans', sans-serif !important;
       font-size: 0.78rem !important;
-      box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.16) !important;
+      box-shadow: var(--shadow-md) !important;
+      z-index: 1300 !important;
     }
-    .flatpickr-months .flatpickr-month, .flatpickr-weekdays, span.flatpickr-weekday {
+    .flatpickr-calendar::before, .flatpickr-calendar::after { display: none !important; }
+    .flatpickr-months .flatpickr-month,
+    .flatpickr-current-month,
+    .flatpickr-weekdays,
+    span.flatpickr-weekday {
       background: transparent !important;
+      color: var(--text-primary) !important;
+      fill: var(--text-primary) !important;
+    }
+    span.flatpickr-weekday { color: var(--text-muted) !important; font-weight: 600 !important; }
+    .flatpickr-months .flatpickr-prev-month,
+    .flatpickr-months .flatpickr-next-month {
       color: var(--text-muted) !important;
       fill: var(--text-muted) !important;
     }
-    .flatpickr-day { color: var(--text-main) !important; border-radius: 7px !important; }
-    .flatpickr-day:hover { background: var(--accent-soft) !important; border-color: transparent !important; color: var(--accent) !important; }
+    .flatpickr-months .flatpickr-prev-month:hover svg,
+    .flatpickr-months .flatpickr-next-month:hover svg { fill: var(--primary) !important; }
+    .flatpickr-current-month .flatpickr-monthDropdown-months,
+    .flatpickr-current-month input.cur-year {
+      background: transparent !important;
+      color: var(--text-primary) !important;
+    }
+    .flatpickr-current-month .flatpickr-monthDropdown-months option {
+      background: var(--surface-raised) !important;
+      color: var(--text-primary) !important;
+    }
+    .flatpickr-day { color: var(--text-secondary) !important; border-radius: 8px !important; }
+    .flatpickr-day.prevMonthDay, .flatpickr-day.nextMonthDay { color: var(--text-muted) !important; opacity: 0.5; }
+    .flatpickr-day.today { border-color: var(--primary) !important; color: var(--primary) !important; font-weight: 700; }
+    .flatpickr-day:hover { background: var(--primary-soft) !important; border-color: transparent !important; color: var(--primary) !important; }
     .flatpickr-day.selected, .flatpickr-day.startRange, .flatpickr-day.endRange {
-      background: var(--accent) !important;
-      border-color: var(--accent) !important;
+      background: var(--primary) !important;
+      border-color: var(--primary) !important;
       color: #ffffff !important;
     }
     .flatpickr-day.inRange {
-      background: var(--accent-soft) !important;
+      background: var(--primary-soft) !important;
       border-color: transparent !important;
-      box-shadow: -5px 0 0 var(--accent-soft), 5px 0 0 var(--accent-soft) !important;
+      box-shadow: -5px 0 0 var(--primary-soft), 5px 0 0 var(--primary-soft) !important;
     }
-    .flatpickr-time { border-top-color: var(--border-color) !important; }
-    .flatpickr-time input, .flatpickr-time .flatpickr-am-pm { color: var(--text-strong) !important; }
+    .flatpickr-time { border-top-color: var(--border) !important; }
+    .flatpickr-time input, .flatpickr-time .flatpickr-am-pm, .flatpickr-time .flatpickr-time-separator { color: var(--text-primary) !important; }
     .flatpickr-time input:hover, .flatpickr-time input:focus, .flatpickr-time .flatpickr-am-pm:hover {
-      background: var(--bg-subtle) !important;
+      background: var(--surface-muted) !important;
     }
 
     .swal2-popup {
-      background: var(--bg-card) !important;
-      color: var(--text-main) !important;
-      border-radius: 14px !important;
-      border: 1px solid var(--border-color) !important;
+      background: var(--surface-raised) !important;
+      color: var(--text-secondary) !important;
+      border-radius: 16px !important;
+      border: 1px solid var(--border) !important;
       font-family: 'Plus Jakarta Sans', sans-serif !important;
-      box-shadow: 0 20px 44px -10px rgba(15, 23, 42, 0.24) !important;
+      box-shadow: var(--shadow-lg) !important;
       overflow: visible !important;
     }
     .swal2-html-container { color: var(--text-muted) !important; overflow: visible !important; }
-    .swal2-title { color: var(--text-strong) !important; font-size: 1.05rem !important; font-weight: 700 !important; }
-    .swal2-confirm { background-color: var(--accent) !important; border-radius: 8px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
-    .swal2-cancel { background-color: var(--bg-subtle) !important; color: var(--text-main) !important; border-radius: 8px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.2rem !important; }
+    .swal2-title { color: var(--text-primary) !important; font-size: 1.05rem !important; font-weight: 700 !important; }
+    .swal2-validation-message {
+      background: var(--danger-soft) !important;
+      color: var(--danger) !important;
+      border-radius: 8px !important;
+      font-size: 0.78rem !important;
+    }
+    .swal2-confirm { background-color: var(--primary) !important; border-radius: 9px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.25rem !important; }
+    .swal2-cancel { background-color: var(--surface-muted) !important; color: var(--text-primary) !important; border: 1px solid var(--border-strong) !important; border-radius: 9px !important; font-size: 0.8rem !important; font-weight: 600 !important; padding: 0.55rem 1.25rem !important; }
 
     .ts-team-dd {
       z-index: 9999 !important;
       margin-top: 0 !important;
-      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18) !important;
+      box-shadow: var(--shadow-md) !important;
     }
     .ts-team-dd .ts-dropdown-content { max-height: 165px !important; overflow-y: auto !important; }
 
     .att-btn {
-      padding: 4px 9px;
+      padding: 5px 9px;
       font-size: 10px;
       font-weight: 600;
-      border-radius: 6px;
-      border: 1px solid var(--border-input);
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
       background: var(--bg-input);
       color: var(--text-muted);
       transition: all 140ms ease;
       cursor: pointer;
     }
-    .att-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .att-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+    .att-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .att-btn.active-HADIR  { background: #13deb9; border-color: #13deb9; color: #0a2e28; }
-    .att-btn.active-BACKUP { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .att-btn.active-BACKUP { background: var(--primary); border-color: var(--primary); color: #ffffff; }
     .att-btn.active-IZIN   { background: #ffae1f; border-color: #ffae1f; color: #2b1d00; }
     .att-btn.active-SAKIT  { background: #fa896b; border-color: #fa896b; color: #ffffff; }
     .att-btn.active-CUTI   { background: #6366f1; border-color: #6366f1; color: #ffffff; }
     .att-btn.active-OFF    { background: #64748b; border-color: #64748b; color: #ffffff; }
 
-    .sum-click {
-      cursor: pointer;
-    }
-    .sum-click:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--card-shadow-hover);
-    }
-    .sum-active       { box-shadow: 0 0 0 2px #5d87ff, var(--card-shadow-hover) !important; }
-    .sum-active-green { box-shadow: 0 0 0 2px #13deb9, var(--card-shadow-hover) !important; }
-    .sum-active-amber { box-shadow: 0 0 0 2px #ffae1f, var(--card-shadow-hover) !important; }
-    .sum-active-cyan  { box-shadow: 0 0 0 2px #49beff, var(--card-shadow-hover) !important; }
-    .ps-box-match { border-color: #13deb9 !important; box-shadow: 0 0 0 1px rgba(19, 222, 185, 0.35); }
-
-    th.sortable { cursor: pointer; user-select: none; }
-    th.sortable:hover { color: var(--accent); }
+    th.sortable { cursor: pointer; user-select: none; transition: color 120ms ease; }
+    th.sortable:hover { color: var(--primary); }
 
     table.order-sticky-table { border-collapse: separate; border-spacing: 0; }
     table.order-sticky-table thead th {
       position: sticky; top: 0; z-index: 15;
-      background-color: var(--bg-subtle);
-      border-bottom: 1px solid var(--border-color);
+      background-color: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
     }
-    table.order-sticky-table tbody td { border-bottom: 1px solid var(--border-color); }
+    table.order-sticky-table tbody td { border-bottom: 1px solid var(--border); }
     @media (min-width: 1024px) {
-      table.order-sticky-table .sticky-col { position: sticky; z-index: 10; background-color: var(--bg-card); }
-      table.order-sticky-table thead th.sticky-col { z-index: 25; background-color: var(--bg-subtle); }
-      table.order-sticky-table tbody tr.ta-row:hover td.sticky-col { background-color: var(--bg-hover); }
+      table.order-sticky-table .sticky-col { position: sticky; z-index: 10; background-color: var(--surface); }
+      table.order-sticky-table thead th.sticky-col { z-index: 25; background-color: var(--surface-muted); }
+      table.order-sticky-table tbody tr.ta-row:hover td.sticky-col { background-color: var(--surface-hover); }
       table.order-sticky-table .sticky-col-1 { left: 0px; width: 44px; min-width: 44px; max-width: 44px; }
       table.order-sticky-table .sticky-col-2 { left: 44px; width: 250px; min-width: 250px; max-width: 250px; }
       table.order-sticky-table .sticky-col-3 { left: 294px; width: 125px; min-width: 125px; max-width: 125px; }
       table.order-sticky-table .sticky-col-4 {
         left: 419px; width: 145px; min-width: 145px; max-width: 145px;
-        border-right: 1px solid var(--border-color);
+        border-right: 1px solid var(--border);
       }
     }
 
     table.sa-matrix-table { border-collapse: separate; border-spacing: 0; }
     table.sa-matrix-table .sa-grp-alt { background-color: rgba(93, 135, 255, 0.03); }
     html.dark table.sa-matrix-table .sa-grp-alt { background-color: rgba(255, 255, 255, 0.02); }
-    table.sa-matrix-table tbody tr.ta-row:hover td { background-color: var(--bg-hover); }
+    table.sa-matrix-table tbody tr.ta-row:hover td { background-color: var(--surface-hover); }
     table.sa-matrix-table .sa-sticky-left {
       position: sticky; left: 0; z-index: 15;
-      background-color: var(--bg-card);
-      border-right: 1px solid var(--border-color);
+      background-color: var(--surface);
+      border-right: 1px solid var(--border);
     }
-    table.sa-matrix-table thead th.sa-sticky-left { z-index: 25; background-color: var(--bg-subtle); }
-    table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-left { background-color: var(--bg-subtle); }
-    table.sa-matrix-table tbody tr.ta-row:hover td.sa-sticky-left { background-color: var(--bg-hover); }
+    table.sa-matrix-table thead th.sa-sticky-left { z-index: 25; background-color: var(--surface-muted); }
+    table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-left { background-color: var(--surface-muted); }
+    table.sa-matrix-table tbody tr.ta-row:hover td.sa-sticky-left { background-color: var(--surface-hover); }
     @media (min-width: 640px) {
       table.sa-matrix-table .sa-sticky-tot-head {
         position: sticky; right: 0; z-index: 25; width: 200px; min-width: 200px;
-        background-color: var(--bg-subtle); border-left: 1px solid var(--border-color);
+        background-color: var(--surface-muted); border-left: 1px solid var(--border);
       }
       table.sa-matrix-table .sa-sticky-tot-pagi {
         position: sticky; right: 154px; z-index: 15; width: 46px; min-width: 46px; max-width: 46px;
-        background-color: var(--bg-subtle); border-left: 1px solid var(--border-color);
+        background-color: var(--surface-muted); border-left: 1px solid var(--border);
       }
-      table.sa-matrix-table .sa-sticky-tot-siang { position: sticky; right: 108px; z-index: 15; width: 46px; min-width: 46px; max-width: 46px; background-color: var(--bg-subtle); }
-      table.sa-matrix-table .sa-sticky-tot-ps { position: sticky; right: 42px; z-index: 15; width: 66px; min-width: 66px; max-width: 66px; background-color: var(--bg-subtle); }
-      table.sa-matrix-table .sa-sticky-tot-kdl { position: sticky; right: 0; z-index: 15; width: 42px; min-width: 42px; max-width: 42px; background-color: var(--bg-subtle); }
+      table.sa-matrix-table .sa-sticky-tot-siang { position: sticky; right: 108px; z-index: 15; width: 46px; min-width: 46px; max-width: 46px; background-color: var(--surface-muted); }
+      table.sa-matrix-table .sa-sticky-tot-ps { position: sticky; right: 42px; z-index: 15; width: 66px; min-width: 66px; max-width: 66px; background-color: var(--surface-muted); }
+      table.sa-matrix-table .sa-sticky-tot-kdl { position: sticky; right: 0; z-index: 15; width: 42px; min-width: 42px; max-width: 42px; background-color: var(--surface-muted); }
       table.sa-matrix-table thead th.sa-sticky-tot-pagi,
       table.sa-matrix-table thead th.sa-sticky-tot-siang,
       table.sa-matrix-table thead th.sa-sticky-tot-ps,
@@ -427,27 +627,27 @@
       table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-pagi,
       table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-siang,
       table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-ps,
-      table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-kdl { z-index: 20; background-color: var(--bg-subtle); }
+      table.sa-matrix-table tbody tr.sa-total-row td.sa-sticky-tot-kdl { z-index: 20; background-color: var(--surface-muted); }
     }
 
     table.psre-daily-table { border-collapse: separate; border-spacing: 0; }
-    table.psre-daily-table tbody tr.ta-row:hover td { background-color: var(--bg-hover); }
+    table.psre-daily-table tbody tr.ta-row:hover td { background-color: var(--surface-hover); }
     table.psre-daily-table .psre-sticky-left {
       position: sticky; left: 0; z-index: 15;
-      background-color: var(--bg-card); border-right: 1px solid var(--border-color);
+      background-color: var(--surface); border-right: 1px solid var(--border);
     }
-    table.psre-daily-table thead th.psre-sticky-left { z-index: 25; background-color: var(--bg-subtle); }
+    table.psre-daily-table thead th.psre-sticky-left { z-index: 25; background-color: var(--surface-muted); }
     table.psre-daily-table tbody tr.psre-sub-row td.psre-sticky-left,
-    table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-left { background-color: var(--bg-subtle); }
-    table.psre-daily-table tbody tr.ta-row:hover td.psre-sticky-left { background-color: var(--bg-hover); }
-    table.psre-daily-table .psre-col-today { background-color: var(--accent-soft); }
+    table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-left { background-color: var(--surface-muted); }
+    table.psre-daily-table tbody tr.ta-row:hover td.psre-sticky-left { background-color: var(--surface-hover); }
+    table.psre-daily-table .psre-col-today { background-color: var(--primary-soft); }
     @media (min-width: 640px) {
       table.psre-daily-table .psre-sticky-right {
         position: sticky; right: 0; z-index: 15; min-width: 114px;
-        background-color: var(--bg-subtle); border-left: 1px solid var(--border-color);
+        background-color: var(--surface-muted); border-left: 1px solid var(--border);
       }
       table.psre-daily-table thead th.psre-sticky-right { z-index: 25; }
-      table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-right { z-index: 20; background-color: var(--bg-subtle); }
+      table.psre-daily-table tbody tr.psre-total-row td.psre-sticky-right { z-index: 20; background-color: var(--surface-muted); }
     }
 
     .pareto-grid-row {
@@ -465,120 +665,125 @@
     .pareto-tree-branch { position: relative; padding-left: 16px; }
     .pareto-tree-branch::before {
       content: ''; position: absolute; left: 5px; top: 0; bottom: 8px;
-      width: 1px; background-color: var(--border-input);
+      width: 1px; background-color: var(--border-strong);
     }
     .pareto-tree-child { position: relative; }
     .pareto-tree-child::before {
       content: ''; position: absolute; left: -11px; top: 50%;
-      width: 9px; height: 1px; background-color: var(--border-input);
+      width: 9px; height: 1px; background-color: var(--border-strong);
     }
     .pareto-track { background-color: rgba(148, 163, 184, 0.22); }
 
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border-input); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
   </style>
 </head>
 <body class="antialiased selection:bg-[#5d87ff] selection:text-white">
 
-  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-6" style="background: radial-gradient(circle at 18% 20%, rgba(93,135,255,0.12), transparent 42%), radial-gradient(circle at 82% 80%, rgba(73,190,255,0.12), transparent 44%), var(--bg-canvas);">
-    <div class="w-full max-w-[410px] ta-card p-8">
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-5 sm:p-8" style="background: radial-gradient(circle at 15% 18%, rgba(93,135,255,0.12), transparent 40%), radial-gradient(circle at 86% 82%, rgba(73,190,255,0.11), transparent 42%), var(--app-bg);">
+    <div class="w-full max-w-[420px] ta-card p-7 sm:p-9 ta-modal-panel" style="box-shadow: var(--shadow-lg);">
       <div class="flex items-center justify-between pb-6 mb-6 border-b ta-border">
-        <div class="flex items-center gap-3">
-          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
+        <div class="flex items-center gap-3.5">
+          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
           <div>
-            <h1 class="font-extrabold text-lg ta-text-strong tracking-tight leading-none">KAWAL</h1>
-            <p class="text-[11.5px] ta-text-muted mt-1">Kendali Aktivasi &amp; Analisa Lapangan</p>
+            <h1 class="font-extrabold text-xl ta-text-strong tracking-tight leading-none">KAWAL</h1>
+            <p class="text-xs ta-text-muted mt-1">Kendali Aktivasi &amp; Analisa Lapangan</p>
           </div>
         </div>
-        <button type="button" onclick="toggleTheme()" title="Ubah Tema"
-          class="w-9 h-9 rounded-full border ta-border ta-subtle flex items-center justify-center ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 transition">
+        <button type="button" onclick="toggleTheme()" aria-label="Ubah tema" title="Ubah Tema" class="btn-icon rounded-full">
           <i class="theme-icon fa-solid fa-moon text-xs"></i>
         </button>
+      </div>
+
+      <div class="mb-5">
+        <h2 class="text-base font-bold ta-text-strong">Masuk ke Akun Anda</h2>
+        <p class="text-xs ta-text-muted mt-1">Provisioning Ops • Telkom Akses</p>
       </div>
 
       <form onsubmit="handleLogin(event)" class="space-y-4">
         <div>
           <label for="loginEmail" class="block text-xs font-semibold ta-text-strong mb-1.5">Email</label>
           <div class="relative">
-            <i class="fa-regular fa-envelope absolute left-3.5 top-3 ta-text-muted text-xs pointer-events-none"></i>
+            <i class="fa-regular fa-envelope absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
             <input id="loginEmail" type="email" required autocomplete="username" placeholder="nama@prov.com"
-              class="w-full pl-9 pr-3.5 py-2.5 text-sm ta-input transition" />
+              class="w-full h-[42px] pl-10 pr-3.5 text-sm ta-input" />
           </div>
         </div>
         <div>
           <label for="loginPassword" class="block text-xs font-semibold ta-text-strong mb-1.5">Password</label>
           <div class="relative">
-            <i class="fa-solid fa-lock absolute left-3.5 top-3 ta-text-muted text-xs pointer-events-none"></i>
+            <i class="fa-solid fa-lock absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
             <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
-              class="w-full pl-9 pr-10 py-2.5 text-sm ta-input transition" />
-            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" tabindex="-1"
-              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff] text-xs p-0.5">
+              class="w-full h-[42px] pl-10 pr-10 text-sm ta-input" />
+            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" tabindex="-1" aria-label="Tampilkan password"
+              class="absolute right-2.5 top-2 w-7 h-7 rounded-md ta-text-muted hover:text-[#5d87ff] flex items-center justify-center text-xs transition">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
         </div>
-        <button id="btnLoginSubmit" type="submit" class="w-full py-2.5 text-xs btn-primary mt-2">
-          Masuk ke Dashboard
+        <button id="btnLoginSubmit" type="submit" class="w-full h-[42px] text-[13px] btn-primary mt-2 flex items-center justify-center gap-2">
+          <span>Masuk ke Dashboard</span>
         </button>
       </form>
     </div>
   </div>
 
   <div id="appShell" class="hidden min-h-screen flex">
-    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-40 hidden lg:hidden"></div>
+    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/50 backdrop-blur-[2px] z-40 hidden lg:hidden"></div>
 
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen flex flex-col -translate-x-full lg:translate-x-0 shrink-0">
       <div class="h-16 px-5 border-b ta-border flex items-center justify-between sidebar-brand-wrap relative">
         <div class="flex items-center gap-3 min-w-0">
-          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-8 h-8 rounded-lg object-cover shrink-0 shadow-sm border ta-border" />
+          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-9 h-9 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
           <div class="leading-tight sidebar-brand-text truncate">
-            <div class="font-extrabold text-[15px] ta-text-strong tracking-tight">KAWAL</div>
-            <div class="text-[10.5px] ta-text-muted font-medium truncate">Provisioning Ops</div>
+            <div class="font-extrabold text-[15.5px] ta-text-strong tracking-tight">KAWAL</div>
+            <div class="text-[11px] ta-text-muted font-medium truncate">Provisioning Ops</div>
           </div>
         </div>
-        <button type="button" onclick="toggleSidebarCollapse()" title="Ciutkan Sidebar"
+        <button type="button" onclick="toggleSidebarCollapse()" aria-label="Ciutkan sidebar" title="Ciutkan Sidebar"
           class="hidden lg:flex w-6 h-6 rounded-full ta-surface border ta-border ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 items-center justify-center absolute -right-3 top-5 z-50 transition">
           <i id="collapseIcon" class="fa-solid fa-chevron-left text-[9px] transition-transform duration-200"></i>
         </button>
-        <button type="button" onclick="toggleMobileSidebar(false)" class="lg:hidden ta-text-muted hover:ta-text-strong p-1">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="toggleMobileSidebar(false)" aria-label="Tutup menu" class="lg:hidden btn-icon w-8 h-8">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
-      <nav class="p-3.5 flex-1 space-y-1 overflow-y-auto">
-        <div class="nav-section-title px-3 pt-1 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Operasional</div>
-        <button type="button" id="navOrders" onclick="switchView('orders')" title="Monitoring Order"
-          class="nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+      <nav class="p-3.5 flex-1 space-y-1 overflow-y-auto" aria-label="Navigasi utama">
+        <div class="nav-section-title px-3 pt-1.5 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Operasional</div>
+        <button type="button" id="navOrders" onclick="switchView('orders')" data-tooltip="Monitoring Order" title="Monitoring Order"
+          class="nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-table-list w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Monitoring Order</span>
         </button>
-        <button type="button" id="navTeamAnalysis" onclick="switchView('teamAnalysis')" title="Analisa Tim"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+        <button type="button" id="navTeamAnalysis" onclick="switchView('teamAnalysis')" data-tooltip="Analisa Tim" title="Analisa Tim"
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-chart-column w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Analisa Tim</span>
         </button>
-        <button type="button" id="navOverview" onclick="switchView('overview')" title="Analytics"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+        <button type="button" id="navOverview" onclick="switchView('overview')" data-tooltip="Analytics" title="Analytics"
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-chart-pie w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Analytics</span>
         </button>
 
         <div class="nav-section-title px-3 pt-5 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Master Data</div>
-        <button type="button" id="navTeamRoster" onclick="switchView('teamRoster')" title="Tim & Roster"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+        <button type="button" id="navTeamRoster" onclick="switchView('teamRoster')" data-tooltip="Tim & Roster" title="Tim & Roster"
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-clipboard-user w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Tim &amp; Roster</span>
         </button>
-        <button type="button" id="navTeknisi" onclick="switchView('teknisi')" title="Teknisi"
-          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+        <button type="button" id="navTeknisi" onclick="switchView('teknisi')" data-tooltip="Teknisi" title="Teknisi"
+          class="nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-users-gear w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Teknisi</span>
         </button>
 
         <div class="admin-strict-only hidden nav-section-title px-3 pt-5 pb-1.5 text-[10.5px] font-bold uppercase tracking-wider ta-text-muted">Administrasi</div>
-        <button type="button" id="navUsers" onclick="switchView('users')" title="Manajemen User"
-          class="admin-strict-only hidden nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer">
+        <button type="button" id="navUsers" onclick="switchView('users')" data-tooltip="Manajemen User" title="Manajemen User"
+          class="admin-strict-only hidden nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer">
           <i class="fa-solid fa-user-shield w-4 text-center text-[14px] shrink-0"></i>
           <span class="nav-label truncate">Manajemen User</span>
         </button>
@@ -593,7 +798,8 @@
               <div id="userBadgeRole" class="text-[10.5px] text-[#5d87ff] uppercase font-semibold truncate">VIEWER</div>
             </div>
           </div>
-          <button type="button" onclick="handleLogout()" title="Keluar" class="sidebar-user-meta w-8 h-8 rounded-lg text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white flex items-center justify-center transition">
+          <button type="button" onclick="handleLogout()" aria-label="Keluar" title="Keluar"
+            class="sidebar-user-meta w-8 h-8 rounded-lg text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white flex items-center justify-center transition">
             <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
@@ -601,31 +807,37 @@
     </aside>
 
     <div class="flex-1 flex flex-col min-w-0">
-      <header style="background-color: var(--bg-header);" class="sticky top-0 z-30 h-16 border-b ta-border backdrop-blur-md px-4 lg:px-7 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden w-9 h-9 rounded-lg border ta-border ta-subtle ta-text-strong flex items-center justify-center">
+      <header style="background-color: var(--header-bg);" class="sticky top-0 z-30 h-16 border-b ta-border backdrop-blur-md px-4 lg:px-7 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button type="button" onclick="toggleMobileSidebar(true)" aria-label="Buka menu navigasi"
+            class="lg:hidden btn-icon shrink-0">
             <i class="fa-solid fa-bars text-xs"></i>
           </button>
-          <div class="min-w-0 flex items-center gap-2.5">
-            <h2 id="pageTitle" class="text-base font-bold ta-text-strong tracking-tight leading-none truncate">Monitoring Order</h2>
-            <span id="userScopePill" class="hidden px-2.5 py-1 rounded-full text-[10px] font-bold tile-blue text-[#5d87ff] uppercase tracking-wider"></span>
+          <button type="button" onclick="toggleSidebarCollapse()" aria-label="Toggle lebar sidebar" title="Toggle Sidebar"
+            class="hidden lg:inline-flex btn-icon shrink-0">
+            <i class="fa-solid fa-bars-staggered text-xs"></i>
+          </button>
+          <div class="min-w-0 flex items-center gap-2">
+            <span id="pageTitle" class="text-sm font-semibold ta-text-strong truncate lg:hidden">Monitoring Order</span>
+            <span class="hidden lg:inline text-xs font-medium ta-text-muted truncate">Kendali Aktivasi &amp; Analisa Lapangan</span>
+            <span id="userScopePill" class="hidden px-2.5 py-1 rounded-full text-[10px] font-bold tile-blue text-[#5d87ff] uppercase tracking-wider shrink-0"></span>
           </div>
         </div>
 
-        <div class="flex items-center gap-2.5">
-          <div id="todayDatePill" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ta-subtle border ta-border text-[11px] font-semibold ta-text-muted">
+        <div class="flex items-center gap-2 sm:gap-2.5">
+          <div id="todayDatePill" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full ta-subtle border ta-border text-[11.5px] font-semibold ta-text-muted">
             <i class="fa-regular fa-calendar text-[#5d87ff] text-[11px]"></i>
             <span>-</span>
           </div>
 
           <div id="onlineUsersWrap" class="relative">
-            <button type="button" id="onlineUsersBtn" onclick="toggleOnlineUsersDropdown()" title="User sedang login"
+            <button type="button" id="onlineUsersBtn" onclick="toggleOnlineUsersDropdown()" aria-label="Daftar user sedang login" title="User sedang login"
               class="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border ta-border ta-card hover:border-[#5d87ff]/50 transition cursor-pointer">
               <div id="onlineUsersAvatars" class="flex items-center -space-x-2"></div>
               <span id="onlineUsersCount" class="text-[11px] font-bold ta-text-muted tabular-nums">0</span>
             </button>
 
-            <div id="onlineUsersDropdown" class="hidden absolute right-0 mt-2 w-72 ta-card z-50 overflow-hidden">
+            <div id="onlineUsersDropdown" class="hidden ta-dropdown-panel absolute right-0 mt-2 w-72 ta-card z-50 overflow-hidden" style="box-shadow: var(--shadow-md);">
               <div class="px-4 py-3 border-b ta-border flex items-center justify-between">
                 <span class="text-xs font-bold ta-text-strong">User Sedang Login</span>
                 <span id="onlineUsersDropdownBadge" class="px-2 py-0.5 rounded-full tile-green text-[#0fa98c] text-[10px] font-bold tabular-nums">0 Online</span>
@@ -634,33 +846,42 @@
             </div>
           </div>
 
-          <button type="button" onclick="toggleTheme()" title="Tema"
-            class="w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#5d87ff] hover:border-[#5d87ff]/40 flex items-center justify-center transition">
+          <button type="button" onclick="toggleTheme()" aria-label="Ubah tema" title="Ubah Tema"
+            class="btn-icon rounded-full shrink-0">
             <i class="theme-icon fa-solid fa-moon text-xs"></i>
           </button>
-          <button type="button" onclick="handleLogout()" title="Keluar" class="lg:hidden w-9 h-9 rounded-full border ta-border ta-card ta-text-muted hover:text-[#fa896b] flex items-center justify-center">
+          <button type="button" onclick="handleLogout()" aria-label="Keluar" title="Keluar"
+            class="lg:hidden btn-icon rounded-full shrink-0 hover:text-[#fa896b]">
             <i class="fa-solid fa-power-off text-xs"></i>
           </button>
         </div>
       </header>
 
-      <main class="p-4 lg:p-7 flex-1 max-w-[1680px] w-full mx-auto space-y-6">
+      <main class="p-4 sm:p-5 lg:p-7 flex-1 max-w-[1680px] w-full mx-auto space-y-6">
 
-        <div class="ta-banner px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 id="pageBannerTitle" class="text-[17px] font-bold ta-text-strong tracking-tight leading-tight">Monitoring Order</h1>
-            <div class="flex items-center gap-2 text-[11.5px] ta-text-muted mt-0.5">
+        <div class="ta-banner px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4">
+          <div class="relative z-10 min-w-0">
+            <div class="flex items-center gap-2 text-[11.5px] ta-text-muted">
               <span>Home</span>
               <span class="w-1 h-1 rounded-full bg-[#5d87ff]"></span>
               <span id="pageBreadcrumb" class="font-semibold text-[#5d87ff]">Monitoring Order</span>
             </div>
+            <h1 id="pageBannerTitle" class="text-xl sm:text-[22px] font-bold ta-text-strong tracking-tight leading-snug mt-1">Monitoring Order</h1>
+            <p id="pageBannerDesc" class="text-xs ta-text-muted mt-0.5">Pantau status aktivasi, prioritas SLA, kendala lapangan, dan prognosa PS harian.</p>
           </div>
+          <svg aria-hidden="true" class="hidden sm:block w-36 h-20 shrink-0 opacity-85 pointer-events-none select-none" viewBox="0 0 180 96" fill="none">
+            <rect x="78" y="10" width="84" height="58" rx="12" fill="var(--surface)" fill-opacity="0.72" stroke="var(--primary-border)"/>
+            <rect x="92" y="24" width="32" height="6" rx="3" fill="#5d87ff" fill-opacity="0.55"/>
+            <rect x="92" y="36" width="54" height="5" rx="2.5" fill="#49beff" fill-opacity="0.45"/>
+            <rect x="92" y="47" width="40" height="5" rx="2.5" fill="#13deb9" fill-opacity="0.55"/>
+            <circle cx="52" cy="54" r="24" fill="#5d87ff" fill-opacity="0.14"/>
+            <circle cx="52" cy="54" r="13" fill="#5d87ff" fill-opacity="0.22"/>
+            <circle cx="152" cy="76" r="12" fill="#13deb9" fill-opacity="0.22"/>
+          </svg>
         </div>
 
-        <!-- VIEW 1: MONITORING ORDERS -->
         <section id="viewOrders" class="space-y-6">
 
-          <!-- TAILWINDADMIN PASTEL STAT CARDS -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
             <div id="cardTotalToday" onclick="applyCardFilter('total_today')" role="button" tabindex="0"
               class="stat-tile stat-tile-blue sum-click sm:col-span-1 lg:col-span-6 xl:col-span-2 p-5 flex flex-col justify-between">
@@ -675,11 +896,11 @@
               </div>
               <div class="mt-4 pt-3 border-t border-[#5d87ff]/15 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold">
                 <button type="button" id="chipOpenToday" onclick="event.stopPropagation(); applyCardFilter('open_today')"
-                  class="px-2 py-0.5 rounded-md bg-white/75 dark:bg-[#171f2e]/60 text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition tabular-nums">
+                  class="px-2 py-0.5 rounded-md bg-white/80 dark:bg-[#101827]/60 text-[#5d87ff] hover:bg-[#5d87ff] hover:text-white transition tabular-nums">
                   Open <b id="sumOpenToday">0</b>
                 </button>
                 <button type="button" id="chipOtherToday" onclick="event.stopPropagation(); applyCardFilter('other_today')"
-                  class="px-2 py-0.5 rounded-md bg-white/60 dark:bg-[#171f2e]/45 ta-text-muted hover:ta-text-strong transition tabular-nums">
+                  class="px-2 py-0.5 rounded-md bg-white/60 dark:bg-[#101827]/45 ta-text-muted hover:ta-text-strong transition tabular-nums">
                   PI/Btl <b id="sumOtherToday">0</b>
                 </button>
               </div>
@@ -720,19 +941,19 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
-                  <div class="inline-flex p-0.5 rounded-lg bg-white/80 dark:bg-[#171f2e]/70 border border-[#13deb9]/25 text-[10px] font-bold">
+                  <div class="inline-flex p-0.5 rounded-lg bg-white/80 dark:bg-[#101827]/70 border border-[#13deb9]/25 text-[10px] font-bold">
                     <button type="button" id="btnPsModeAktual" onclick="setPsCardMode('aktual')"
                       class="px-2.5 py-1 rounded-md bg-[#13deb9] text-[#0b2e28] transition">Aktual</button>
                     <button type="button" id="btnPsModePrognosa" onclick="setPsCardMode('prognosa')"
                       class="px-2.5 py-1 rounded-md ta-text-muted hover:text-[#0e88c2] transition">Prognosa</button>
                   </div>
-                  <button type="button" onclick="copyPrognosaSummary()" title="Salin ringkasan prognosa"
-                    class="w-8 h-8 rounded-lg border border-[#13deb9]/25 bg-white/80 dark:bg-[#171f2e]/70 ta-text-muted hover:text-[#0fa98c] flex items-center justify-center transition">
+                  <button type="button" onclick="copyPrognosaSummary()" aria-label="Salin ringkasan prognosa" title="Salin ringkasan prognosa"
+                    class="w-8 h-8 rounded-lg border border-[#13deb9]/25 bg-white/80 dark:bg-[#101827]/70 ta-text-muted hover:text-[#0fa98c] flex items-center justify-center transition">
                     <i class="fa-regular fa-copy text-[11px]"></i>
                   </button>
                 </div>
               </div>
-              <div class="mt-2.5 h-1.5 w-full rounded-full bg-white/80 dark:bg-[#171f2e]/60 overflow-hidden flex">
+              <div class="mt-2.5 h-1.5 w-full rounded-full bg-white/80 dark:bg-[#101827]/60 overflow-hidden flex">
                 <div id="psProgressBarPs" class="h-full bg-[#13deb9] transition-all duration-300" style="width:0%"></div>
                 <div id="psProgressBarOgp" class="h-full bg-[#49beff] transition-all duration-300" style="width:0%"></div>
               </div>
@@ -805,9 +1026,8 @@
             </div>
           </div>
 
-          <!-- FILTERS & TABLE CARD -->
           <div class="ta-card overflow-hidden">
-            <div class="p-5 space-y-3.5 border-b ta-border">
+            <div class="p-4 sm:p-5 space-y-3.5 border-b ta-border">
               <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b ta-border">
                 <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl ta-subtle border ta-border">
                   <button type="button" data-cat="PSB" onclick="setCategory('PSB')" class="cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition">
@@ -835,14 +1055,14 @@
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-start">
-                <div><select id="filterDateField" placeholder="Acuan Tanggal"></select></div>
-                <div><select id="filterYear" multiple placeholder="Tahun"></select></div>
-                <div><select id="filterMonth" multiple placeholder="Bulan"></select></div>
+                <div><select id="filterDateField" aria-label="Acuan Tanggal" placeholder="Acuan Tanggal"></select></div>
+                <div><select id="filterYear" multiple aria-label="Tahun" placeholder="Tahun"></select></div>
+                <div><select id="filterMonth" multiple aria-label="Bulan" placeholder="Bulan"></select></div>
                 <div class="relative">
                   <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
-                  <input id="filterDateRange" type="text" readonly placeholder="Rentang Tanggal"
-                    class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
-                  <button type="button" id="btnClearDateRange" onclick="clearDateRange()" title="Hapus Tanggal"
+                  <input id="filterDateRange" type="text" readonly aria-label="Rentang Tanggal" placeholder="Rentang Tanggal"
+                    class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer" />
+                  <button type="button" id="btnClearDateRange" onclick="clearDateRange()" aria-label="Hapus rentang tanggal" title="Hapus Tanggal"
                     class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
@@ -856,13 +1076,13 @@
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
-                <div><select id="filterSA" multiple placeholder="Service Area"></select></div>
-                <div><select id="filterWz" multiple placeholder="Workzone"></select></div>
-                <div><select id="filterTim" multiple placeholder="Tim"></select></div>
-                <div><select id="filterStatus" multiple placeholder="Status"></select></div>
-                <div><select id="filterSlaPriority" multiple placeholder="SLA"></select></div>
-                <div><select id="filterKendala" multiple placeholder="Sub-Kendala"></select></div>
-                <div><select id="filterProduct" multiple placeholder="Produk"></select></div>
+                <div><select id="filterSA" multiple aria-label="Service Area" placeholder="Service Area"></select></div>
+                <div><select id="filterWz" multiple aria-label="Workzone" placeholder="Workzone"></select></div>
+                <div><select id="filterTim" multiple aria-label="Tim" placeholder="Tim"></select></div>
+                <div><select id="filterStatus" multiple aria-label="Status" placeholder="Status"></select></div>
+                <div><select id="filterSlaPriority" multiple aria-label="Prioritas SLA" placeholder="SLA"></select></div>
+                <div><select id="filterKendala" multiple aria-label="Sub-Kendala" placeholder="Sub-Kendala"></select></div>
+                <div><select id="filterProduct" multiple aria-label="Produk" placeholder="Produk"></select></div>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t ta-border text-xs">
@@ -889,24 +1109,24 @@
               </div>
             </div>
 
-            <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+            <div class="px-4 sm:px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold ta-text-strong">Daftar Order</h3>
-                <p class="text-[11px] ta-text-muted">Sinkronisasi BIMA, KPRO, dan XPRO</p>
+                <h3 class="text-[15px] font-bold ta-text-strong">Daftar Order</h3>
+                <p class="text-[11.5px] ta-text-muted">Sinkronisasi BIMA, KPRO, dan XPRO</p>
               </div>
               <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                 <div class="relative flex-1 sm:flex-none sm:w-72">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-                  <input id="searchInput" type="text" placeholder="Cari SC, WO, Tim, ODP..." oninput="onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint'); debouncedOrderSearch()"
-                    class="w-full pl-8 pr-9 py-2 text-xs ta-input transition" />
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                  <input id="searchInput" type="text" aria-label="Cari order" placeholder="Cari SC, WO, Tim, ODP..." oninput="onSearchInputChanged('searchInput', 'btnClearSearch', 'kbdSearchHint'); debouncedOrderSearch()"
+                    class="w-full h-[38px] pl-8 pr-9 text-xs ta-input" />
                   <kbd id="kbdSearchHint" class="hidden sm:inline-block absolute right-2.5 top-2 px-1.5 py-0.5 text-[10px] font-mono ta-text-muted ta-subtle border ta-border rounded pointer-events-none">/</kbd>
-                  <button type="button" id="btnClearSearch" onclick="clearSearchField('searchInput')" title="Hapus pencarian"
+                  <button type="button" id="btnClearSearch" onclick="clearSearchField('searchInput')" aria-label="Hapus pencarian" title="Hapus pencarian"
                     class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 </div>
                 <button type="button" onclick="exportMonitoringOrders()" title="Unduh Excel"
-                  class="can-download px-3.5 py-2 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0">
+                  class="can-download h-[38px] px-3.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0">
                   <i class="fa-solid fa-file-excel text-xs text-[#0fa98c]"></i>
                   <span>Unduh Excel</span>
                 </button>
@@ -932,12 +1152,21 @@
                   </tr>
                 </thead>
                 <tbody id="orderTableBody" class="divide-y ta-border">
-                  <tr><td colspan="12" class="py-12 text-center ta-text-muted">Memuat data...</td></tr>
+                  <tr>
+                    <td colspan="12" class="p-5">
+                      <div class="space-y-3">
+                        <div class="ta-skel w-full h-4"></div>
+                        <div class="ta-skel w-11/12 h-4"></div>
+                        <div class="ta-skel w-10/12 h-4"></div>
+                        <div class="ta-skel w-full h-4"></div>
+                      </div>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
 
-            <div class="px-5 py-3 ta-subtle border-t ta-border flex flex-wrap items-center justify-between gap-2 text-xs ta-text-muted">
+            <div class="px-4 sm:px-5 py-3 ta-subtle border-t ta-border flex flex-wrap items-center justify-between gap-2 text-xs ta-text-muted">
               <span id="tableInfo" class="font-medium tabular-nums">Menampilkan 0 data</span>
               <div class="inline-flex items-center gap-1.5">
                 <button type="button" onclick="changePage(-1)" class="px-3 py-1.5 btn-secondary text-xs">Prev</button>
@@ -948,7 +1177,6 @@
           </div>
         </section>
 
-        <!-- VIEW 2: ANALISA TIM -->
         <section id="viewTeamAnalysis" class="hidden space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="inline-flex gap-1 ta-card p-1">
@@ -967,7 +1195,7 @@
             <div class="stat-tile stat-tile-blue p-5 flex items-start justify-between gap-3">
               <div>
                 <div id="taKpiTeamsTitle" class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Tim Aktif</div>
-                <div id="taKpiTeams" class="text-2xl font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
+                <div id="taKpiTeams" class="text-2xl sm:text-[28px] font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
                 <div id="taKpiTeamsMeta" class="text-[11px] ta-text-muted mt-1.5">FULL 0 • SOLO 0 • ABSEN 0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center shrink-0">
@@ -977,7 +1205,7 @@
             <div class="stat-tile stat-tile-cyan p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#0e88c2]">Assigned</div>
-                <div id="taKpiAssigned" class="text-2xl font-extrabold text-[#0e88c2] tabular-nums mt-1">0</div>
+                <div id="taKpiAssigned" class="text-2xl sm:text-[28px] font-extrabold text-[#0e88c2] tabular-nums mt-1">0</div>
                 <div id="taKpiUnassignedMeta" class="text-[11px] ta-text-muted mt-1.5">Unassigned: 0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#49beff]/20 text-[#0e88c2] flex items-center justify-center shrink-0">
@@ -987,7 +1215,7 @@
             <div class="stat-tile stat-tile-amber p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Open Aktif</div>
-                <div id="taKpiOpen" class="text-2xl font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
+                <div id="taKpiOpen" class="text-2xl sm:text-[28px] font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
                 <div id="taKpiActiveMeta" class="text-[11px] ta-text-muted mt-1.5">OGP: 0 • Kendala: 0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center shrink-0">
@@ -998,7 +1226,7 @@
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">PS &amp; Bobot PS</div>
                 <div class="flex items-baseline gap-2 mt-1">
-                  <span id="taKpiPs" class="text-2xl font-extrabold text-[#0fa98c] tabular-nums">0</span>
+                  <span id="taKpiPs" class="text-2xl sm:text-[28px] font-extrabold text-[#0fa98c] tabular-nums">0</span>
                   <span id="taKpiBobotMeta" class="text-xs font-bold text-[#0fa98c] font-mono tabular-nums">0 bbt</span>
                 </div>
                 <div id="taKpiCrMeta" class="text-[11px] ta-text-muted mt-1.5">CR: 0% • Kendala: 0</div>
@@ -1010,7 +1238,7 @@
           </div>
 
           <div class="ta-card overflow-hidden">
-            <div class="p-5 space-y-3.5 border-b ta-border">
+            <div class="p-4 sm:p-5 space-y-3.5 border-b ta-border">
               <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3.5 border-b ta-border">
                 <div class="inline-flex flex-wrap gap-1.5 p-1 rounded-xl ta-subtle border ta-border">
                   <button type="button" data-tacat="ALL" onclick="setTaCategory('ALL')" class="ta-cat-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-sm transition">
@@ -1039,22 +1267,22 @@
               </div>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-center">
-                <div><select id="taPeriodMode" placeholder="Periode"></select></div>
+                <div><select id="taPeriodMode" aria-label="Periode Analisa Tim" placeholder="Periode"></select></div>
                 <div id="taDateRangeWrap" class="hidden relative">
                   <i class="fa-regular fa-calendar-days absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
-                  <input id="taDateRange" type="text" readonly placeholder="Rentang"
-                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input cursor-pointer transition" />
+                  <input id="taDateRange" type="text" readonly aria-label="Rentang tanggal analisa" placeholder="Rentang"
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input cursor-pointer" />
                 </div>
-                <div><select id="taFilterSA" multiple placeholder="Service Area"></select></div>
-                <div id="taFilterRosterWrap"><select id="taFilterRoster" multiple placeholder="Roster"></select></div>
+                <div><select id="taFilterSA" multiple aria-label="Filter Service Area" placeholder="Service Area"></select></div>
+                <div id="taFilterRosterWrap"><select id="taFilterRoster" multiple aria-label="Filter Status Roster" placeholder="Roster"></select></div>
               </div>
             </div>
 
-            <div class="px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+            <div class="px-4 sm:px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div class="flex items-center gap-2">
-                  <h3 id="taTableTitle" class="text-sm font-bold ta-text-strong">Performa Tim</h3>
-                  <span id="taPeriodLabel" class="px-2 py-0.5 rounded-full ta-subtle border ta-border text-[10.5px] font-semibold ta-text-muted font-mono">-</span>
+                  <h3 id="taTableTitle" class="text-[15px] font-bold ta-text-strong">Performa Tim</h3>
+                  <span id="taPeriodLabel" class="px-2.5 py-0.5 rounded-full ta-subtle border ta-border text-[10.5px] font-semibold ta-text-muted font-mono">-</span>
                 </div>
                 <div id="taStatusLegend" class="hidden xl:flex items-center gap-2.5 text-[10.5px] font-medium ta-text-muted">
                   <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Kritis</span>
@@ -1066,10 +1294,10 @@
                 </div>
               </div>
               <div class="relative w-full sm:w-64">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-                <input id="taSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('taSearch', 'btnClearTaSearch'); debouncedTaSearch()"
-                  class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
-                <button type="button" id="btnClearTaSearch" onclick="clearSearchField('taSearch')" title="Hapus pencarian"
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                <input id="taSearch" type="text" aria-label="Cari tim atau teknisi" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('taSearch', 'btnClearTaSearch'); debouncedTaSearch()"
+                  class="w-full h-[38px] pl-8 pr-8 text-xs ta-input" />
+                <button type="button" id="btnClearTaSearch" onclick="clearSearchField('taSearch')" aria-label="Hapus pencarian" title="Hapus pencarian"
                   class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                   <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
@@ -1121,11 +1349,11 @@
             </div>
           </div>
 
-          <div class="ta-card p-6">
-            <div class="mb-4 flex items-center justify-between">
+          <div class="ta-card p-5 sm:p-6">
+            <div class="mb-4 flex items-center justify-between gap-2">
               <div>
-                <h3 id="taChartTitle" class="text-sm font-bold ta-text-strong">Distribusi Order per Tim</h3>
-                <p class="text-[11px] ta-text-muted mt-0.5">Peringkat 15 teratas pada periode terpilih</p>
+                <h3 id="taChartTitle" class="text-[15px] font-bold ta-text-strong">Distribusi Order per Tim</h3>
+                <p class="text-[11.5px] ta-text-muted mt-0.5">Peringkat 15 teratas pada periode terpilih</p>
               </div>
               <span class="px-2.5 py-1 rounded-full tile-blue text-[#5d87ff] text-[10.5px] font-bold">Top 15</span>
             </div>
@@ -1133,7 +1361,6 @@
           </div>
         </section>
 
-        <!-- VIEW 3: ANALYTICS OVERVIEW -->
         <section id="viewOverview" class="hidden space-y-6">
           <div id="kawalV40TopBar" class="ta-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -1144,18 +1371,17 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="openFfgUploadModal()"
-                class="admin-strict-only hidden px-3.5 py-1.5 btn-primary text-xs inline-flex items-center gap-1.5">
+                class="admin-strict-only hidden h-[36px] px-3.5 btn-primary text-xs inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-file-import text-[11px]"></i>
                 <span>Impor FFG</span>
               </button>
             </div>
           </div>
 
-          <!-- RINGKASAN SERVICE AREA -->
           <div id="saSummaryMatrixCard" class="ta-card overflow-hidden">
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold ta-text-strong leading-tight">Ringkasan Service Area</h3>
+                <h3 class="text-[15px] font-bold ta-text-strong leading-tight">Ringkasan Service Area</h3>
                 <p class="text-[11.5px] ta-text-muted mt-0.5">Hari ini (<span id="saSummaryDateLbl">-</span>) • Pagi: Carryover + &lt;12.00 • Siang: &ge;12.00</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1182,15 +1408,14 @@
             </div>
           </div>
 
-          <!-- PERIODE HEADER -->
           <div class="ta-card px-5 py-4 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 class="text-sm font-bold ta-text-strong">Analisa Pasang Baru IndiHome</h3>
+              <h3 class="text-[15px] font-bold ta-text-strong">Analisa Pasang Baru IndiHome</h3>
               <p class="text-[11.5px] ta-text-muted mt-0.5">Periode aktif <strong id="analyticsPeriodLabel" class="text-[#5d87ff]">-</strong></p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
-              <div class="w-28"><select id="ovFilterYear" placeholder="Tahun"></select></div>
-              <div class="w-36"><select id="ovFilterMonth" placeholder="Bulan"></select></div>
+              <div class="w-28"><select id="ovFilterYear" aria-label="Tahun Analytics" placeholder="Tahun"></select></div>
+              <div class="w-36"><select id="ovFilterMonth" aria-label="Bulan Analytics" placeholder="Bulan"></select></div>
               <div class="flex items-center gap-1.5 text-xs">
                 <span class="px-3 py-1.5 rounded-lg tile-blue font-mono font-semibold text-[#5d87ff]">RE <strong id="ovTotalBadge">0</strong></span>
                 <span class="px-3 py-1.5 rounded-lg tile-green font-mono font-semibold text-[#0fa98c]">PS <strong id="ovPsBadge">0</strong></span>
@@ -1199,11 +1424,10 @@
             </div>
           </div>
 
-          <!-- KPI PROVISIONING -->
           <div id="kpiProvCard" class="ta-card overflow-hidden">
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
               <div>
-                <h3 class="text-sm font-bold ta-text-strong">KPI Provisioning</h3>
+                <h3 class="text-[15px] font-bold ta-text-strong">KPI Provisioning</h3>
                 <p class="text-[11.5px] ta-text-muted mt-0.5">Target: TTI 93.31% • FFG 98.29% • TTR FFG 80.81% • PS/RE 86.24%</p>
               </div>
               <div class="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold ta-text-muted">
@@ -1246,11 +1470,10 @@
             </div>
           </div>
 
-          <!-- PS / RE HARIAN -->
           <div id="psReDailyCard" class="ta-card overflow-hidden">
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold ta-text-strong">PS / RE Harian</h3>
+                <h3 class="text-[15px] font-bold ta-text-strong">PS / RE Harian</h3>
                 <p id="psReDailySubtitle" class="text-[11.5px] ta-text-muted mt-0.5">Target 86.24%</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -1290,17 +1513,17 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div class="ta-card p-6 lg:col-span-2">
+            <div class="ta-card p-5 sm:p-6 lg:col-span-2">
               <div class="mb-3">
-                <h3 class="text-sm font-bold ta-text-strong">Performa per Service Area</h3>
-                <p class="text-[11px] ta-text-muted">Perbandingan PS, Open, Kendala, dan Batal</p>
+                <h3 class="text-[15px] font-bold ta-text-strong">Performa per Service Area</h3>
+                <p class="text-[11.5px] ta-text-muted">Perbandingan PS, Open, Kendala, dan Batal</p>
               </div>
               <div id="chartSaBar" class="w-full min-h-[310px]"></div>
             </div>
-            <div class="ta-card p-6">
+            <div class="ta-card p-5 sm:p-6">
               <div class="mb-3">
-                <h3 class="text-sm font-bold ta-text-strong">Distribusi Status</h3>
-                <p class="text-[11px] ta-text-muted">Proporsi status order periode aktif</p>
+                <h3 class="text-[15px] font-bold ta-text-strong">Distribusi Status</h3>
+                <p class="text-[11.5px] ta-text-muted">Proporsi status order periode aktif</p>
               </div>
               <div id="chartStatusDonut" class="w-full min-h-[310px] flex items-center justify-center"></div>
             </div>
@@ -1309,7 +1532,7 @@
           <div class="ta-card overflow-hidden">
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 flex-wrap">
-                <h3 class="text-sm font-bold ta-text-strong">Pareto Kendala</h3>
+                <h3 class="text-[15px] font-bold ta-text-strong">Pareto Kendala</h3>
                 <span id="globalParetoBadge" class="px-2.5 py-0.5 rounded-full ta-subtle border ta-border text-[11px] font-mono ta-text-muted tabular-nums">0 kendala / 0 order (0%)</span>
               </div>
               <div class="flex items-center gap-3 text-[11px] font-semibold ta-text-muted">
@@ -1323,7 +1546,6 @@
           <div id="saParetoContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
         </section>
 
-        <!-- VIEW 4: TIM & ROSTER -->
         <section id="viewTeamRoster" class="hidden space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="inline-flex gap-1 ta-card p-1">
@@ -1340,29 +1562,29 @@
           </div>
 
           <div id="panelRosterDaily" class="ta-card overflow-hidden">
-            <div class="p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+            <div class="p-4 sm:p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
                 <div class="relative w-44">
                   <i class="fa-regular fa-calendar absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
-                  <input id="rosterDateInput" type="text" readonly placeholder="Tanggal"
+                  <input id="rosterDateInput" type="text" readonly aria-label="Tanggal Roster" placeholder="Tanggal"
                     class="w-full h-[38px] pl-8 pr-3 text-xs ta-input cursor-pointer font-semibold" />
                 </div>
-                <div class="w-48"><select id="rosterFilterSA" multiple placeholder="Service Area"></select></div>
+                <div class="w-48"><select id="rosterFilterSA" multiple aria-label="Filter SA Roster" placeholder="Service Area"></select></div>
               </div>
               <div class="can-manage flex flex-wrap items-center gap-2">
-                <button type="button" onclick="copyRosterFromPrevDay()" class="px-3.5 py-2 btn-secondary text-xs">Salin H-1</button>
-                <button type="button" onclick="markAllRosterPresent()" class="px-3.5 py-2 btn-secondary text-xs">Semua Hadir</button>
-                <button type="button" onclick="saveRosterChanges()" class="px-4 py-2 btn-primary text-xs">Simpan Roster</button>
+                <button type="button" onclick="copyRosterFromPrevDay()" class="h-[38px] px-3.5 btn-secondary text-xs">Salin H-1</button>
+                <button type="button" onclick="markAllRosterPresent()" class="h-[38px] px-3.5 btn-secondary text-xs">Semua Hadir</button>
+                <button type="button" onclick="saveRosterChanges()" class="h-[38px] px-4 btn-primary text-xs">Simpan Roster</button>
               </div>
             </div>
 
-            <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
-              <h3 class="text-sm font-bold ta-text-strong">Daftar Kehadiran Tim</h3>
+            <div class="px-4 sm:px-5 py-3.5 border-b ta-border flex flex-wrap items-center justify-between gap-2.5">
+              <h3 class="text-[15px] font-bold ta-text-strong">Daftar Kehadiran Tim</h3>
               <div class="relative w-full sm:w-64">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-                <input id="rosterSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('rosterSearch', 'btnClearRosterSearch'); debouncedRosterSearch()"
-                  class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
-                <button type="button" id="btnClearRosterSearch" onclick="clearSearchField('rosterSearch')" title="Hapus pencarian"
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                <input id="rosterSearch" type="text" aria-label="Cari tim atau teknisi di roster" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('rosterSearch', 'btnClearRosterSearch'); debouncedRosterSearch()"
+                  class="w-full h-[38px] pl-8 pr-8 text-xs ta-input" />
+                <button type="button" id="btnClearRosterSearch" onclick="clearSearchField('rosterSearch')" aria-label="Hapus pencarian" title="Hapus pencarian"
                   class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                   <i class="fa-solid fa-xmark text-xs"></i>
                 </button>
@@ -1386,20 +1608,20 @@
           </div>
 
           <div id="panelTeamMapping" class="hidden ta-card overflow-hidden">
-            <div class="p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
+            <div class="p-4 sm:p-5 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
-                <div class="w-48"><select id="mapFilterSA" multiple placeholder="Service Area"></select></div>
+                <div class="w-48"><select id="mapFilterSA" multiple aria-label="Filter SA Mapping Tim" placeholder="Service Area"></select></div>
                 <div class="relative w-full sm:w-64">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-                  <input id="mapSearch" type="text" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('mapSearch', 'btnClearMapSearch'); debouncedMapSearch()"
-                    class="w-full pl-8 pr-8 py-2 text-xs ta-input transition" />
-                  <button type="button" id="btnClearMapSearch" onclick="clearSearchField('mapSearch')" title="Hapus pencarian"
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                  <input id="mapSearch" type="text" aria-label="Cari tim atau teknisi" placeholder="Cari tim / teknisi..." oninput="onSearchInputChanged('mapSearch', 'btnClearMapSearch'); debouncedMapSearch()"
+                    class="w-full h-[38px] pl-8 pr-8 text-xs ta-input" />
+                  <button type="button" id="btnClearMapSearch" onclick="clearSearchField('mapSearch')" aria-label="Hapus pencarian" title="Hapus pencarian"
                     class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 </div>
               </div>
-              <button type="button" onclick="openTeamModal()" class="can-manage px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
+              <button type="button" onclick="openTeamModal()" class="can-manage h-[38px] px-4 btn-primary text-xs inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-plus text-[10px]"></i>
                 <span>Tambah Tim</span>
               </button>
@@ -1425,18 +1647,33 @@
           </div>
         </section>
 
-        <!-- VIEW 5: MASTER TEKNISI -->
         <section id="viewTeknisi" class="hidden max-w-6xl">
           <div class="ta-card overflow-hidden">
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold ta-text-strong">Master Teknisi</h3>
-                <p class="text-[11px] ta-text-muted mt-0.5">Daftar teknisi aktif beserta Service Area dan tim penugasan</p>
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-[15px] font-bold ta-text-strong">Master Teknisi</h3>
+                    <span id="tekCountBadge" class="px-2 py-0.5 rounded-full tile-blue text-[#5d87ff] text-[10.5px] font-bold tabular-nums">0</span>
+                  </div>
+                  <p class="text-[11.5px] ta-text-muted mt-0.5">Daftar teknisi aktif beserta Service Area dan tim penugasan</p>
+                </div>
               </div>
-              <button type="button" onclick="openTeknisiModal()" class="can-manage px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
-                <i class="fa-solid fa-plus text-[10px]"></i>
-                <span>Tambah Teknisi</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                <div class="relative flex-1 sm:flex-none sm:w-64">
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                  <input id="tekSearch" type="text" aria-label="Cari teknisi" placeholder="Cari NIK, nama, SA, tim..." oninput="onSearchInputChanged('tekSearch', 'btnClearTekSearch'); renderTeknisiTable()"
+                    class="w-full h-[38px] pl-8 pr-8 text-xs ta-input" />
+                  <button type="button" id="btnClearTekSearch" onclick="clearSearchField('tekSearch')" aria-label="Hapus pencarian" title="Hapus pencarian"
+                    class="hidden absolute right-2 top-2 w-5 h-5 rounded ta-text-muted hover:text-[#fa896b] flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-xs"></i>
+                  </button>
+                </div>
+                <button type="button" onclick="openTeknisiModal()" class="can-manage h-[38px] px-4 btn-primary text-xs inline-flex items-center gap-1.5 shrink-0">
+                  <i class="fa-solid fa-plus text-[10px]"></i>
+                  <span>Tambah Teknisi</span>
+                </button>
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse text-xs">
@@ -1457,13 +1694,12 @@
           </div>
         </section>
 
-        <!-- VIEW 6: MANAJEMEN USER (ADMIN ONLY) -->
         <section id="viewUsers" class="hidden space-y-6">
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div class="stat-tile stat-tile-blue p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#5d87ff]">Total User</div>
-                <div id="usrKpiTotal" class="text-2xl font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
+                <div id="usrKpiTotal" class="text-2xl sm:text-[28px] font-extrabold text-[#5d87ff] tabular-nums mt-1">0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#5d87ff]/15 text-[#5d87ff] flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-users text-sm"></i>
@@ -1472,7 +1708,7 @@
             <div class="stat-tile stat-tile-green p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#0fa98c]">Aktif</div>
-                <div id="usrKpiActive" class="text-2xl font-extrabold text-[#0fa98c] tabular-nums mt-1">0</div>
+                <div id="usrKpiActive" class="text-2xl sm:text-[28px] font-extrabold text-[#0fa98c] tabular-nums mt-1">0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#13deb9]/20 text-[#0fa98c] flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-user-check text-sm"></i>
@@ -1481,7 +1717,7 @@
             <div class="stat-tile stat-tile-coral p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#fa896b]">Nonaktif</div>
-                <div id="usrKpiInactive" class="text-2xl font-extrabold text-[#fa896b] tabular-nums mt-1">0</div>
+                <div id="usrKpiInactive" class="text-2xl sm:text-[28px] font-extrabold text-[#fa896b] tabular-nums mt-1">0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#fa896b]/15 text-[#fa896b] flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-user-slash text-sm"></i>
@@ -1490,7 +1726,7 @@
             <div class="stat-tile stat-tile-amber p-5 flex items-start justify-between gap-3">
               <div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-[#d98a00]">Wajib Ganti PW</div>
-                <div id="usrKpiMustChange" class="text-2xl font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
+                <div id="usrKpiMustChange" class="text-2xl sm:text-[28px] font-extrabold text-[#d98a00] tabular-nums mt-1">0</div>
               </div>
               <div class="w-10 h-10 rounded-xl bg-[#ffae1f]/20 text-[#d98a00] flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-key text-sm"></i>
@@ -1502,18 +1738,18 @@
             <div class="px-5 py-4 border-b ta-border flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2.5 flex-1">
                 <div class="relative w-full sm:w-64">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-                  <input id="usrSearch" type="text" placeholder="Cari email, nama, SA..." oninput="renderUsersTable()"
-                    class="w-full pl-8 pr-3 py-2 text-xs ta-input transition" />
+                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 ta-text-muted text-[11px] pointer-events-none"></i>
+                  <input id="usrSearch" type="text" aria-label="Cari user" placeholder="Cari email, nama, SA..." oninput="renderUsersTable()"
+                    class="w-full h-[38px] pl-8 pr-3 text-xs ta-input" />
                 </div>
-                <select id="usrRoleFilter" onchange="renderUsersTable()" class="px-3 py-2 text-xs ta-input font-medium">
+                <select id="usrRoleFilter" aria-label="Filter role user" onchange="renderUsersTable()" class="h-[38px] px-3 text-xs ta-input font-medium">
                   <option value="ALL">Semua Role</option>
                   <option value="admin">Admin</option>
                   <option value="service_area">Service Area</option>
                   <option value="viewer">Viewer</option>
                 </select>
               </div>
-              <button type="button" onclick="openUserModal()" class="px-4 py-2 btn-primary text-xs inline-flex items-center gap-1.5">
+              <button type="button" onclick="openUserModal()" class="h-[38px] px-4 btn-primary text-xs inline-flex items-center gap-1.5">
                 <i class="fa-solid fa-user-plus text-[11px]"></i>
                 <span>Tambah User</span>
               </button>
@@ -1532,9 +1768,7 @@
                     <th class="py-3 px-4 text-right min-w-[215px]">Aksi</th>
                   </tr>
                 </thead>
-                <tbody id="usersTableBody" class="divide-y ta-border">
-                  <tr><td colspan="8" class="py-10 text-center ta-text-muted">Memuat daftar user...</td></tr>
-                </tbody>
+                <tbody id="usersTableBody" class="divide-y ta-border"></tbody>
               </table>
             </div>
           </div>
@@ -1544,15 +1778,14 @@
     </div>
   </div>
 
-  <!-- MODAL WAJIB GANTI PASSWORD AWAL -->
-  <div id="forcePasswordModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4">
-    <div class="ta-card w-full max-w-md overflow-hidden">
+  <div id="forcePasswordModal" role="dialog" aria-modal="true" aria-labelledby="forcePwdHeading" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-[2px] p-4">
+    <div class="ta-card ta-modal-panel w-full max-w-md overflow-hidden rounded-2xl" style="box-shadow: var(--shadow-lg);">
       <div class="px-6 py-4 border-b ta-border flex items-start gap-3">
         <div class="w-10 h-10 rounded-xl tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
           <i class="fa-solid fa-shield-halved text-sm"></i>
         </div>
         <div>
-          <h3 class="text-sm font-bold ta-text-strong">Wajib Ganti Password</h3>
+          <h3 id="forcePwdHeading" class="text-[15px] font-bold ta-text-strong">Wajib Ganti Password</h3>
           <p id="forcePwdSubtitle" class="text-xs ta-text-muted mt-0.5">Buat password baru yang kuat untuk melanjutkan.</p>
         </div>
       </div>
@@ -1561,9 +1794,9 @@
           <label for="fpNewPassword" class="block font-semibold ta-text-strong mb-1.5">Password Baru</label>
           <div class="relative">
             <input id="fpNewPassword" type="password" required autocomplete="new-password" oninput="updateForcePasswordStrengthUI()"
-              placeholder="Minimal 8 karakter" class="w-full pl-3.5 pr-9 py-2.5 text-xs ta-input" />
-            <button type="button" onclick="togglePasswordVisibility('fpNewPassword', this)" tabindex="-1"
-              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff]">
+              placeholder="Minimal 8 karakter" class="w-full h-[40px] pl-3.5 pr-9 text-xs ta-input" />
+            <button type="button" onclick="togglePasswordVisibility('fpNewPassword', this)" tabindex="-1" aria-label="Tampilkan password baru"
+              class="absolute right-2.5 top-2 w-6 h-6 rounded ta-text-muted hover:text-[#5d87ff] flex items-center justify-center">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
@@ -1593,9 +1826,9 @@
           <label for="fpConfirmPassword" class="block font-semibold ta-text-strong mb-1.5">Konfirmasi Password Baru</label>
           <div class="relative">
             <input id="fpConfirmPassword" type="password" required autocomplete="new-password" oninput="updateForcePasswordStrengthUI()"
-              placeholder="Ulangi password baru" class="w-full pl-3.5 pr-9 py-2.5 text-xs ta-input" />
-            <button type="button" onclick="togglePasswordVisibility('fpConfirmPassword', this)" tabindex="-1"
-              class="absolute right-3 top-2.5 ta-text-muted hover:text-[#5d87ff]">
+              placeholder="Ulangi password baru" class="w-full h-[40px] pl-3.5 pr-9 text-xs ta-input" />
+            <button type="button" onclick="togglePasswordVisibility('fpConfirmPassword', this)" tabindex="-1" aria-label="Tampilkan konfirmasi password"
+              class="absolute right-2.5 top-2 w-6 h-6 rounded ta-text-muted hover:text-[#5d87ff] flex items-center justify-center">
               <i class="fa-regular fa-eye"></i>
             </button>
           </div>
@@ -1603,36 +1836,35 @@
         </div>
 
         <div class="pt-3 border-t ta-border flex items-center justify-between gap-2">
-          <button type="button" onclick="handleLogout()" class="px-3.5 py-2 btn-secondary text-xs">Keluar</button>
-          <button type="submit" id="btnForcePwdSubmit" disabled class="px-4 py-2 btn-primary text-xs">Simpan Password Baru</button>
+          <button type="button" onclick="handleLogout()" class="h-[38px] px-3.5 btn-secondary text-xs">Keluar</button>
+          <button type="submit" id="btnForcePwdSubmit" disabled class="h-[38px] px-4 btn-primary text-xs">Simpan Password Baru</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL TAMBAH / EDIT USER -->
-  <div id="userModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeUserModal()"></div>
-    <div class="relative ta-card w-full max-w-md z-10 overflow-hidden">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between">
-        <h3 id="userModalTitle" class="font-bold text-sm ta-text-strong">Tambah User</h3>
-        <button type="button" onclick="closeUserModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark"></i>
+    <div class="relative ta-card ta-modal-panel w-full max-w-md z-10 overflow-hidden rounded-2xl max-h-[90vh] flex flex-col" style="box-shadow: var(--shadow-lg);">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between shrink-0">
+        <h3 id="userModalTitle" class="font-bold text-[15px] ta-text-strong">Tambah User</h3>
+        <button type="button" onclick="closeUserModal()" aria-label="Tutup modal user" class="btn-icon w-8 h-8">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
-      <form id="userForm" onsubmit="handleSaveUserModal(event)" class="p-6 space-y-4 text-xs">
+      <form id="userForm" onsubmit="handleSaveUserModal(event)" class="p-6 space-y-4 text-xs overflow-y-auto">
         <div>
           <label for="umEmail" class="block font-semibold ta-text-strong mb-1.5">Email</label>
-          <input id="umEmail" type="email" required placeholder="user@prov.com" class="w-full px-3.5 py-2 text-xs ta-input" />
+          <input id="umEmail" type="email" required placeholder="user@prov.com" class="w-full h-[38px] px-3.5 text-xs ta-input" />
         </div>
         <div>
           <label for="umFullName" class="block font-semibold ta-text-strong mb-1.5">Nama Lengkap</label>
-          <input id="umFullName" type="text" required placeholder="Nama tampilan user" class="w-full px-3.5 py-2 text-xs ta-input" />
+          <input id="umFullName" type="text" required placeholder="Nama tampilan user" class="w-full h-[38px] px-3.5 text-xs ta-input" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="umRole" class="block font-semibold ta-text-strong mb-1.5">Role</label>
-            <select id="umRole" onchange="onUserModalRoleChange()" class="w-full px-3 py-2 text-xs ta-input">
+            <select id="umRole" onchange="onUserModalRoleChange()" class="w-full h-[38px] px-3 text-xs ta-input">
               <option value="service_area">Service Area</option>
               <option value="viewer">Viewer</option>
               <option value="admin">Admin</option>
@@ -1640,7 +1872,7 @@
           </div>
           <div id="umSaWrap">
             <label for="umServiceArea" class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
-            <select id="umServiceArea" class="w-full px-3 py-2 text-xs ta-input">
+            <select id="umServiceArea" class="w-full h-[38px] px-3 text-xs ta-input">
               <option value="SA PEKALONGAN">SA PEKALONGAN</option>
               <option value="SA PEMALANG">SA PEMALANG</option>
               <option value="SA TEGAL">SA TEGAL</option>
@@ -1654,7 +1886,7 @@
             <label for="umPassword" class="font-semibold ta-text-strong">Password Default</label>
             <button type="button" onclick="generateUserModalPassword()" class="text-[11px] font-semibold text-[#5d87ff] hover:underline">Generate Password</button>
           </div>
-          <input id="umPassword" type="text" placeholder="Minimal 8 karakter kuat" oninput="updateUserModalPwdStrength()" class="w-full px-3.5 py-2 text-xs font-mono ta-input" />
+          <input id="umPassword" type="text" placeholder="Minimal 8 karakter kuat" oninput="updateUserModalPwdStrength()" class="w-full h-[38px] px-3.5 text-xs font-mono ta-input" />
           <div class="flex items-center justify-between text-[11px]">
             <span class="ta-text-muted">Kekuatan</span>
             <span id="umStrengthLabel" class="font-bold ta-text-muted">-</span>
@@ -1669,24 +1901,23 @@
         </div>
 
         <div class="pt-3 border-t ta-border flex justify-end gap-2">
-          <button type="button" onclick="closeUserModal()" class="px-4 py-2 btn-secondary text-xs">Batal</button>
-          <button type="submit" id="btnSaveUser" class="px-4 py-2 btn-primary text-xs">Simpan</button>
+          <button type="button" onclick="closeUserModal()" class="h-[38px] px-4 btn-secondary text-xs">Batal</button>
+          <button type="submit" id="btnSaveUser" class="h-[38px] px-4 btn-primary text-xs">Simpan</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- SLIDE-OVER DRAWER: EDIT MANUAL -->
-  <div id="editDrawer" class="fixed inset-0 z-50 hidden">
-    <div class="absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" onclick="closeEditDrawer()"></div>
-    <div style="background-color: var(--bg-card);" class="absolute right-0 top-0 h-full w-full max-w-md border-l ta-border shadow-2xl flex flex-col">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between">
+  <div id="editDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerScTitle" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeEditDrawer()"></div>
+    <div style="background-color: var(--surface); box-shadow: var(--shadow-lg);" class="ta-drawer-panel absolute right-0 top-0 h-full w-full max-w-md border-l ta-border flex flex-col">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between shrink-0">
         <div class="min-w-0">
-          <h3 class="font-bold text-sm ta-text-strong font-mono truncate" id="drawerScTitle">Detail Order</h3>
+          <h3 class="font-bold text-[15px] ta-text-strong font-mono truncate" id="drawerScTitle">Detail Order</h3>
           <p class="text-xs ta-text-muted truncate mt-0.5" id="drawerSubTitle">Customer</p>
         </div>
-        <button type="button" onclick="closeEditDrawer()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeEditDrawer()" aria-label="Tutup detail order" class="btn-icon w-8 h-8 shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
@@ -1695,19 +1926,19 @@
 
         <div class="grid grid-cols-1 gap-3 pb-3.5 border-b ta-border">
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Status Manual</label>
+            <label for="editStatusManual" class="block font-semibold ta-text-strong mb-1.5">Status Manual</label>
             <select id="editStatusManual"></select>
           </div>
           <div id="editOgpTeamWarn" class="hidden px-3 py-2 rounded-lg tile-cyan text-[#0e88c2] text-[11px] font-medium">
             Lengkapi Tim atau Teknisi untuk order OGP.
           </div>
           <div id="editPsDateManualWrap" class="hidden">
-            <label class="block font-semibold ta-text-strong mb-1.5">Tanggal PS</label>
+            <label for="editPsDateManual" class="block font-semibold ta-text-strong mb-1.5">Tanggal PS</label>
             <div class="relative">
               <i class="fa-regular fa-clock absolute left-3 top-3 ta-text-muted text-xs pointer-events-none"></i>
               <input id="editPsDateManual" type="text" readonly placeholder="Pilih tanggal PS"
-                class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer transition" />
-              <button type="button" id="btnClearPsDateManual" onclick="clearPsDateManual()"
+                class="w-full h-[38px] pl-8 pr-8 text-xs ta-input cursor-pointer" />
+              <button type="button" id="btnClearPsDateManual" onclick="clearPsDateManual()" aria-label="Hapus tanggal PS"
                 class="hidden absolute right-2.5 top-2.5 ta-text-muted hover:text-[#fa896b] text-xs">
                 <i class="fa-solid fa-xmark"></i>
               </button>
@@ -1716,142 +1947,149 @@
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Order Type</label>
+          <label for="editCrmType" class="block font-semibold ta-text-strong mb-1.5">Order Type</label>
           <select id="editCrmType"></select>
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">ODP</label>
-          <input id="editOdp" type="text" placeholder="ODP-..." class="w-full px-3.5 py-2 ta-input transition" />
+          <label for="editOdp" class="block font-semibold ta-text-strong mb-1.5">ODP</label>
+          <input id="editOdp" type="text" placeholder="ODP-..." class="w-full h-[38px] px-3.5 ta-input" />
         </div>
 
         <div class="space-y-3">
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Tim</label>
+            <label for="editTim" class="block font-semibold ta-text-strong mb-1.5">Tim</label>
             <select id="editTim"></select>
             <div id="editTeamRosterWarn" class="hidden mt-1.5 px-3 py-2 rounded-lg tile-amber text-[#d98a00] text-[11px] font-medium">
               <span></span>
             </div>
           </div>
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
+            <label for="editTeknisi" class="block font-semibold ta-text-strong mb-1.5">Teknisi</label>
             <select id="editTeknisi"></select>
           </div>
         </div>
 
         <div class="pt-2 border-t ta-border">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="font-semibold ta-text-strong">Kendala</label>
+            <label for="editKendalaSub" class="font-semibold ta-text-strong">Kendala</label>
             <span id="drawerKendalaCatBadge" class="hidden px-2 py-0.5 rounded-md text-[10px] font-bold tile-amber text-[#d98a00]"></span>
           </div>
           <select id="editKendalaSub" placeholder="Pilih kendala"></select>
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Keterangan</label>
-          <input id="editKeterangan" type="text" placeholder="Keterangan..." class="w-full px-3.5 py-2 ta-input transition" />
+          <label for="editKeterangan" class="block font-semibold ta-text-strong mb-1.5">Keterangan</label>
+          <input id="editKeterangan" type="text" placeholder="Keterangan..." class="w-full h-[38px] px-3.5 ta-input" />
         </div>
 
         <div>
-          <label class="block font-semibold ta-text-strong mb-1.5">Catatan</label>
-          <textarea id="editKendala" rows="3" placeholder="Catatan tambahan..." class="w-full px-3.5 py-2 ta-input transition"></textarea>
+          <label for="editKendala" class="block font-semibold ta-text-strong mb-1.5">Catatan</label>
+          <textarea id="editKendala" rows="3" placeholder="Catatan tambahan..." class="w-full px-3.5 py-2.5 ta-input"></textarea>
         </div>
       </div>
 
-      <div class="px-6 py-3.5 border-t ta-border ta-subtle flex justify-end gap-2">
-        <button type="button" onclick="closeEditDrawer()" class="px-4 py-2 btn-secondary text-xs">Tutup</button>
-        <button type="button" id="btnSaveOrderManual" onclick="saveManualUpdate()" class="can-manage px-4 py-2 btn-primary text-xs">Simpan</button>
+      <div class="px-6 py-3.5 border-t ta-border ta-subtle flex justify-end gap-2 shrink-0">
+        <button type="button" onclick="closeEditDrawer()" class="h-[38px] px-4 btn-secondary text-xs">Tutup</button>
+        <button type="button" id="btnSaveOrderManual" onclick="saveManualUpdate()" class="can-manage h-[38px] px-4 btn-primary text-xs">Simpan</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL TAMBAH / EDIT TIM -->
-  <div id="teamModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+  <div id="teamModal" role="dialog" aria-modal="true" aria-labelledby="teamModalTitle" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeTeamModal()"></div>
-    <div class="relative ta-card w-full max-w-md z-10 flex flex-col max-h-[90vh]">
+    <div class="relative ta-card ta-modal-panel w-full max-w-md z-10 flex flex-col max-h-[90vh] rounded-2xl" style="box-shadow: var(--shadow-lg);">
       <div class="px-6 py-4 border-b ta-border flex items-center justify-between shrink-0">
-        <h3 id="teamModalTitle" class="font-bold text-sm ta-text-strong">Tambah Tim</h3>
-        <button type="button" onclick="closeTeamModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark"></i>
+        <h3 id="teamModalTitle" class="font-bold text-[15px] ta-text-strong">Tambah Tim</h3>
+        <button type="button" onclick="closeTeamModal()" aria-label="Tutup modal tim" class="btn-icon w-8 h-8">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
       <form id="teamForm" onsubmit="event.preventDefault(); saveTeamModal();" class="flex flex-col flex-1 min-h-0">
         <div class="p-6 space-y-4 text-xs overflow-y-auto flex-1">
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Nama Tim</label>
+            <label for="tmNama" class="block font-semibold ta-text-strong mb-1.5">Nama Tim</label>
             <input id="tmNama" type="text" required placeholder="TIM TEG 01"
-              class="w-full px-3.5 py-2 text-xs ta-input uppercase transition" />
+              class="w-full h-[38px] px-3.5 text-xs ta-input uppercase" />
           </div>
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
+            <label for="tmArea" class="block font-semibold ta-text-strong mb-1.5">Service Area</label>
             <select id="tmArea"></select>
           </div>
           <div>
-            <label class="block font-semibold ta-text-strong mb-1.5">Mitra</label>
+            <label for="tmMitra" class="block font-semibold ta-text-strong mb-1.5">Mitra</label>
             <input id="tmMitra" type="text" placeholder="TA / PT ..."
-              class="w-full px-3.5 py-2 text-xs ta-input transition" />
+              class="w-full h-[38px] px-3.5 text-xs ta-input" />
           </div>
           <div class="pt-3 border-t ta-border space-y-3">
             <div>
-              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 1 (Leader)</label>
+              <label for="tmM1" class="block font-semibold ta-text-strong mb-1.5">Teknisi 1 (Leader)</label>
               <select id="tmM1"></select>
             </div>
             <div>
-              <label class="block font-semibold ta-text-strong mb-1.5">Teknisi 2 (Opsional)</label>
+              <label for="tmM2" class="block font-semibold ta-text-strong mb-1.5">Teknisi 2 (Opsional)</label>
               <select id="tmM2"></select>
             </div>
           </div>
         </div>
 
-        <div id="teamModalFooter" class="px-6 py-3.5 border-t ta-border ta-subtle rounded-b-xl flex justify-end gap-2 shrink-0">
-          <button type="button" onclick="closeTeamModal()" class="px-4 py-2 btn-secondary text-xs">Batal</button>
-          <button type="submit" id="btnSaveTeam" class="px-4 py-2 btn-primary text-xs">Simpan</button>
+        <div id="teamModalFooter" class="px-6 py-3.5 border-t ta-border ta-subtle rounded-b-2xl flex justify-end gap-2 shrink-0">
+          <button type="button" onclick="closeTeamModal()" class="h-[38px] px-4 btn-secondary text-xs">Batal</button>
+          <button type="submit" id="btnSaveTeam" class="h-[38px] px-4 btn-primary text-xs">Simpan</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL UPLOAD FFG -->
-  <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-    <div class="ta-card w-full max-w-lg p-6 space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b ta-border">
-        <h3 class="text-sm font-bold ta-text-strong">Impor Data FFG</h3>
-        <button type="button" onclick="closeFfgUploadModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+  <div id="modalUploadFfg" role="dialog" aria-modal="true" aria-labelledby="uploadFfgHeading" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+    <div class="ta-card ta-modal-panel w-full max-w-lg rounded-2xl overflow-hidden" style="box-shadow: var(--shadow-lg);">
+      <div class="px-6 py-4 border-b ta-border flex items-center justify-between">
+        <h3 id="uploadFfgHeading" class="text-[15px] font-bold ta-text-strong">Impor Data FFG</h3>
+        <button type="button" onclick="closeFfgUploadModal()" aria-label="Tutup modal impor FFG" class="btn-icon w-8 h-8">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
       </div>
-      <p class="text-xs ta-text-muted">Unggah file Excel dengan sheet <b>TSEL-FFG</b> dan <b>TSEL-FFGNC</b>.</p>
-      <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs border ta-border rounded-lg p-2.5 ta-subtle" />
-      <div id="ffgUploadStatus" class="hidden text-xs rounded-lg p-3 ta-subtle ta-text-strong"></div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button type="button" onclick="closeFfgUploadModal()" class="px-4 py-2 btn-secondary text-xs">Tutup</button>
-        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="px-4 py-2 btn-primary text-xs">Impor</button>
+      <div class="p-6 space-y-4">
+        <p class="text-xs ta-text-muted">Unggah file Excel (<code class="font-mono">.xlsx</code> / <code class="font-mono">.xls</code>) yang memuat sheet <b class="ta-text-strong">TSEL-FFG</b> dan <b class="ta-text-strong">TSEL-FFGNC</b>.</p>
+        <label for="ffgFileInput" class="block rounded-xl border-2 border-dashed ta-border ta-subtle p-5 text-center cursor-pointer hover:border-[#5d87ff] transition">
+          <div class="w-10 h-10 mx-auto rounded-xl tile-blue text-[#5d87ff] flex items-center justify-center mb-2">
+            <i class="fa-solid fa-cloud-arrow-up text-sm"></i>
+          </div>
+          <div class="text-xs font-semibold ta-text-strong mb-2">Pilih File Excel FFG</div>
+          <input id="ffgFileInput" type="file" accept=".xlsx,.xls" class="block w-full text-xs ta-text-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#5d87ff] file:text-white hover:file:bg-[#4570ea] cursor-pointer" />
+        </label>
+        <div id="ffgUploadStatus" class="hidden text-xs rounded-xl border ta-border p-3 ta-subtle ta-text-strong"></div>
+      </div>
+      <div class="px-6 py-3.5 border-t ta-border ta-subtle flex justify-end gap-2">
+        <button type="button" onclick="closeFfgUploadModal()" class="h-[38px] px-4 btn-secondary text-xs">Tutup</button>
+        <button type="button" id="btnProcessFfgUpload" onclick="processFfgExcelUpload()" class="h-[38px] px-4 btn-primary text-xs">Impor</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL DETAIL RINGKASAN SERVICE AREA -->
-  <div id="modalSaSummaryDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div id="modalSaSummaryDetail" role="dialog" aria-modal="true" aria-labelledby="saModalTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeSaSummaryModal()"></div>
-    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="relative ta-card ta-modal-panel w-full max-w-5xl max-h-[88vh] flex flex-col z-10 overflow-hidden rounded-2xl" style="box-shadow: var(--shadow-lg);">
+      <div class="px-5 sm:px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="saModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail Order</h3>
+            <h3 id="saModalTitle" class="text-[15px] font-bold ta-text-strong truncate">Detail Order</h3>
             <span id="saModalMetricBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"></span>
           </div>
-          <p id="saModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+          <p id="saModalSubtitle" class="text-[11.5px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeSaSummaryModal()" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeSaSummaryModal()" aria-label="Tutup detail ringkasan" class="btn-icon w-8 h-8 shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
-      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div id="saModalChips" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-          <input id="saModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderSaSummaryModalTable()"
-            class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
+          <input id="saModalSearch" type="text" aria-label="Cari detail order" placeholder="Cari SC, WO, STO, Tim..." oninput="renderSaSummaryModalTable()"
+            class="w-full h-[36px] pl-8 pr-3 text-xs ta-input" />
         </div>
       </div>
 
@@ -1873,35 +2111,34 @@
         </table>
       </div>
 
-      <div class="px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11.5px] shrink-0">
         <span id="saModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 order</span>
       </div>
     </div>
   </div>
 
-  <!-- MODAL DETAIL PARETO KENDALA -->
-  <div id="modalParetoDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div id="modalParetoDetail" role="dialog" aria-modal="true" aria-labelledby="paretoModalTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeParetoDetailModal()"></div>
-    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="relative ta-card ta-modal-panel w-full max-w-5xl max-h-[88vh] flex flex-col z-10 overflow-hidden rounded-2xl" style="box-shadow: var(--shadow-lg);">
+      <div class="px-5 sm:px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="paretoModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail Kendala</h3>
+            <h3 id="paretoModalTitle" class="text-[15px] font-bold ta-text-strong truncate">Detail Kendala</h3>
             <span id="paretoModalBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider"></span>
           </div>
-          <p id="paretoModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+          <p id="paretoModalSubtitle" class="text-[11.5px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeParetoDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeParetoDetailModal()" aria-label="Tutup detail kendala" class="btn-icon w-8 h-8 shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
-      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <span id="paretoModalCountInfo" class="text-[11px] font-semibold ta-text-muted tabular-nums">0 order</span>
+      <div class="px-5 sm:px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <span id="paretoModalCountInfo" class="text-[11.5px] font-semibold ta-text-muted tabular-nums">0 order</span>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-          <input id="paretoModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderParetoDetailModalTable()"
-            class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
+          <input id="paretoModalSearch" type="text" aria-label="Cari detail kendala" placeholder="Cari SC, WO, STO, Tim..." oninput="renderParetoDetailModalTable()"
+            class="w-full h-[36px] pl-8 pr-3 text-xs ta-input" />
         </div>
       </div>
 
@@ -1925,29 +2162,28 @@
     </div>
   </div>
 
-  <!-- MODAL DETAIL PS / RE HARIAN -->
-  <div id="modalPsReDailyDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div id="modalPsReDailyDetail" role="dialog" aria-modal="true" aria-labelledby="psReModalTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closePsReDailyModal()"></div>
-    <div class="relative ta-card w-full max-w-5xl max-h-[86vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="relative ta-card ta-modal-panel w-full max-w-5xl max-h-[88vh] flex flex-col z-10 overflow-hidden rounded-2xl" style="box-shadow: var(--shadow-lg);">
+      <div class="px-5 sm:px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="psReModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail PS / RE</h3>
+            <h3 id="psReModalTitle" class="text-[15px] font-bold ta-text-strong truncate">Detail PS / RE</h3>
             <span id="psReModalPctBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums"></span>
           </div>
-          <p id="psReModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+          <p id="psReModalSubtitle" class="text-[11.5px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closePsReDailyModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closePsReDailyModal()" aria-label="Tutup detail PS RE" class="btn-icon w-8 h-8 shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
-      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div id="psReModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
         <div class="relative w-full sm:w-64">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-          <input id="psReModalSearch" type="text" placeholder="Cari SC, WO, STO, Tim..." oninput="renderPsReDailyModalTable()"
-            class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
+          <input id="psReModalSearch" type="text" aria-label="Cari detail PS RE" placeholder="Cari SC, WO, STO, Tim..." oninput="renderPsReDailyModalTable()"
+            class="w-full h-[36px] pl-8 pr-3 text-xs ta-input" />
         </div>
       </div>
 
@@ -1968,30 +2204,29 @@
         </table>
       </div>
 
-      <div class="px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11.5px] shrink-0">
         <span id="psReModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 order</span>
       </div>
     </div>
   </div>
 
-  <!-- MODAL DETAIL KPI PROVISIONING -->
-  <div id="modalKpiDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+  <div id="modalKpiDetail" role="dialog" aria-modal="true" aria-labelledby="kpiModalTitle" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
     <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onclick="closeKpiDetailModal()"></div>
-    <div class="relative ta-card w-full max-w-6xl max-h-[88vh] flex flex-col z-10 overflow-hidden">
-      <div class="px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
+    <div class="relative ta-card ta-modal-panel w-full max-w-6xl max-h-[88vh] flex flex-col z-10 overflow-hidden rounded-2xl" style="box-shadow: var(--shadow-lg);">
+      <div class="px-5 sm:px-6 py-4 border-b ta-border flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <h3 id="kpiModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail KPI Provisioning</h3>
+            <h3 id="kpiModalTitle" class="text-[15px] font-bold ta-text-strong truncate">Detail KPI Provisioning</h3>
             <span id="kpiModalBadge" class="px-2.5 py-0.5 rounded-md text-[10px] font-bold border tabular-nums"></span>
           </div>
-          <p id="kpiModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+          <p id="kpiModalSubtitle" class="text-[11.5px] ta-text-muted mt-0.5 truncate">-</p>
         </div>
-        <button type="button" onclick="closeKpiDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg ta-text-muted hover:bg-[#ecf2ff] hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeKpiDetailModal()" aria-label="Tutup detail KPI" class="btn-icon w-8 h-8 shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
 
-      <div class="px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div class="flex flex-wrap items-center gap-2">
           <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
           <div id="kpiModalPeriodWrap" class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold shrink-0" role="group" aria-label="Pilih periode data KPI">
@@ -2004,11 +2239,11 @@
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <div class="relative flex-1 sm:flex-none sm:w-60">
             <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-[11px] pointer-events-none"></i>
-            <input id="kpiModalSearch" type="text" placeholder="Cari SC, Order ID, STO, Tim..." oninput="renderKpiDetailModalTable()"
-              class="w-full pl-8 pr-3 py-1.5 text-xs ta-input transition" />
+            <input id="kpiModalSearch" type="text" aria-label="Cari data crosscheck KPI" placeholder="Cari SC, Order ID, STO, Tim..." oninput="renderKpiDetailModalTable()"
+              class="w-full h-[36px] pl-8 pr-3 text-xs ta-input" />
           </div>
           <button type="button" id="btnKpiModalExport" onclick="exportKpiDetailModalExcel()" title="Unduh Excel data crosscheck"
-            class="can-download px-3.5 py-1.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
+            class="can-download h-[36px] px-3.5 btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
             <i class="fa-solid fa-file-excel text-[11px] text-[#0fa98c]"></i>
             <span id="kpiModalExportLabel">Unduh Excel</span>
           </button>
@@ -2022,13 +2257,13 @@
         </table>
       </div>
 
-      <div class="px-6 py-3 border-t ta-border ta-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+      <div class="px-5 sm:px-6 py-3 border-t ta-border ta-subtle flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
         <span id="kpiModalFooterInfo" class="ta-text-muted font-medium tabular-nums">0 data</span>
       </div>
     </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=78"></script>
+  <script src="app.js?v=79"></script>
 </body>
 </html>

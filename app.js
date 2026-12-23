@@ -202,6 +202,55 @@ function esc(val) {
     .replace(/'/g, '&#39;');
 }
 
+function renderTableSkeletonHtml(colCount, rowCount = 5) {
+  const widths = ['w-3/4', 'w-5/6', 'w-2/3', 'w-4/5', 'w-1/2'];
+  let rows = '';
+  for (let r = 0; r < rowCount; r++) {
+    let cells = '';
+    for (let c = 0; c < colCount; c++) {
+      const w = c === 0 ? 'w-5 mx-auto' : widths[(r + c) % widths.length];
+      cells += `<td class="py-3.5 px-3"><span class="ta-skel ${w}"></span></td>`;
+    }
+    rows += `<tr>${cells}</tr>`;
+  }
+  return rows;
+}
+
+function renderTableEmptyHtml(colCount, title = 'Tidak ada data', subtitle = 'Ubah filter atau kata kunci pencarian untuk melihat hasil lainnya.', icon = 'fa-inbox') {
+  return `<tr><td colspan="${colCount}" class="py-12 px-4 text-center">
+    <div class="w-11 h-11 mx-auto rounded-2xl ta-subtle border ta-border flex items-center justify-center ta-text-muted mb-3">
+      <i class="fa-solid ${icon} text-sm"></i>
+    </div>
+    <div class="text-xs font-bold ta-text-strong">${esc(title)}</div>
+    ${subtitle ? `<div class="text-[11px] ta-text-muted mt-1 max-w-sm mx-auto">${esc(subtitle)}</div>` : ''}
+  </td></tr>`;
+}
+
+function renderTableErrorHtml(colCount, message, retryExpr = '') {
+  const retryBtn = retryExpr
+    ? `<button type="button" onclick="${retryExpr}" class="mt-3 px-3.5 py-1.5 btn-secondary text-xs inline-flex items-center gap-1.5"><i class="fa-solid fa-rotate-right text-[10px]"></i><span>Coba Lagi</span></button>`
+    : '';
+  return `<tr><td colspan="${colCount}" class="py-12 px-4 text-center">
+    <div class="w-11 h-11 mx-auto rounded-2xl tile-red text-[#fa896b] flex items-center justify-center mb-3">
+      <i class="fa-solid fa-circle-exclamation text-sm"></i>
+    </div>
+    <div class="text-xs font-bold ta-text-strong">Gagal Memuat Data</div>
+    <div class="text-[11px] text-rose-500 mt-1 max-w-md mx-auto">${esc(message || 'Terjadi kesalahan.')}</div>
+    ${retryBtn}
+  </td></tr>`;
+}
+
+function getChartThemeTokens() {
+  const dark = isDarkMode();
+  return {
+    dark,
+    gridColor: dark ? '#2a3950' : '#e5eaf2',
+    foreColor: dark ? '#8494ac' : '#596579',
+    textStrong: dark ? '#edf2fa' : '#172033',
+    surface: dark ? '#172235' : '#ffffff'
+  };
+}
+
 function getKendalaCategory(sub) {
   if (!sub) return null;
   const found = KENDALA_GROUPS.find(g => g.items.includes(sub));
@@ -742,6 +791,7 @@ function syncAllSearchClearBtns() {
   onSearchInputChanged('taSearch', 'btnClearTaSearch');
   onSearchInputChanged('rosterSearch', 'btnClearRosterSearch');
   onSearchInputChanged('mapSearch', 'btnClearMapSearch');
+  onSearchInputChanged('tekSearch', 'btnClearTekSearch');
 }
 
 function clearSearchField(inputId) {
@@ -762,6 +812,9 @@ function clearSearchField(inputId) {
   } else if (inputId === 'mapSearch') {
     onSearchInputChanged('mapSearch', 'btnClearMapSearch');
     renderTeamMappingTable();
+  } else if (inputId === 'tekSearch') {
+    onSearchInputChanged('tekSearch', 'btnClearTekSearch');
+    renderTeknisiTable();
   }
 }
 
@@ -1229,6 +1282,7 @@ function isDarkMode() { return document.documentElement.classList.contains('dark
 function toggleSidebarCollapse() {
   const isCollapsed = document.getElementById('sidebar').classList.toggle('sidebar-collapsed');
   localStorage.setItem('sidebar_collapsed', isCollapsed ? '1' : '0');
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 240);
 }
 function restoreSidebarState() {
   if (localStorage.getItem('sidebar_collapsed') === '1') {
@@ -1927,11 +1981,13 @@ async function handleLogin(e) {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
   const btn = document.getElementById('btnLoginSubmit');
-  btn.disabled = true; btn.textContent = 'Memverifikasi...';
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i><span>Memverifikasi...</span>';
 
   lastLoginPasswordAttempt = password;
   const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
-  btn.disabled = false; btn.textContent = 'Masuk';
+  btn.disabled = false;
+  btn.innerHTML = '<span>Masuk ke Dashboard</span>';
 
   if (error) {
     lastLoginPasswordAttempt = '';
@@ -2290,6 +2346,10 @@ async function loadInitialData(options = {}) {
   const preserveView = options.preserveView !== false && periodeInitialized;
   const silent = Boolean(options.silent);
   const snap = preserveView ? snapshotFilters() : null;
+  if (!silent && allOrders.length === 0) {
+    const ob = document.getElementById('orderTableBody');
+    if (ob) ob.innerHTML = renderTableSkeletonHtml(12, 6);
+  }
   try {
     const data = await gasGet(`dashboard&date=${encodeURIComponent(getTodayYMD())}`);
     currentUserProfile = data.user || currentUserProfile;
@@ -3319,7 +3379,7 @@ function renderTeamAnalysis() {
   const tfoot = document.getElementById('teamAnalysisFoot');
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="14" class="py-10 text-center ta-text-muted">${allTeams.length === 0 ? 'Belum ada tim. Buat di menu Tim & Roster.' : 'Tidak ada data.'}</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(14, allTeams.length === 0 ? 'Belum ada tim terdaftar' : 'Tidak ada data performa tim', allTeams.length === 0 ? 'Buat komposisi tim di menu Tim & Roster terlebih dahulu.' : 'Ubah periode atau filter untuk menampilkan data.', 'fa-people-group');
   } else {
     tbody.innerHTML = rows.map((r, i) => {
       const membersStr = r.members.length > 0 ? r.members.map(esc).join(' • ') : '<span class="opacity-50">—</span>';
@@ -3497,9 +3557,7 @@ function drilldownTeam(encodedTeam, statusVal) {
 
 function renderTeamChart(topRows) {
   if (typeof ApexCharts === 'undefined') return;
-  const dark = isDarkMode();
-  const gridColor = dark ? '#2d384e' : '#e5eaef';
-  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+  const { dark, gridColor, foreColor } = getChartThemeTokens();
 
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 34 + 60);
@@ -3690,7 +3748,7 @@ function renderTeknisiAnalysis(start, end) {
   if (!tbody) return;
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(8, 'Tidak ada data teknisi', 'Ubah periode atau kata kunci pencarian.', 'fa-user-gear');
   } else {
     tbody.innerHTML = rows.map((r, i) => {
       const bantuNotes = Array.from(r.bantuTeams.entries()).map(([tName, info]) => {
@@ -3767,9 +3825,7 @@ function renderTeknisiAnalysis(start, end) {
 
 function renderTeknisiChart(topRows) {
   if (typeof ApexCharts === 'undefined') return;
-  const dark = isDarkMode();
-  const gridColor = dark ? '#2d384e' : '#e5eaef';
-  const foreColor = dark ? '#94a3b8' : '#5a6a85';
+  const { dark, gridColor, foreColor } = getChartThemeTokens();
 
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 32 + 60);
@@ -4098,7 +4154,7 @@ function renderRosterTable() {
 
   tbody.innerHTML = rowsHtml.length > 0
     ? rowsHtml.join('')
-    : `<tr><td colspan="5" class="py-10 text-center ta-text-muted">Belum ada data teknisi / tim.</td></tr>`;
+    : renderTableEmptyHtml(5, 'Belum ada data roster', 'Tambahkan tim dan teknisi atau ubah filter pencarian.', 'fa-clipboard-user');
 }
 
 function renderTeamMappingTable() {
@@ -4118,7 +4174,7 @@ function renderTeamMappingTable() {
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center ta-text-muted">Belum ada tim.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(9, 'Belum ada mapping tim', 'Buat tim baru melalui tombol Tambah Tim atau ubah filter.', 'fa-diagram-project');
     return;
   }
 
@@ -4395,10 +4451,7 @@ function renderOverviewAnalytics() {
   document.getElementById('ovPsBadge').textContent = psOrders.length;
   document.getElementById('ovKendalaBadge').textContent = globalPareto.totalKendalaOrders;
 
-  const dark = isDarkMode();
-  const gridColor = dark ? '#2d384e' : '#e5eaef';
-  const foreColor = dark ? '#94a3b8' : '#5a6a85';
-  const donutStroke = dark ? '#1f2737' : '#ffffff';
+  const { dark, gridColor, foreColor, surface: donutStroke } = getChartThemeTokens();
   const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
@@ -4663,7 +4716,7 @@ function renderTable() {
 
   const tbody = document.getElementById('orderTableBody');
   if (slice.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(12, 'Tidak ada order yang sesuai', 'Ubah periode, kategori transaksi, atau reset filter untuk melihat seluruh order.', 'fa-table-list');
   } else {
     tbody.innerHTML = slice.map((o, idx) => {
       const wos = Array.isArray(o.workorders) ? [...o.workorders].sort(compareWoAsc) : [];
@@ -4838,7 +4891,7 @@ function openEditDrawer(sc) {
       if (h.keterangan) metaParts.push(`<span class="italic">"${esc(h.keterangan)}"</span>`);
       return `<div class="relative pl-4 pb-2 last:pb-0">
         ${!isLast ? '<span class="absolute left-[4.5px] top-2.5 bottom-0 w-px bg-slate-300 dark:bg-slate-600"></span>' : ''}
-        <span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full ${dotColor} ring-2 ring-white dark:ring-[#1f2737]"></span>
+        <span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full ${dotColor} ring-2 ring-[var(--surface)]"></span>
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="font-mono text-[10px] font-bold ta-text-muted">${tglLabel}</span>
           <span class="font-bold ta-text-strong">${esc(tName)}</span>
@@ -5012,6 +5065,14 @@ function switchView(view) {
     teknisi: 'Teknisi',
     users: 'Manajemen User'
   };
+  const descs = {
+    orders: 'Pantau status aktivasi, prioritas SLA, kendala lapangan, dan prognosa PS harian.',
+    teamAnalysis: 'Evaluasi produktivitas, conversion rate, dan pembobotan PS per tim maupun teknisi.',
+    overview: 'Ringkasan Service Area, KPI Provisioning, tren PS/RE harian, dan pareto kendala.',
+    teamRoster: 'Kelola daftar kehadiran harian dan pemetaan komposisi tim lapangan.',
+    teknisi: 'Kelola master data teknisi, NIK, Service Area, dan status keaktifan.',
+    users: 'Kelola akun pengguna, role akses, batas Service Area, dan keamanan password.'
+  };
 
   Object.entries(views).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== view));
   Object.entries(navs).forEach(([k, id]) => {
@@ -5021,8 +5082,8 @@ function switchView(view) {
     const hiddenCls = isAdminNav && !isAdminUser() ? ' hidden' : '';
     const extraPrefix = isAdminNav ? 'admin-strict-only ' : '';
     btn.className = k === view
-      ? `${extraPrefix}nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer${hiddenCls}`
-      : `${extraPrefix}nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-xs cursor-pointer${hiddenCls}`;
+      ? `${extraPrefix}nav-btn nav-btn-active w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer${hiddenCls}`
+      : `${extraPrefix}nav-btn nav-btn-idle w-full flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer${hiddenCls}`;
   });
 
   const viewTitle = titles[view] || 'KAWAL';
@@ -5031,6 +5092,8 @@ function switchView(view) {
   if (bTitle) bTitle.textContent = viewTitle;
   const bCrumb = document.getElementById('pageBreadcrumb');
   if (bCrumb) bCrumb.textContent = viewTitle;
+  const bDesc = document.getElementById('pageBannerDesc');
+  if (bDesc) bDesc.textContent = descs[view] || '';
   toggleMobileSidebar(false);
 
   if (view === 'orders') { updateSummaryAndTabCounts(); renderTable(); }
@@ -5045,9 +5108,24 @@ function switchView(view) {
 function renderTeknisiTable() {
   const canEdit = canManageData();
   const tbody = document.getElementById('teknisiTableBody');
-  const list = getScopedTeknisi();
+  const baseList = getScopedTeknisi();
+  const q = (document.getElementById('tekSearch')?.value || '').trim().toLowerCase();
+  const list = q ? baseList.filter(t => {
+    const tim = getTeamByTeknisiId(t.id);
+    const hay = `${t.nik || ''} ${t.nama || ''} ${getTeknisiSA(t)} ${tim?.nama_tim || ''}`.toLowerCase();
+    return hay.includes(q);
+  }) : baseList;
+
+  const badge = document.getElementById('tekCountBadge');
+  if (badge) badge.textContent = String(list.length);
+
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="${canEdit ? 7 : 6}" class="py-10 text-center ta-text-muted">Belum ada data teknisi.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(
+      canEdit ? 7 : 6,
+      q ? 'Teknisi tidak ditemukan' : 'Belum ada data teknisi',
+      q ? 'Coba kata kunci NIK, nama, atau tim yang berbeda.' : 'Tambahkan teknisi baru melalui tombol Tambah Teknisi.',
+      'fa-users-gear'
+    );
     return;
   }
   tbody.innerHTML = list.map((t, i) => {
@@ -5729,7 +5807,7 @@ function renderSaSummaryModalTable() {
   if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(8, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
     return;
   }
 
@@ -6571,7 +6649,7 @@ function renderKpiDetailModalTable() {
       <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
     </tr>`;
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      tbody.innerHTML = renderTableEmptyHtml(8, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
       return;
     }
     tbody.innerHTML = filtered.map((item, idx) => {
@@ -6620,7 +6698,7 @@ function renderKpiDetailModalTable() {
       <th class="py-2.5 px-3 min-w-[200px]">Tiket GGN (&lt;90 Hari)</th>
     </tr>`;
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      tbody.innerHTML = renderTableEmptyHtml(7, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
       return;
     }
     tbody.innerHTML = filtered.map((item, idx) => {
@@ -6675,7 +6753,7 @@ function renderKpiDetailModalTable() {
       <th class="py-2.5 px-3 min-w-[210px]">Headline / Solusi</th>
     </tr>`;
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      tbody.innerHTML = renderTableEmptyHtml(7, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
       return;
     }
     tbody.innerHTML = filtered.map((item, idx) => {
@@ -6724,7 +6802,7 @@ function renderKpiDetailModalTable() {
     <th class="py-2.5 px-3 min-w-[185px]">Kendala / Catatan</th>
   </tr>`;
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(7, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
     return;
   }
   tbody.innerHTML = filtered.map((item, idx) => {
@@ -7046,10 +7124,7 @@ function renderPsReDailyChartV40() {
   const yMin = allNumeric.length ? Math.max(0, Math.floor((minVal - 10) / 10) * 10) : 0;
   const yMax = allNumeric.length ? Math.ceil((maxVal + 10) / 10) * 10 : 100;
 
-  const dark = isDarkMode();
-  const gridColor = dark ? '#2d384e' : '#e5eaef';
-  const foreColor = dark ? '#94a3b8' : '#5a6a85';
-  const branchColor = dark ? '#f8fafc' : '#111c2d';
+  const { dark, gridColor, foreColor, textStrong: branchColor } = getChartThemeTokens();
   const colors = [branchColor, '#5d87ff', '#f59e0b', '#10b981', '#8b5cf6'];
   const monthShort = monthName.slice(0, 3);
 
@@ -7086,7 +7161,7 @@ function renderPsReDailyChartV40() {
     markers: {
       size: [3.5, 0, 0, 0, 0],
       strokeWidth: 1.5,
-      strokeColors: dark ? '#1f2737' : '#ffffff',
+      strokeColors: dark ? '#172235' : '#ffffff',
       hover: { size: 5 }
     },
     dataLabels: { enabled: false },
@@ -7603,7 +7678,7 @@ function renderPsReDailyModalTable() {
   if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${baseRows.length} order`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(7, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
     return;
   }
 
@@ -8072,7 +8147,7 @@ function renderParetoDetailModalTable() {
   if (info) info.textContent = `Menampilkan ${filtered.length} dari ${rows.length} order`;
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    tbody.innerHTML = renderTableEmptyHtml(8, 'Tidak ada data ditemukan', 'Coba hapus kata kunci pencarian atau pilih tab lain.');
     return;
   }
 
@@ -8505,14 +8580,14 @@ async function handleForcePasswordSubmit(e) {
 async function loadManagedUsers() {
   if (!isAdminUser()) return;
   const tbody = document.getElementById('usersTableBody');
-  if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center ta-text-muted">Memuat daftar user...</td></tr>';
+  if (tbody) tbody.innerHTML = renderTableSkeletonHtml(8, 5);
   try {
     const { data, error } = await sbClient.rpc('admin_list_users');
     if (error) throw error;
     allManagedUsers = Array.isArray(data) ? data : [];
     renderUsersTable();
   } catch (err) {
-    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-rose-600 dark:text-rose-400">Gagal memuat user: ${esc(err.message)}</td></tr>`;
+    if (tbody) tbody.innerHTML = renderTableErrorHtml(8, err.message, 'loadManagedUsers()');
   }
 }
 
@@ -8543,7 +8618,7 @@ function renderUsersTable() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada user.</td></tr>';
+    tbody.innerHTML = renderTableEmptyHtml(8, 'Tidak ada user ditemukan', 'Ubah filter role atau kata kunci pencarian.', 'fa-user-shield');
     return;
   }
 
@@ -8983,14 +9058,14 @@ function renderOnlineUsersHeader() {
     const roleTxt = u.role === 'service_area' && u.service_area ? u.service_area : String(u.role || 'viewer').toUpperCase();
     const tip = `${u.full_name}${u.id === selfId ? ' (Anda)' : ''} • ${roleTxt}`;
     return `<span title="${esc(tip)}" style="background:${st.bg};color:${st.fg};"
-      class="relative inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ring-2 ring-white dark:ring-[#1c2536] select-none shrink-0">
+      class="relative inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ring-2 ring-[var(--surface)] select-none shrink-0">
       ${esc(initials)}
-      <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#13deb9] ring-[1.5px] ring-white dark:ring-[#1c2536]"></span>
+      <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#13deb9] ring-[1.5px] ring-[var(--surface)]"></span>
     </span>`;
   });
 
   if (overflow > 0) {
-    avatarItems.push(`<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ta-subtle ta-text-strong ring-2 ring-white dark:ring-[#1c2536] shrink-0">+${overflow}</span>`);
+    avatarItems.push(`<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold ta-subtle ta-text-strong ring-2 ring-[var(--surface)] shrink-0">+${overflow}</span>`);
   }
   stackEl.innerHTML = avatarItems.join('');
 
@@ -9007,7 +9082,7 @@ function renderOnlineUsersHeader() {
           <span style="background:${st.bg};color:${st.fg};"
             class="relative inline-flex items-center justify-center w-8 h-8 rounded-full text-[11px] font-bold shrink-0">
             ${esc(initials)}
-            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#13deb9] ring-2 ring-white dark:ring-[#20293a]"></span>
+            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#13deb9] ring-2 ring-[var(--surface)]"></span>
           </span>
           <div class="min-w-0 flex-1">
             <div class="text-xs font-bold ta-text-strong truncate flex items-center gap-1.5">
