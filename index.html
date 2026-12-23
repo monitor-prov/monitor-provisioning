@@ -1768,7 +1768,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=68"></script>
+<script src="app.js?v=69"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1930,6 +1930,53 @@
 
       <div class="px-5 py-2.5 border-t ta-border ta-subtle flex items-center justify-between gap-2 text-[11px] shrink-0">
         <span id="psReModalFooterInfo" class="ta-text-muted tabular-nums">0 order</span>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Modal Detail KPI Provisioning (Crosscheck & Unduh Excel) -->
+  <div id="modalKpiDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/55 backdrop-blur-[1px]" onclick="closeKpiDetailModal()"></div>
+    <div class="relative ta-card w-full max-w-6xl max-h-[88vh] flex flex-col z-10 overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b ta-border flex items-center justify-between gap-3 ta-subtle shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="kpiModalTitle" class="text-sm font-bold ta-text-strong truncate">Detail KPI Provisioning</h3>
+            <span id="kpiModalBadge" class="px-2 py-0.5 rounded-md text-[10px] font-bold border tabular-nums"></span>
+          </div>
+          <p id="kpiModalSubtitle" class="text-[11px] ta-text-muted mt-0.5 truncate">-</p>
+        </div>
+        <button type="button" onclick="closeKpiDetailModal()" aria-label="Tutup" class="w-8 h-8 rounded-lg hover:bg-[#5d87ff]/15 ta-text-muted hover:text-[#5d87ff] flex items-center justify-center transition shrink-0">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div class="relative flex-1 sm:flex-none sm:w-64">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
+            <input id="kpiModalSearch" type="text" placeholder="Cari SC, Order ID, STO, Tim..." oninput="renderKpiDetailModalTable()"
+              class="w-full pl-8 pr-3 py-1.5 text-xs ta-input rounded-lg transition" />
+          </div>
+          <button type="button" onclick="exportKpiDetailModalExcel()" title="Unduh Excel data crosscheck"
+            class="px-3 py-1.5 rounded-lg border ta-border ta-subtle hover:border-[#13deb9] hover:text-[#0fa98c] ta-text-strong text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer">
+            <i class="fa-solid fa-download text-[11px] text-[#0fa98c]"></i>
+            <span>Unduh Excel</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-auto flex-1">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead id="kpiModalTableHead" class="sticky top-0 z-10 ta-subtle border-b ta-border ta-text-muted text-[10px] uppercase tracking-wider font-semibold"></thead>
+          <tbody id="kpiModalTableBody" class="divide-y ta-border"></tbody>
+        </table>
+      </div>
+
+      <div class="px-5 py-2.5 border-t ta-border ta-subtle flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <span id="kpiModalFooterInfo" class="ta-text-muted tabular-nums">0 data</span>
       </div>
     </div>
   </div>

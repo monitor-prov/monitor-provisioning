@@ -1544,6 +1544,7 @@ function initKeyboardShortcuts() {
       closeSaSummaryModal();
       closeParetoDetailModal();
       closePsReDailyModal();
+      closeKpiDetailModal();
       toggleMobileSidebar(false);
     }
   });
@@ -5413,6 +5414,20 @@ function renderSaSummaryModalTable() {
 }
 
 KAWAL_V40.kpiShowH1 = true;
+KAWAL_V40.kpiContext = null;
+KAWAL_V40.kpiModalState = {
+  scopeType: 'BRANCH',
+  scopeKey: 'BRANCH',
+  scopeLabel: 'BRANCH PEKALONGAN',
+  metricGroup: 'TTI',
+  tab: 'all',
+  reportMonthKey: '',
+  periodText: '',
+  ffgMonthKey: '',
+  kpi: null,
+  rows: null,
+  filteredRows: []
+};
 
 function formatKpiDeltaHtmlV40(curVal, prevVal, opts = {}) {
   const { showPrev = true, isPct = true, sizeCls = 'text-[9.5px]' } = opts;
@@ -5467,7 +5482,7 @@ function toggleKpiSaV40(sa) {
   renderKpiProvTableV40(window.__kawalAllOrdersV40 || []);
 }
 
-function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStart = null, periodEnd = null) {
+function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStart = null, periodEnd = null, includeRows = false) {
   const base = reportingMonthKey ? new Date(`${reportingMonthKey}-01T12:00:00`) : new Date();
   base.setMonth(base.getMonth() - 2);
   const monthKey = `${base.getFullYear()}-${String(base.getMonth()+1).padStart(2,'0')}`;
@@ -5495,7 +5510,15 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
     const b = new Date(getEffectivePsDate(o) || o.status_date || o.status_date_kpro || o.ps_date_kpro || o.ps_date || '').getTime();
     return a > 0 && b >= a ? (b-a)/3600000 : null;
   };
-  const ttiComply = psOrders.filter(o => { const d = orderDuration(o); return d !== null && d <= 72; }).length;
+
+  let ttiComply = 0;
+  const ttiAllRows = includeRows ? [] : null;
+  psOrders.forEach(o => {
+    const d = orderDuration(o);
+    const isComply = d !== null && d <= 72;
+    if (isComply) ttiComply += 1;
+    if (includeRows) ttiAllRows.push({ order: o, durasiJam: d, isComply });
+  });
   const ttiPs = psOrders.length;
   const ttiReal = ttiPs ? (ttiComply / ttiPs) * 100 : 0;
   const ttiAch = 93.31 > 0 ? (ttiReal / 93.31) * 100 : 0;
@@ -5508,26 +5531,52 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
     return !isNaN(d) && `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` === monthKey;
   };
   const ffgUniverse = (ffgRows || []).filter(r => inMonth(r.tgl_ps));
-  const ffgIds = new Set(ffgUniverse.map(r => String(r.order_id || '').trim()).filter(Boolean));
-  const ffgIncidents = (ffgncRows || []).filter(g => {
+  const ffgByOrderId = new Map();
+  ffgUniverse.forEach(r => {
+    const id = String(r.order_id || '').trim();
+    if (id && !ffgByOrderId.has(id)) ffgByOrderId.set(id, r);
+  });
+
+  const ffgIncidents = [];
+  const ttrAllRows = includeRows ? [] : null;
+  const incidentsByOrderId = includeRows ? new Map() : null;
+  (ffgncRows || []).forEach(g => {
     const id = String(g.order_id || '').trim();
-    if (!id || !ffgIds.has(id) || Number(g.flag_exclude_all || 0) !== 0) return false;
+    if (!id || !ffgByOrderId.has(id) || Number(g.flag_exclude_all || 0) !== 0) return;
     if (periodEnd && g.trouble_opentime) {
       const ot = new Date(g.trouble_opentime);
-      if (!isNaN(ot.getTime()) && ot > periodEnd) return false;
+      if (!isNaN(ot.getTime()) && ot > periodEnd) return;
     }
+    const psRec = ffgByOrderId.get(id);
     let age = Number(g.umur_psb_ggn);
     if (!Number.isFinite(age) || age <= 0) {
-      const ps = ffgUniverse.find(r => String(r.order_id || '').trim() === id);
-      const p = new Date(ps?.tgl_ps || '').getTime();
+      const p = new Date(psRec?.tgl_ps || '').getTime();
       const t = new Date(g.trouble_opentime || '').getTime();
       age = p > 0 && t >= p ? (t-p)/86400000 : null;
     }
-    return age !== null && age >= 0 && age < 90;
+    if (age !== null && age >= 0 && age < 90) {
+      ffgIncidents.push(g);
+      if (includeRows) {
+        const isComply = String(g.f_ttr || '').toUpperCase() === 'TTR-COMP';
+        ttrAllRows.push({ row: g, tglPs: psRec?.tgl_ps || null, ageDays: age, isComply });
+        if (!incidentsByOrderId.has(id)) incidentsByOrderId.set(id, []);
+        incidentsByOrderId.get(id).push({ row: g, ageDays: age, isComply });
+      }
+    }
   });
+
   const incidentIds = new Set(ffgIncidents.map(g => String(g.order_id || '').trim()));
   const ffgPs = ffgUniverse.length;
-  const ffgComply = ffgUniverse.filter(r => !incidentIds.has(String(r.order_id || '').trim())).length;
+  let ffgComply = 0;
+  const ffgAllRows = includeRows ? [] : null;
+  ffgUniverse.forEach(r => {
+    const id = String(r.order_id || '').trim();
+    const isComply = !incidentIds.has(id);
+    if (isComply) ffgComply += 1;
+    if (includeRows) {
+      ffgAllRows.push({ row: r, isComply, incidents: incidentsByOrderId.get(id) || [] });
+    }
+  });
   const ffgReal = ffgPs ? (ffgComply / ffgPs) * 100 : 100;
   const ffgAch = ffgPs ? (ffgReal / 98.29) * 100 : 100;
   const ffgScore = (ffgAch / 100) * 20.35;
@@ -5545,8 +5594,35 @@ function calcKpiRowV40(orders, ffgRows, ffgncRows, reportingMonthKey, periodStar
   const psReScore = (psReAch / 100) * 37.28;
 
   const totalKpi = ttiScore + ffgScore + ttrScore + psReScore;
-  return { ttiComply, ttiPs, ttiReal, ttiAch, ttiScore, ffgComply, ffgPs, ffgReal, ffgAch, ffgScore,
-    ttrComply, ttrGgn, ttrReal, ttrAch, ttrScore, psReJmlPs, psReJmlRe, psReReal, psReAch, psReScore, totalKpi };
+  const result = {
+    ttiComply, ttiPs, ttiReal, ttiAch, ttiScore,
+    ffgComply, ffgPs, ffgReal, ffgAch, ffgScore,
+    ttrComply, ttrGgn, ttrReal, ttrAch, ttrScore,
+    psReJmlPs, psReJmlRe, psReReal, psReAch, psReScore,
+    totalKpi
+  };
+
+  if (includeRows) {
+    result.rows = {
+      ffgMonthKey: monthKey,
+      ttiAll: ttiAllRows,
+      ttiComply: ttiAllRows.filter(x => x.isComply),
+      ttiNonComply: ttiAllRows.filter(x => !x.isComply),
+      ffgAll: ffgAllRows,
+      ffgComply: ffgAllRows.filter(x => x.isComply),
+      ffgNonComply: ffgAllRows.filter(x => !x.isComply),
+      ttrAll: ttrAllRows,
+      ttrComply: ttrAllRows.filter(x => x.isComply),
+      ttrNonComply: ttrAllRows.filter(x => !x.isComply),
+      psRePs: psOrders.map(o => {
+        const dCr = o.date_created ? new Date(o.date_created) : null;
+        const isCarryover = Boolean(periodStart && dCr && !isNaN(dCr.getTime()) && dCr < periodStart);
+        return { order: o, isCarryover };
+      }),
+      psReRe: eligibleCreate.map(o => ({ order: o }))
+    };
+  }
+  return result;
 }
 
 function renderKpiProvTableV40(orders) {
@@ -5565,10 +5641,17 @@ function renderKpiProvTableV40(orders) {
   const periodEndH1 = hasH1 ? new Date(selYear, selMonth - 1, lastDay - 1, 23, 59, 59, 999) : null;
   const reportMonthKey = `${selYear}-${String(selMonth).padStart(2,'0')}`;
 
-  const monthShort = (MONTH_NAMES[selMonth - 1] || '').slice(0, 3);
+  const monthName = MONTH_NAMES[selMonth - 1] || '';
+  const monthShort = monthName.slice(0, 3);
   const hiLabel = `${String(lastDay).padStart(2, '0')} ${monthShort}`;
   const h1Label = hasH1 ? `${String(lastDay - 1).padStart(2, '0')} ${monthShort}` : '';
+  const periodText = lastDay === 1 ? `1 ${monthName} ${selYear}` : `1 – ${lastDay} ${monthName} ${selYear}`;
   const showH1 = Boolean(KAWAL_V40.kpiShowH1 !== false && hasH1);
+
+  KAWAL_V40.kpiContext = {
+    selYear, selMonth, lastDay, periodStart, periodEnd, periodEndH1,
+    reportMonthKey, periodText, hiLabel, h1Label, showH1
+  };
 
   syncH1SwitchUi_('btnKpiToggleH1', 'kpiH1SwitchTrack', KAWAL_V40.kpiShowH1 !== false);
   const h1Badge = document.getElementById('kpiH1Badge');
@@ -5585,14 +5668,44 @@ function renderKpiProvTableV40(orders) {
   });
 
   const f = (n) => Number(n || 0).toFixed(2);
-  const realCell = (val, prevVal, isBelow, padCls, isSub = false) => {
+
+  const countCell = (val, scopeType, scopeKey, metricGroup, tabKey, padCls, isBranch = false) => {
+    const n = Number(val || 0);
+    const sArg = esc(scopeKey);
+    const baseTxt = isBranch ? 'ta-text-strong font-bold' : 'ta-text-muted font-medium';
+    if (n <= 0) {
+      return `<td class="px-1.5 ${padCls} text-center ${baseTxt} opacity-45">0</td>`;
+    }
+    return `<td class="px-1 ${padCls} text-center whitespace-nowrap">
+      <button type="button" onclick="event.stopPropagation(); openKpiDetailModal('${scopeType}','${sArg}','${metricGroup}','${tabKey}')"
+        title="Lihat &amp; unduh data crosscheck (${n} data)"
+        class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded hover:bg-[#5d87ff]/15 hover:text-[#5d87ff] ${baseTxt} transition cursor-pointer tabular-nums">${n}</button>
+    </td>`;
+  };
+
+  const realCell = (val, prevVal, isBelow, padCls, opts = {}) => {
+    const { isSub = false, scopeType = '', scopeKey = '', metricGroup = '', defaultTab = 'all', clickable = false } = opts;
     const cls = isBelow ? 'text-rose-500 font-semibold' : 'ta-text-strong font-semibold';
-    const tip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, val, prevVal, true))}"` : '';
+    const deltaTip = showH1 ? buildKpiDeltaTipV40(hiLabel, h1Label, val, prevVal, true) : '';
+    const fullTip = clickable
+      ? (deltaTip ? `${deltaTip} • Klik untuk crosscheck & unduh data` : 'Klik untuk crosscheck & unduh data')
+      : deltaTip;
+    const tipAttr = fullTip ? ` title="${esc(fullTip)}"` : '';
     const subHtml = showH1
       ? `<div class="mt-0.5">${formatKpiDeltaHtmlV40(val, prevVal, { showPrev: true, isPct: true, sizeCls: isSub ? 'text-[8.5px]' : 'text-[9px]' })}</div>`
       : '';
-    return `<td${tip} class="px-2 ${padCls} text-center whitespace-nowrap leading-tight"><div class="${cls}">${f(val)}%</div>${subHtml}</td>`;
+    if (clickable && scopeType && metricGroup) {
+      const sArg = esc(scopeKey);
+      return `<td class="px-1.5 ${padCls} text-center whitespace-nowrap leading-tight">
+        <button type="button"${tipAttr} onclick="event.stopPropagation(); openKpiDetailModal('${scopeType}','${sArg}','${metricGroup}','${defaultTab}')"
+          class="w-full px-1 py-0.5 rounded hover:bg-[#5d87ff]/10 transition cursor-pointer leading-tight">
+          <div class="${cls}">${f(val)}%</div>${subHtml}
+        </button>
+      </td>`;
+    }
+    return `<td${tipAttr} class="px-2 ${padCls} text-center whitespace-nowrap leading-tight"><div class="${cls}">${f(val)}%</div>${subHtml}</td>`;
   };
+
   const achCell = (val, isBelow, padCls) => {
     const pillCls = isBelow
       ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25'
@@ -5604,6 +5717,7 @@ function renderKpiProvTableV40(orders) {
       </span>
     </td>`;
   };
+
   const totalKpiCell = (val, prevVal, padCls, isStrong, isSub = false) => {
     const isBelow = Number(val || 0) < 100;
     const pillCls = isBelow
@@ -5617,6 +5731,35 @@ function renderKpiProvTableV40(orders) {
       <span class="inline-flex items-center justify-center min-w-[58px] px-2 py-0.5 rounded-md border text-[11px] ${isStrong ? 'font-extrabold' : 'font-bold'} ${pillCls}">${f(val)}</span>
       ${subHtml}
     </td>`;
+  };
+
+  const buildMetricCells = (k, k1, scopeType, scopeKey, padCls, isSub, isBranch) => {
+    const scoreCls = isBranch ? 'font-mono' : (isSub ? 'font-mono ta-text-muted' : 'font-mono ta-text-strong');
+    return (
+      countCell(k.ttiComply, scopeType, scopeKey, 'TTI', 'comply', padCls, isBranch) +
+      countCell(k.ttiPs, scopeType, scopeKey, 'TTI', 'all', padCls, isBranch) +
+      realCell(k.ttiReal, k1.ttiReal, k.ttiAch < 100, padCls, { isSub, scopeType, scopeKey, metricGroup: 'TTI', defaultTab: 'all', clickable: k.ttiPs > 0 }) +
+      achCell(k.ttiAch, k.ttiAch < 100, padCls) +
+      `<td class="px-1.5 ${padCls} text-center border-r ta-border ${scoreCls}">${f(k.ttiScore)}</td>` +
+
+      countCell(k.ffgComply, scopeType, scopeKey, 'FFG', 'comply', padCls, isBranch) +
+      countCell(k.ffgPs, scopeType, scopeKey, 'FFG', 'all', padCls, isBranch) +
+      realCell(k.ffgReal, k1.ffgReal, k.ffgAch < 100, padCls, { isSub, scopeType, scopeKey, metricGroup: 'FFG', defaultTab: 'all', clickable: k.ffgPs > 0 }) +
+      achCell(k.ffgAch, k.ffgAch < 100, padCls) +
+      `<td class="px-1.5 ${padCls} text-center border-r ta-border ${scoreCls}">${f(k.ffgScore)}</td>` +
+
+      countCell(k.ttrComply, scopeType, scopeKey, 'TTR_FFG', 'comply', padCls, isBranch) +
+      countCell(k.ttrGgn, scopeType, scopeKey, 'TTR_FFG', 'all', padCls, isBranch) +
+      realCell(k.ttrReal, k1.ttrReal, k.ttrAch < 100, padCls, { isSub, scopeType, scopeKey, metricGroup: 'TTR_FFG', defaultTab: 'all', clickable: k.ttrGgn > 0 }) +
+      achCell(k.ttrAch, k.ttrAch < 100, padCls) +
+      `<td class="px-1.5 ${padCls} text-center border-r ta-border ${scoreCls}">${f(k.ttrScore)}</td>` +
+
+      countCell(k.psReJmlPs, scopeType, scopeKey, 'PS_RE', 'ps', padCls, isBranch) +
+      countCell(k.psReJmlRe, scopeType, scopeKey, 'PS_RE', 're', padCls, isBranch) +
+      realCell(k.psReReal, k1.psReReal, k.psReAch < 100, padCls, { isSub, scopeType, scopeKey, metricGroup: 'PS_RE', defaultTab: k.psReJmlPs > 0 ? 'ps' : 're', clickable: (k.psReJmlPs > 0 || k.psReJmlRe > 0) }) +
+      achCell(k.psReAch, k.psReAch < 100, padCls) +
+      `<td class="px-1.5 ${padCls} text-center border-r ta-border ${scoreCls}">${f(k.psReScore)}</td>`
+    );
   };
 
   let html = '';
@@ -5638,10 +5781,7 @@ function renderKpiProvTableV40(orders) {
           <span>${sa}</span>
         </span>
       </td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttiPs}</td>${realCell(k.ttiReal, k1.ttiReal, k.ttiAch < 100, 'py-2.5')}${achCell(k.ttiAch, k.ttiAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttiScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ffgPs}</td>${realCell(k.ffgReal, k1.ffgReal, k.ffgAch < 100, 'py-2.5')}${achCell(k.ffgAch, k.ffgAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ffgScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrComply}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.ttrGgn}</td>${realCell(k.ttrReal, k1.ttrReal, k.ttrAch < 100, 'py-2.5')}${achCell(k.ttrAch, k.ttrAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.ttrScore)}</td>
-      <td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlPs}</td><td class="px-1.5 py-2.5 text-center ta-text-muted">${k.psReJmlRe}</td>${realCell(k.psReReal, k1.psReReal, k.psReAch < 100, 'py-2.5')}${achCell(k.psReAch, k.psReAch < 100, 'py-2.5')}<td class="px-1.5 py-2.5 text-center border-r ta-border font-mono ta-text-strong">${f(k.psReScore)}</td>
+      ${buildMetricCells(k, k1, 'SA', sa, 'py-2.5', false, false)}
       ${totalKpiCell(k.totalKpi, k1.totalKpi, 'py-2.5', true)}
     </tr>`;
 
@@ -5655,10 +5795,7 @@ function renderKpiProvTableV40(orders) {
         const sk1 = showH1 ? calcKpiRowV40(sOrd, sFfg, sNc, reportMonthKey, periodStart, periodEndH1) : sk;
         html += `<tr class="text-[10.5px] ta-subtle/30 ta-row transition-colors">
           <td class="sticky left-0 z-10 ta-subtle px-4 py-1.5 pl-9 border-r ta-border ta-text-muted font-mono"><span class="opacity-50 mr-1.5">└</span>${sto}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttiPs}</td>${realCell(sk.ttiReal, sk1.ttiReal, sk.ttiAch < 100, 'py-1.5', true)}${achCell(sk.ttiAch, sk.ttiAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttiScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ffgPs}</td>${realCell(sk.ffgReal, sk1.ffgReal, sk.ffgAch < 100, 'py-1.5', true)}${achCell(sk.ffgAch, sk.ffgAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ffgScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrComply}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.ttrGgn}</td>${realCell(sk.ttrReal, sk1.ttrReal, sk.ttrAch < 100, 'py-1.5', true)}${achCell(sk.ttrAch, sk.ttrAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.ttrScore)}</td>
-          <td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlPs}</td><td class="px-1.5 py-1.5 text-center ta-text-muted">${sk.psReJmlRe}</td>${realCell(sk.psReReal, sk1.psReReal, sk.psReAch < 100, 'py-1.5', true)}${achCell(sk.psReAch, sk.psReAch < 100, 'py-1.5')}<td class="px-1.5 py-1.5 text-center border-r ta-border font-mono ta-text-muted">${f(sk.psReScore)}</td>
+          ${buildMetricCells(sk, sk1, 'STO', sto, 'py-1.5', true, false)}
           ${totalKpiCell(sk.totalKpi, sk1.totalKpi, 'py-1.5', false, true)}
         </tr>`;
       });
@@ -5674,10 +5811,7 @@ function renderKpiProvTableV40(orders) {
 
   html += `<tr class="border-t-2 ta-border ta-subtle font-bold">
     <td class="sticky left-0 z-10 ta-subtle px-4 py-3 border-r ta-border whitespace-nowrap ta-text-strong">BRANCH PEKALONGAN</td>
-    <td class="px-1.5 py-3 text-center">${bk.ttiComply}</td><td class="px-1.5 py-3 text-center">${bk.ttiPs}</td>${realCell(bk.ttiReal, bk1.ttiReal, bk.ttiAch < 100, 'py-3')}${achCell(bk.ttiAch, bk.ttiAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttiScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.ffgComply}</td><td class="px-1.5 py-3 text-center">${bk.ffgPs}</td>${realCell(bk.ffgReal, bk1.ffgReal, bk.ffgAch < 100, 'py-3')}${achCell(bk.ffgAch, bk.ffgAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ffgScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.ttrComply}</td><td class="px-1.5 py-3 text-center">${bk.ttrGgn}</td>${realCell(bk.ttrReal, bk1.ttrReal, bk.ttrAch < 100, 'py-3')}${achCell(bk.ttrAch, bk.ttrAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.ttrScore)}</td>
-    <td class="px-1.5 py-3 text-center">${bk.psReJmlPs}</td><td class="px-1.5 py-3 text-center">${bk.psReJmlRe}</td>${realCell(bk.psReReal, bk1.psReReal, bk.psReAch < 100, 'py-3')}${achCell(bk.psReAch, bk.psReAch < 100, 'py-3')}<td class="px-1.5 py-3 text-center border-r ta-border font-mono">${f(bk.psReScore)}</td>
+    ${buildMetricCells(bk, bk1, 'BRANCH', 'BRANCH', 'py-3', false, true)}
     ${totalKpiCell(bk.totalKpi, bk1.totalKpi, 'py-3', true)}
   </tr>`;
 
@@ -5686,7 +5820,7 @@ function renderKpiProvTableV40(orders) {
   // Render 5-card SaaS Summary Strip untuk Branch Pekalongan
   const strip = document.getElementById('kpiBranchSummaryStrip');
   if (strip) {
-    const cardItem = (title, realVal, prevVal, achVal, subTxt, barColor) => {
+    const cardItem = (title, realVal, prevVal, achVal, subTxt, barColor, metricGroup, defaultTab) => {
       const below = Number(achVal) < 100;
       const pctBar = Math.min(100, Math.max(0, Number(achVal) || 0));
       const badgeCls = below
@@ -5698,8 +5832,10 @@ function renderKpiProvTableV40(orders) {
       const footerLine = showH1
         ? `<span class="font-mono">H-1: ${f(prevVal)}%</span> • ${subTxt}`
         : subTxt;
-      const tip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, realVal, prevVal, true))}"` : '';
-      return `<div${tip} class="rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5">
+      const deltaTip = showH1 ? buildKpiDeltaTipV40(hiLabel, h1Label, realVal, prevVal, true) : '';
+      const tip = deltaTip ? `${deltaTip} • Klik untuk crosscheck & unduh data` : 'Klik untuk crosscheck & unduh data';
+      return `<div onclick="openKpiDetailModal('BRANCH','BRANCH','${metricGroup}','${defaultTab}')" role="button" tabindex="0" title="${esc(tip)}"
+        class="rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 cursor-pointer hover:border-[#5d87ff]/60 transition">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">${title}</span>
           <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${badgeCls}">${f(achVal)}%</span>
@@ -5725,10 +5861,10 @@ function renderKpiProvTableV40(orders) {
     const totTip = showH1 ? ` title="${esc(buildKpiDeltaTipV40(hiLabel, h1Label, bk.totalKpi, bk1.totalKpi, false))}"` : '';
 
     strip.innerHTML = [
-      cardItem('TTI 3x24 Jam', bk.ttiReal, bk1.ttiReal, bk.ttiAch, `${bk.ttiComply}/${bk.ttiPs} PS • Score ${f(bk.ttiScore)}`, '#5d87ff'),
-      cardItem('FFG', bk.ffgReal, bk1.ffgReal, bk.ffgAch, `${bk.ffgComply}/${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1'),
-      cardItem('TTR FFG', bk.ttrReal, bk1.ttrReal, bk.ttrAch, `${bk.ttrComply}/${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f'),
-      cardItem('PS / RE', bk.psReReal, bk1.psReReal, bk.psReAch, `${bk.psReJmlPs}/${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9'),
+      cardItem('TTI 3x24 Jam', bk.ttiReal, bk1.ttiReal, bk.ttiAch, `${bk.ttiComply}/${bk.ttiPs} PS • Score ${f(bk.ttiScore)}`, '#5d87ff', 'TTI', 'all'),
+      cardItem('FFG', bk.ffgReal, bk1.ffgReal, bk.ffgAch, `${bk.ffgComply}/${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1', 'FFG', 'all'),
+      cardItem('TTR FFG', bk.ttrReal, bk1.ttrReal, bk.ttrAch, `${bk.ttrComply}/${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f', 'TTR_FFG', 'all'),
+      cardItem('PS / RE', bk.psReReal, bk1.psReReal, bk.psReAch, `${bk.psReJmlPs}/${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9', 'PS_RE', 'ps'),
       `<div${totTip} class="rounded-lg border ${totBelow ? 'border-rose-500/35 bg-rose-500/5' : 'border-[#13deb9]/40 bg-[#13deb9]/5'} p-3 flex flex-col justify-between gap-1.5">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">Branch Pekalongan</span>
@@ -5744,6 +5880,616 @@ function renderKpiProvTableV40(orders) {
         <div class="text-[10px] ta-text-muted tabular-nums truncate">${totFooter}</div>
       </div>`
     ].join('');
+  }
+}
+
+function fmtKpiMonthKeyLabel_(monthKey) {
+  const parts = String(monthKey || '').split('-');
+  if (parts.length !== 2) return monthKey || '-';
+  const mIdx = Number(parts[1]) - 1;
+  return `${MONTH_NAMES[mIdx] || parts[1]} ${parts[0]}`;
+}
+
+function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all') {
+  const modal = document.getElementById('modalKpiDetail');
+  const ctx = KAWAL_V40.kpiContext;
+  if (!modal || !ctx) return;
+
+  const allSource = window.__kawalAllOrdersV40 || allOrders || [];
+  let scopedOrders = [];
+  let scopedFfg = [];
+  let scopedNc = [];
+  let scopeLabel = 'BRANCH PEKALONGAN';
+
+  if (scopeType === 'SA') {
+    scopeLabel = scopeKey;
+    scopedOrders = allSource.filter(o => getOrderSaV40(o) === scopeKey);
+    scopedFfg = KAWAL_V40.ffgRows.filter(r => getOrderSaV40(r) === scopeKey);
+    scopedNc = KAWAL_V40.ffgncRows.filter(r => getOrderSaV40(r) === scopeKey);
+  } else if (scopeType === 'STO') {
+    const stoUp = String(scopeKey || '').toUpperCase().trim();
+    const parentSa = KAWAL_V40.stoToSa[stoUp] || '';
+    scopeLabel = parentSa ? `${parentSa} • ${stoUp}` : stoUp;
+    scopedOrders = allSource.filter(o => String(o.sto || o.workzone || '').toUpperCase().trim() === stoUp);
+    scopedFfg = KAWAL_V40.ffgRows.filter(r => String(r.sto || '').toUpperCase().trim() === stoUp);
+    scopedNc = KAWAL_V40.ffgncRows.filter(r => String(r.sto || '').toUpperCase().trim() === stoUp);
+  } else {
+    scopedOrders = allSource.filter(o => KAWAL_V40.saList.includes(getOrderSaV40(o)));
+    scopedFfg = KAWAL_V40.ffgRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
+    scopedNc = KAWAL_V40.ffgncRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
+  }
+
+  const k = calcKpiRowV40(scopedOrders, scopedFfg, scopedNc, ctx.reportMonthKey, ctx.periodStart, ctx.periodEnd, true);
+  const rows = k.rows || {};
+
+  let tab = initialTab || 'all';
+  if (metricGroup === 'PS_RE') {
+    tab = ['ps', 're'].includes(tab) ? tab : 'ps';
+  } else {
+    tab = ['all', 'comply', 'non_comply'].includes(tab) ? tab : 'all';
+  }
+
+  KAWAL_V40.kpiModalState = {
+    scopeType,
+    scopeKey,
+    scopeLabel,
+    metricGroup,
+    tab,
+    reportMonthKey: ctx.reportMonthKey,
+    periodText: ctx.periodText,
+    ffgMonthKey: rows.ffgMonthKey || '',
+    kpi: k,
+    rows,
+    filteredRows: []
+  };
+
+  const f = (n) => Number(n || 0).toFixed(2);
+  const metaMap = {
+    TTI: {
+      title: 'TTI 3x24 Jam',
+      real: k.ttiReal,
+      ach: k.ttiAch,
+      subtitle: `${ctx.periodText} • Comply: ${k.ttiComply} / PS: ${k.ttiPs} • Target: 93.31% • Score: ${f(k.ttiScore)}`
+    },
+    FFG: {
+      title: 'FFG',
+      real: k.ffgReal,
+      ach: k.ffgAch,
+      subtitle: `PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Comply: ${k.ffgComply} / PS: ${k.ffgPs} • Target: 98.29% • Score: ${f(k.ffgScore)}`
+    },
+    TTR_FFG: {
+      title: 'TTR FFG',
+      real: k.ttrReal,
+      ach: k.ttrAch,
+      subtitle: `GGN atas PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Comply: ${k.ttrComply} / GGN: ${k.ttrGgn} • Target: 80.81% • Score: ${f(k.ttrScore)}`
+    },
+    PS_RE: {
+      title: 'PS / RE',
+      real: k.psReReal,
+      ach: k.psReAch,
+      subtitle: `${ctx.periodText} • PS: ${k.psReJmlPs} / RE: ${k.psReJmlRe} • Target: 86.24% • Score: ${f(k.psReScore)}`
+    }
+  };
+  const m = metaMap[metricGroup] || metaMap.TTI;
+
+  const titleEl = document.getElementById('kpiModalTitle');
+  const subEl = document.getElementById('kpiModalSubtitle');
+  const badgeEl = document.getElementById('kpiModalBadge');
+  const searchEl = document.getElementById('kpiModalSearch');
+  if (searchEl) searchEl.value = '';
+  if (titleEl) titleEl.textContent = `${m.title} • ${scopeLabel}`;
+  if (subEl) subEl.textContent = m.subtitle;
+  if (badgeEl) {
+    const meets = Number(m.ach || 0) >= 100;
+    badgeEl.textContent = `Real ${f(m.real)}% (ACH ${f(m.ach)}%)`;
+    badgeEl.className = meets
+      ? 'px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30 tabular-nums'
+      : 'px-2 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/12 text-rose-600 dark:text-rose-400 border-rose-500/25 tabular-nums';
+  }
+
+  renderKpiDetailModalTabs();
+  renderKpiDetailModalTable();
+  modal.classList.remove('hidden');
+}
+
+function closeKpiDetailModal() {
+  document.getElementById('modalKpiDetail')?.classList.add('hidden');
+}
+
+function setKpiDetailModalTab(tab) {
+  KAWAL_V40.kpiModalState.tab = tab;
+  renderKpiDetailModalTabs();
+  renderKpiDetailModalTable();
+}
+
+function renderKpiDetailModalTabs() {
+  const host = document.getElementById('kpiModalTabs');
+  if (!host) return;
+  const { metricGroup, tab, rows } = KAWAL_V40.kpiModalState;
+  const btn = (val, label, cnt, activeCls) => {
+    const isAct = tab === val;
+    const cls = isAct ? activeCls : 'ta-subtle border ta-text-muted hover:border-[#5d87ff]';
+    return `<button type="button" onclick="setKpiDetailModalTab('${val}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer tabular-nums ${cls}">${label} (${cnt})</button>`;
+  };
+
+  if (metricGroup === 'TTI') {
+    host.innerHTML = [
+      btn('all', 'Semua PS', (rows.ttiAll || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      btn('comply', 'Comply ≤72j', (rows.ttiComply || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+      btn('non_comply', 'Non-Comply', (rows.ttiNonComply || []).length, 'bg-rose-500 text-white border border-rose-500')
+    ].join('');
+  } else if (metricGroup === 'FFG') {
+    host.innerHTML = [
+      btn('all', 'Semua PS', (rows.ffgAll || []).length, 'bg-indigo-500 text-white border border-indigo-500'),
+      btn('comply', 'Comply', (rows.ffgComply || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+      btn('non_comply', 'Non-Comply (GGN)', (rows.ffgNonComply || []).length, 'bg-rose-500 text-white border border-rose-500')
+    ].join('');
+  } else if (metricGroup === 'TTR_FFG') {
+    host.innerHTML = [
+      btn('all', 'Semua GGN', (rows.ttrAll || []).length, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]'),
+      btn('comply', 'Comply', (rows.ttrComply || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+      btn('non_comply', 'Non-Comply', (rows.ttrNonComply || []).length, 'bg-rose-500 text-white border border-rose-500')
+    ].join('');
+  } else {
+    host.innerHTML = [
+      btn('ps', 'PS', (rows.psRePs || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
+      btn('re', 'RE', (rows.psReRe || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
+    ].join('');
+  }
+}
+
+function getKpiModalActiveBaseRows_() {
+  const { metricGroup, tab, rows } = KAWAL_V40.kpiModalState;
+  if (!rows) return [];
+  if (metricGroup === 'TTI') {
+    if (tab === 'comply') return rows.ttiComply || [];
+    if (tab === 'non_comply') return rows.ttiNonComply || [];
+    return rows.ttiAll || [];
+  }
+  if (metricGroup === 'FFG') {
+    if (tab === 'comply') return rows.ffgComply || [];
+    if (tab === 'non_comply') return rows.ffgNonComply || [];
+    return rows.ffgAll || [];
+  }
+  if (metricGroup === 'TTR_FFG') {
+    if (tab === 'comply') return rows.ttrComply || [];
+    if (tab === 'non_comply') return rows.ttrNonComply || [];
+    return rows.ttrAll || [];
+  }
+  return tab === 're' ? (rows.psReRe || []) : (rows.psRePs || []);
+}
+
+function renderKpiDetailModalTable() {
+  const thead = document.getElementById('kpiModalTableHead');
+  const tbody = document.getElementById('kpiModalTableBody');
+  const footer = document.getElementById('kpiModalFooterInfo');
+  if (!thead || !tbody) return;
+
+  const { metricGroup, tab } = KAWAL_V40.kpiModalState;
+  const q = (document.getElementById('kpiModalSearch')?.value || '').trim().toLowerCase();
+  const baseRows = getKpiModalActiveBaseRows_();
+
+  const fmtDateFull = (iso) => {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  };
+
+  let filtered = baseRows;
+  if (q) {
+    filtered = baseRows.filter(item => {
+      let hay = '';
+      if (metricGroup === 'TTI' || metricGroup === 'PS_RE') {
+        const o = item.order;
+        hay = [
+          o.sc_normalized, o.customer_name, o.service_no, o.workzone, getOrderSaV40(o),
+          getOrderTeamName(o), o.teknisi_nama, o.kpro_error_code, o.kpro_suberror_code,
+          o.kendala_sub, o.catatan_teknisi, o.engineer_memo_short,
+          item.isComply === true ? 'comply' : (item.isComply === false ? 'non-comply' : ''),
+          item.isCarryover ? 'carryover' : ''
+        ].join(' ').toLowerCase();
+      } else if (metricGroup === 'FFG') {
+        const r = item.row;
+        const incStr = (item.incidents || []).map(x => `${x.row.trouble_no} ${x.row.trouble_headline || ''} ${x.row.f_ttr || ''}`).join(' ');
+        hay = [
+          r.order_id, r.no_inet, r.sto, r.org_3, getOrderSaV40(r), r.transaksi, r.f_tti,
+          item.isComply ? 'comply' : 'non-comply', incStr
+        ].join(' ').toLowerCase();
+      } else {
+        const g = item.row;
+        hay = [
+          g.trouble_no, g.order_id, g.sto, g.org_3, getOrderSaV40(g), g.f_ttr,
+          g.trouble_headline, g.jenis_ggn_baru, g.actual_solution, g.desc_solution, g.odc,
+          item.isComply ? 'comply' : 'non-comply'
+        ].join(' ').toLowerCase();
+      }
+      return hay.includes(q);
+    });
+  }
+
+  KAWAL_V40.kpiModalState.filteredRows = filtered;
+  if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${baseRows.length} data`;
+
+  if (metricGroup === 'TTI') {
+    thead.innerHTML = `<tr>
+      <th class="py-2.5 px-3 w-10 text-center">No</th>
+      <th class="py-2.5 px-3 min-w-[180px]">SC / Customer</th>
+      <th class="py-2.5 px-3 min-w-[90px]">SA / STO</th>
+      <th class="py-2.5 px-3 min-w-[120px]">Status</th>
+      <th class="py-2.5 px-3 min-w-[140px]">Created / PS</th>
+      <th class="py-2.5 px-3 text-center min-w-[95px]">Durasi TTI</th>
+      <th class="py-2.5 px-3 text-center min-w-[100px]">Hasil TTI</th>
+      <th class="py-2.5 px-3 min-w-[140px]">Tim / Teknisi</th>
+    </tr>`;
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = filtered.map((item, idx) => {
+      const o = item.order;
+      const stInfo = getEffectiveStatusInfo(o);
+      const srcPill = stInfo.source !== 'BIMA'
+        ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(stInfo.source)}</span>` : '';
+      const durTxt = item.durasiJam !== null ? `${Number(item.durasiJam).toFixed(1)} jam` : '-';
+      const resBadge = item.isComply
+        ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30">COMPLY</span>'
+        : '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/12 text-rose-500 border-rose-500/30">NON-COMPLY</span>';
+      return `<tr class="ta-row align-top transition-colors">
+        <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-mono font-semibold ta-text-strong">${esc(o.sc_normalized)}</div>
+          <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+        </td>
+        <td class="py-2.5 px-3">
+          <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
+          <div class="text-[10px] ta-text-muted">${esc(getOrderSaV40(o))}</div>
+        </td>
+        <td class="py-2.5 px-3"><div class="flex items-center flex-wrap gap-y-1">${statusBadge(stInfo.status)}${srcPill}</div></td>
+        <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
+          <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
+          <div class="text-[#0fa98c]">PS: ${fmtDate(getKproOfficialPsDate(o))}</div>
+        </td>
+        <td class="py-2.5 px-3 text-center font-mono font-semibold tabular-nums ${item.isComply ? 'ta-text-strong' : 'text-rose-500'}">${durTxt}</td>
+        <td class="py-2.5 px-3 text-center">${resBadge}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-semibold ta-text-strong">${esc(getOrderTeamName(o) || 'Unassigned')}</div>
+          ${o.teknisi_nama ? `<div class="text-[10px] ta-text-muted truncate max-w-[140px]">${esc(o.teknisi_nama)}</div>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+    return;
+  }
+
+  if (metricGroup === 'FFG') {
+    thead.innerHTML = `<tr>
+      <th class="py-2.5 px-3 w-10 text-center">No</th>
+      <th class="py-2.5 px-3 min-w-[175px]">Order ID / No. Inet</th>
+      <th class="py-2.5 px-3 min-w-[90px]">SA / STO</th>
+      <th class="py-2.5 px-3 min-w-[155px]">Tgl Reg / Tgl PS</th>
+      <th class="py-2.5 px-3 min-w-[115px]">Transaksi / Durasi</th>
+      <th class="py-2.5 px-3 text-center min-w-[100px]">Status FFG</th>
+      <th class="py-2.5 px-3 min-w-[200px]">Tiket GGN (&lt;90 Hari)</th>
+    </tr>`;
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = filtered.map((item, idx) => {
+      const r = item.row;
+      const resBadge = item.isComply
+        ? '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30">COMPLY</span>'
+        : '<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/12 text-rose-500 border-rose-500/30">NON-COMPLY</span>';
+      const incHtml = item.incidents && item.incidents.length > 0
+        ? item.incidents.map(inc => {
+            const g = inc.row;
+            const ageStr = Number.isFinite(inc.ageDays) ? `${Math.round(inc.ageDays)} hr` : '-';
+            return `<div class="text-[10px] leading-snug mb-1 last:mb-0">
+              <span class="font-mono font-semibold text-rose-500">${esc(g.trouble_no)}</span>
+              <span class="ta-text-muted ml-1">(${ageStr} • ${esc(g.f_ttr || '-')})</span>
+              ${g.trouble_headline ? `<div class="ta-text-muted truncate max-w-[230px]" title="${esc(g.trouble_headline)}">${esc(g.trouble_headline)}</div>` : ''}
+            </div>`;
+          }).join('')
+        : '<span class="ta-text-muted opacity-40">-</span>';
+      return `<tr class="ta-row align-top transition-colors">
+        <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-mono font-semibold ta-text-strong">${esc(r.order_id || '-')}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(r.no_inet || '-')}</div>
+        </td>
+        <td class="py-2.5 px-3">
+          <div class="font-semibold ta-text-strong">${esc(r.sto || '-')}</div>
+          <div class="text-[10px] ta-text-muted">${esc(getOrderSaV40(r))}</div>
+        </td>
+        <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
+          <div class="ta-text-muted">Reg: <span class="ta-text-strong">${fmtDateFull(r.tgl_reg)}</span></div>
+          <div class="text-[#0fa98c]">PS: ${fmtDateFull(r.tgl_ps)}</div>
+        </td>
+        <td class="py-2.5 px-3">
+          <div class="font-semibold ta-text-strong">${esc(r.transaksi || '-')}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${r.kpi_durasi != null ? `${Number(r.kpi_durasi).toFixed(1)} jam` : '-'} ${r.f_tti ? `• ${esc(r.f_tti)}` : ''}</div>
+        </td>
+        <td class="py-2.5 px-3 text-center">${resBadge}</td>
+        <td class="py-2.5 px-3">${incHtml}</td>
+      </tr>`;
+    }).join('');
+    return;
+  }
+
+  if (metricGroup === 'TTR_FFG') {
+    thead.innerHTML = `<tr>
+      <th class="py-2.5 px-3 w-10 text-center">No</th>
+      <th class="py-2.5 px-3 min-w-[175px]">Trouble No / Order ID</th>
+      <th class="py-2.5 px-3 min-w-[85px]">SA / STO</th>
+      <th class="py-2.5 px-3 min-w-[155px]">Open / Close</th>
+      <th class="py-2.5 px-3 text-center min-w-[95px]">Umur / TTR</th>
+      <th class="py-2.5 px-3 text-center min-w-[100px]">Status TTR</th>
+      <th class="py-2.5 px-3 min-w-[210px]">Headline / Solusi</th>
+    </tr>`;
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = filtered.map((item, idx) => {
+      const g = item.row;
+      const resBadge = item.isComply
+        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30">${esc(g.f_ttr || 'TTR-COMP')}</span>`
+        : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/12 text-rose-500 border-rose-500/30">${esc(g.f_ttr || 'NON-COMP')}</span>`;
+      const ageTxt = Number.isFinite(item.ageDays) ? `${Math.round(item.ageDays)} hr` : '-';
+      const ttrTxt = g.ttr_open_tclose != null ? `${Number(g.ttr_open_tclose).toFixed(1)} jam` : '-';
+      return `<tr class="ta-row align-top transition-colors">
+        <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-mono font-semibold ta-text-strong">${esc(g.trouble_no || '-')}</div>
+          <div class="text-[10px] ta-text-muted font-mono">${esc(g.order_id || '-')}</div>
+        </td>
+        <td class="py-2.5 px-3">
+          <div class="font-semibold ta-text-strong">${esc(g.sto || '-')}</div>
+          <div class="text-[10px] ta-text-muted">${esc(getOrderSaV40(g))}</div>
+        </td>
+        <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
+          <div class="ta-text-muted">Open: <span class="ta-text-strong">${fmtDateFull(g.trouble_opentime)}</span></div>
+          <div class="ta-text-muted">Close: <span class="ta-text-strong">${fmtDateFull(g.date_close)}</span></div>
+        </td>
+        <td class="py-2.5 px-3 text-center text-[10px] font-mono tabular-nums">
+          <div class="ta-text-strong font-semibold">${ageTxt}</div>
+          <div class="ta-text-muted">${ttrTxt}</div>
+        </td>
+        <td class="py-2.5 px-3 text-center">${resBadge}</td>
+        <td class="py-2.5 px-3">
+          <div class="font-medium ta-text-strong truncate max-w-[230px]" title="${esc(g.trouble_headline || '')}">${esc(g.trouble_headline || '-')}</div>
+          ${(g.actual_solution || g.desc_solution) ? `<div class="text-[10px] ta-text-muted truncate max-w-[230px]" title="${esc(g.actual_solution || g.desc_solution)}">${esc(g.actual_solution || g.desc_solution)}</div>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+    return;
+  }
+
+  // PS / RE
+  thead.innerHTML = `<tr>
+    <th class="py-2.5 px-3 w-10 text-center">No</th>
+    <th class="py-2.5 px-3 min-w-[180px]">SC / Customer</th>
+    <th class="py-2.5 px-3 min-w-[85px]">SA / STO</th>
+    <th class="py-2.5 px-3 min-w-[125px]">Status</th>
+    <th class="py-2.5 px-3 min-w-[135px]">Created / PS</th>
+    <th class="py-2.5 px-3 min-w-[135px]">Tim / Teknisi</th>
+    <th class="py-2.5 px-3 min-w-[185px]">Kendala / Catatan</th>
+  </tr>`;
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center ta-text-muted">Tidak ada data.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.map((item, idx) => {
+    const o = item.order;
+    const stInfo = getEffectiveStatusInfo(o);
+    const srcPill = stInfo.source !== 'BIMA'
+      ? `<span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-semibold ta-subtle border ta-text-muted">${esc(stInfo.source)}</span>` : '';
+    const psDate = isKproOfficialPs(o) ? getKproOfficialPsDate(o) : null;
+    const errText = [o.kpro_error_code, o.kpro_suberror_code].filter(Boolean).join(' / ');
+    const memoTxt = o.catatan_teknisi || o.engineer_memo_short || o.kpro_engineer_memo || o.detail_kendala_manual || o.keterangan_manual || '';
+    const carryPill = (tab === 'ps' && item.isCarryover)
+      ? '<span class="ml-1.5 px-1.5 py-[0.5px] rounded tile-amber text-[#d98a00] text-[9px] font-semibold">Carryover</span>' : '';
+    return `<tr class="ta-row align-top transition-colors">
+      <td class="py-2.5 px-3 text-center ta-text-muted font-mono tabular-nums">${idx + 1}</td>
+      <td class="py-2.5 px-3">
+        <div class="font-mono font-semibold ta-text-strong flex items-center flex-wrap">${esc(o.sc_normalized)}${carryPill}</div>
+        <div class="text-[10px] ta-text-muted truncate max-w-[190px]">${esc(o.customer_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(o.workzone || '-')}</div>
+        <div class="text-[10px] ta-text-muted">${esc(getOrderSaV40(o))}</div>
+      </td>
+      <td class="py-2.5 px-3"><div class="flex items-center flex-wrap gap-y-1">${statusBadge(stInfo.status)}${srcPill}</div></td>
+      <td class="py-2.5 px-3 text-[10px] font-mono tabular-nums">
+        <div class="ta-text-muted">Cr: <span class="ta-text-strong">${fmtDate(o.date_created)}</span></div>
+        ${psDate ? `<div class="text-[#0fa98c]">PS: ${fmtDate(psDate)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        <div class="font-semibold ta-text-strong">${esc(getOrderTeamName(o) || 'Unassigned')}</div>
+        ${o.teknisi_nama ? `<div class="text-[10px] ta-text-muted truncate max-w-[140px]">${esc(o.teknisi_nama)}</div>` : ''}
+      </td>
+      <td class="py-2.5 px-3">
+        ${errText ? `<span class="inline-block px-1.5 py-0.5 rounded tile-amber text-[#d98a00] text-[10px] font-semibold mb-0.5">${esc(errText)}</span>` : ''}
+        ${memoTxt ? `<div class="text-[10px] ta-text-muted truncate max-w-[220px]" title="${esc(memoTxt)}">${esc(memoTxt)}</div>` : (!errText ? '<span class="ta-text-muted opacity-40">-</span>' : '')}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function exportKpiDetailModalExcel() {
+  const st = KAWAL_V40.kpiModalState;
+  const rowsData = st.filteredRows || [];
+  if (!rowsData.length) {
+    Swal.fire('Info', 'Tidak ada data untuk diunduh.', 'info');
+    return;
+  }
+
+  const fmtIso = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  let exportRows = [];
+  if (st.metricGroup === 'TTI') {
+    exportRows = rowsData.map((item, idx) => {
+      const o = item.order;
+      const stInfo = getEffectiveStatusInfo(o);
+      const wos = Array.isArray(o.workorders) ? o.workorders.map(w => w.wo_number).filter(Boolean).join(', ') : '';
+      return {
+        'No': idx + 1,
+        'SC': o.sc_normalized || '',
+        'Workorder': wos,
+        'Service Area': getOrderSaV40(o),
+        'STO': o.workzone || '',
+        'Service No': o.service_no || '',
+        'Customer': o.customer_name || '',
+        'Produk': getOrderProductName(o),
+        'Paket': o.package_name || '',
+        'Status': stInfo.status,
+        'Sumber Status': stInfo.source,
+        'Date Created': fmtIso(o.date_created),
+        'Booking / Manja': fmtIso(getEffectiveBookingDate(o)),
+        'Tanggal PS': fmtIso(getKproOfficialPsDate(o)),
+        'Durasi TTI (Jam)': item.durasiJam !== null ? Number(item.durasiJam.toFixed(2)) : '',
+        'Status TTI': item.isComply ? 'COMPLY' : 'NON-COMPLY',
+        'Tim': getOrderTeamName(o) || 'Unassigned',
+        'Teknisi': o.teknisi_nama || '',
+        'Catatan Teknisi / Memo': o.catatan_teknisi || o.engineer_memo_full || o.engineer_memo_short || o.kpro_engineer_memo || ''
+      };
+    });
+  } else if (st.metricGroup === 'FFG') {
+    exportRows = rowsData.map((item, idx) => {
+      const r = item.row;
+      const inc = (item.incidents && item.incidents[0]) ? item.incidents[0] : null;
+      return {
+        'No': idx + 1,
+        'Order ID': r.order_id || '',
+        'No. Inet': r.no_inet || '',
+        'Service Area': getOrderSaV40(r),
+        'STO': r.sto || '',
+        'Transaksi': r.transaksi || '',
+        'Tgl Reg': fmtIso(r.tgl_reg),
+        'Tgl PI': fmtIso(r.tgl_pi),
+        'Tgl PS': fmtIso(r.tgl_ps),
+        'Durasi KPI (Jam)': r.kpi_durasi != null ? Number(r.kpi_durasi) : '',
+        'F_TTI': r.f_tti || '',
+        'Status FFG': item.isComply ? 'COMPLY' : 'NON-COMPLY',
+        'Jumlah Tiket GGN': (item.incidents || []).length,
+        'Trouble No': (item.incidents || []).map(x => x.row.trouble_no).filter(Boolean).join(', '),
+        'Open GGN': inc ? fmtIso(inc.row.trouble_opentime) : '',
+        'Umur PSB-GGN (Hari)': inc && Number.isFinite(inc.ageDays) ? Number(inc.ageDays.toFixed(1)) : '',
+        'F_TTR': inc ? (inc.row.f_ttr || '') : '',
+        'Headline GGN': inc ? (inc.row.trouble_headline || '') : '',
+        'Last Update': fmtIso(r.last_update)
+      };
+    });
+  } else if (st.metricGroup === 'TTR_FFG') {
+    exportRows = rowsData.map((item, idx) => {
+      const g = item.row;
+      return {
+        'No': idx + 1,
+        'Trouble No': g.trouble_no || '',
+        'Order ID': g.order_id || '',
+        'Service Area': getOrderSaV40(g),
+        'STO': g.sto || '',
+        'Tgl PS': fmtIso(item.tglPs),
+        'Umur PSB-GGN (Hari)': Number.isFinite(item.ageDays) ? Number(item.ageDays.toFixed(1)) : '',
+        'Trouble Open': fmtIso(g.trouble_opentime),
+        'Date Close': fmtIso(g.date_close),
+        'TTR Open-Close (Jam)': g.ttr_open_tclose != null ? Number(g.ttr_open_tclose) : '',
+        'TTR Freeze (Jam)': g.ttr_first_assign_freeze != null ? Number(g.ttr_first_assign_freeze) : '',
+        'F_TTR': g.f_ttr || '',
+        'Status TTR': item.isComply ? 'COMPLY' : 'NON-COMPLY',
+        'Headline': g.trouble_headline || '',
+        'Jenis GGN': g.jenis_ggn_baru || '',
+        'Actual Solution': g.actual_solution || '',
+        'Desc Solution': g.desc_solution || '',
+        'ODC': g.odc || '',
+        'Channel': g.channel || '',
+        'Last Update': fmtIso(g.last_update)
+      };
+    });
+  } else {
+    exportRows = rowsData.map((item, idx) => {
+      const o = item.order;
+      const stInfo = getEffectiveStatusInfo(o);
+      const wos = Array.isArray(o.workorders) ? o.workorders.map(w => w.wo_number).filter(Boolean).join(', ') : '';
+      return {
+        'No': idx + 1,
+        'SC': o.sc_normalized || '',
+        'Workorder': wos,
+        'Service Area': getOrderSaV40(o),
+        'STO': o.workzone || '',
+        'ODP': o.odp_display || '',
+        'Service No': o.service_no || '',
+        'Customer': o.customer_name || '',
+        'Produk': getOrderProductName(o),
+        'Paket': o.package_name || '',
+        'Status': stInfo.status,
+        'Sumber Status': stInfo.source,
+        'Date Created': fmtIso(o.date_created),
+        'Booking / Manja': fmtIso(getEffectiveBookingDate(o)),
+        'Status Date': fmtIso(getEffectiveStatusDate(o)),
+        'Tanggal PS': isKproOfficialPs(o) ? fmtIso(getKproOfficialPsDate(o)) : '',
+        'Carryover': st.tab === 'ps' ? (item.isCarryover ? 'Ya' : 'Tidak') : '',
+        'Tim': getOrderTeamName(o) || 'Unassigned',
+        'Teknisi': o.teknisi_nama || '',
+        'KPRO Error': o.kpro_error_code || '',
+        'KPRO Sub-Error': o.kpro_suberror_code || '',
+        'Kendala Manual': o.kendala_sub || '',
+        'Catatan Teknisi / Memo': o.catatan_teknisi || o.engineer_memo_full || o.engineer_memo_short || o.kpro_engineer_memo || ''
+      };
+    });
+  }
+
+  const slug = (s) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const tabLabelMap = { all: 'Semua', comply: 'Comply', non_comply: 'Non_Comply', ps: 'PS', re: 'RE' };
+  const periodSlug = (st.metricGroup === 'FFG' || st.metricGroup === 'TTR_FFG')
+    ? (st.ffgMonthKey || st.reportMonthKey)
+    : st.reportMonthKey;
+  const filename = `KAWAL_KPI_${slug(st.metricGroup)}_${slug(st.scopeLabel)}_${tabLabelMap[st.tab] || slug(st.tab)}_${slug(periodSlug)}.xlsx`;
+
+  const triggerDownload = (blob, dlName) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = dlName;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1000);
+  };
+
+  try {
+    if (typeof XLSX !== 'undefined' && XLSX.utils && XLSX.write) {
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, `${st.metricGroup}_${tabLabelMap[st.tab] || st.tab}`.slice(0, 31));
+      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      triggerDownload(blob, filename);
+      return;
+    }
+  } catch (xlsxErr) {
+    console.warn('XLSX KPI export fallback ke CSV:', xlsxErr);
+  }
+
+  try {
+    const headers = Object.keys(exportRows[0]);
+    const csvLines = [
+      headers.join(','),
+      ...exportRows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    triggerDownload(blob, filename.replace(/\.xlsx$/, '.csv'));
+  } catch (err) {
+    Swal.fire('Gagal Unduh', err.message || 'Terjadi kesalahan saat mengekspor data.', 'error');
   }
 }
 
@@ -7105,6 +7851,11 @@ window.getEffectiveTeamMembersList = getEffectiveTeamMembersList;
 window.applySlaBucketFilter = applySlaBucketFilter;
 window.toggleKpiSaV40 = toggleKpiSaV40;
 window.toggleKpiH1Compare = toggleKpiH1Compare;
+window.openKpiDetailModal = openKpiDetailModal;
+window.closeKpiDetailModal = closeKpiDetailModal;
+window.setKpiDetailModalTab = setKpiDetailModalTab;
+window.renderKpiDetailModalTable = renderKpiDetailModalTable;
+window.exportKpiDetailModalExcel = exportKpiDetailModalExcel;
 window.togglePsReDailyH1 = togglePsReDailyH1;
 window.renderPsReDailyTableV40 = renderPsReDailyTableV40;
 window.renderPsReDailyChartV40 = renderPsReDailyChartV40;
