@@ -1964,10 +1964,35 @@ function updateKendalaCatBadge(subVal) {
 }
 
 // ==================== SUPABASE AUTH ====================
+function showLoginError(message) {
+  const box = document.getElementById('loginErrorAlert');
+  const txt = document.getElementById('loginErrorText');
+  if (txt) txt.textContent = message || 'Email atau password tidak sesuai.';
+  if (box) box.classList.remove('hidden');
+}
+
+function clearLoginError() {
+  document.getElementById('loginErrorAlert')?.classList.add('hidden');
+}
+
+function checkLoginCapsLock(e) {
+  const warn = document.getElementById('loginCapsLockWarn');
+  if (!warn || !e || typeof e.getModifierState !== 'function') return;
+  warn.classList.toggle('hidden', !e.getModifierState('CapsLock'));
+}
+
 function showLoginScreen() {
   document.getElementById('forcePasswordModal')?.classList.add('hidden');
   document.getElementById('loginScreen').classList.remove('hidden');
   document.getElementById('appShell').classList.add('hidden');
+  document.getElementById('loginCapsLockWarn')?.classList.add('hidden');
+  try {
+    const savedEmail = localStorage.getItem('kawal_remember_email') || '';
+    const emailEl = document.getElementById('loginEmail');
+    const remEl = document.getElementById('loginRememberEmail');
+    if (emailEl && !emailEl.value && savedEmail) emailEl.value = savedEmail;
+    if (remEl) remEl.checked = Boolean(savedEmail);
+  } catch (_e) {}
   currentUserRole = 'viewer';
   currentUserSA = null;
   currentUserProfile = null;
@@ -1978,23 +2003,33 @@ function showLoginScreen() {
 
 async function handleLogin(e) {
   e.preventDefault();
+  clearLoginError();
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPassword').value;
+  const remChecked = Boolean(document.getElementById('loginRememberEmail')?.checked);
   const btn = document.getElementById('btnLoginSubmit');
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i><span>Memverifikasi...</span>';
 
+  try {
+    if (remChecked && email) localStorage.setItem('kawal_remember_email', email);
+    else localStorage.removeItem('kawal_remember_email');
+  } catch (_e) {}
+
   lastLoginPasswordAttempt = password;
   const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
   btn.disabled = false;
-  btn.innerHTML = '<span>Masuk ke Dashboard</span>';
+  btn.innerHTML = '<span>Masuk ke Dashboard</span><i class="fa-solid fa-arrow-right text-[11px]"></i>';
 
   if (error) {
     lastLoginPasswordAttempt = '';
     const msg = /banned|disabled/i.test(error.message)
       ? 'Akun Anda sedang dinonaktifkan oleh Administrator.'
-      : error.message;
-    return Swal.fire('Login Gagal', msg, 'error');
+      : (/invalid login credentials/i.test(error.message)
+          ? 'Email atau password yang Anda masukkan tidak sesuai.'
+          : error.message);
+    showLoginError(msg);
+    return;
   }
   await onAuthSuccess(data.session);
 }
@@ -2013,7 +2048,7 @@ async function onAuthSuccess(session) {
     lastLoginPasswordAttempt = '';
     await sbClient.auth.signOut();
     showLoginScreen();
-    Swal.fire('Akun Dinonaktifkan', 'Akun Anda tidak aktif. Hubungi Administrator.', 'error');
+    showLoginError('Akun Anda sedang dinonaktifkan. Hubungi Administrator.');
     return;
   }
 

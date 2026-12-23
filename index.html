@@ -66,6 +66,8 @@
       --header-bg: rgba(255, 255, 255, 0.92);
       --banner-bg: #ebf3fe;
       --banner-border: rgba(93, 135, 255, 0.18);
+      --login-showcase-bg: #ebf3fe;
+      --login-dot: rgba(93, 135, 255, 0.15);
       --focus-ring: rgba(93, 135, 255, 0.24);
       --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.02);
       --shadow-md: 0 8px 24px -4px rgba(16, 24, 40, 0.08), 0 2px 6px -2px rgba(16, 24, 40, 0.03);
@@ -126,6 +128,8 @@
       --header-bg: rgba(20, 31, 49, 0.9);
       --banner-bg: rgba(93, 135, 255, 0.11);
       --banner-border: rgba(110, 148, 255, 0.24);
+      --login-showcase-bg: #131d2f;
+      --login-dot: rgba(110, 148, 255, 0.14);
       --focus-ring: rgba(110, 148, 255, 0.32);
       --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22);
       --shadow-md: 0 10px 26px -6px rgba(0, 0, 0, 0.36);
@@ -678,55 +682,266 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    .login-showcase-panel {
+      background-color: var(--login-showcase-bg);
+      background-image:
+        radial-gradient(circle at 18% 16%, rgba(93, 135, 255, 0.14), transparent 44%),
+        radial-gradient(circle at 84% 86%, rgba(19, 222, 185, 0.11), transparent 42%),
+        radial-gradient(var(--login-dot) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+    }
+    .login-feature-card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-sm);
+    }
   </style>
 </head>
 <body class="antialiased selection:bg-[#5d87ff] selection:text-white">
 
-  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-5 sm:p-8" style="background: radial-gradient(circle at 15% 18%, rgba(93,135,255,0.12), transparent 40%), radial-gradient(circle at 86% 82%, rgba(73,190,255,0.11), transparent 42%), var(--app-bg);">
-    <div class="w-full max-w-[420px] ta-card p-7 sm:p-9 ta-modal-panel" style="box-shadow: var(--shadow-lg);">
-      <div class="flex items-center justify-between pb-6 mb-6 border-b ta-border">
-        <div class="flex items-center gap-3.5">
-          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
-          <div>
-            <h1 class="font-extrabold text-xl ta-text-strong tracking-tight leading-none">KAWAL</h1>
-            <p class="text-xs ta-text-muted mt-1">Kendali Aktivasi &amp; Analisa Lapangan</p>
+  <div id="loginScreen" class="min-h-screen">
+    <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12" style="background-color: var(--app-bg);">
+
+      <!-- LEFT SHOWCASE PANEL (TAILWIND ADMIN SPLIT AUTH) -->
+      <div class="hidden lg:flex lg:col-span-7 xl:col-span-8 login-showcase-panel border-r ta-border flex-col justify-between p-8 xl:p-12 relative overflow-hidden">
+        <div class="relative z-10 flex items-center gap-3">
+          <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-10 h-10 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
+          <div class="leading-tight">
+            <div class="font-extrabold text-[18px] ta-text-strong tracking-tight">KAWAL</div>
+            <div class="text-[11px] ta-text-muted font-medium">Provisioning Ops • Telkom Akses</div>
           </div>
         </div>
-        <button type="button" onclick="toggleTheme()" aria-label="Ubah tema" title="Ubah Tema" class="btn-icon rounded-full">
-          <i class="theme-icon fa-solid fa-moon text-xs"></i>
-        </button>
+
+        <div class="relative z-10 max-w-[560px] w-full mx-auto my-auto py-8">
+          <!-- CLEAN SAAS WORKSPACE VECTOR ILLUSTRATION -->
+          <div class="mb-7">
+            <svg viewBox="0 0 540 285" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto drop-shadow-sm select-none" aria-hidden="true">
+              <!-- Outer App Window -->
+              <rect x="10" y="10" width="520" height="265" rx="18" fill="var(--surface)" stroke="var(--border)" stroke-width="1.5"/>
+              <!-- Sidebar -->
+              <path d="M10 28C10 18.0589 18.0589 10 28 10H116V275H28C18.0589 275 10 266.941 10 257V28Z" fill="var(--sidebar-bg)"/>
+              <line x1="116" y1="10" x2="116" y2="275" stroke="var(--border)" stroke-width="1"/>
+              <!-- Sidebar brand & nav items -->
+              <rect x="26" y="26" width="22" height="22" rx="6" fill="#5d87ff"/>
+              <rect x="55" y="31" width="44" height="6" rx="3" fill="var(--text-primary)" fill-opacity="0.72"/>
+              <rect x="55" y="41" width="32" height="4" rx="2" fill="var(--text-muted)" fill-opacity="0.45"/>
+
+              <rect x="24" y="68" width="76" height="24" rx="7" fill="#5d87ff"/>
+              <circle cx="37" cy="80" r="3.5" fill="#ffffff"/>
+              <rect x="47" y="77.5" width="40" height="5" rx="2.5" fill="#ffffff" fill-opacity="0.92"/>
+
+              <circle cx="37" cy="110" r="3.5" fill="var(--text-muted)" fill-opacity="0.5"/>
+              <rect x="47" y="107.5" width="46" height="5" rx="2.5" fill="var(--text-muted)" fill-opacity="0.35"/>
+
+              <circle cx="37" cy="134" r="3.5" fill="var(--text-muted)" fill-opacity="0.5"/>
+              <rect x="47" y="131.5" width="38" height="5" rx="2.5" fill="var(--text-muted)" fill-opacity="0.35"/>
+
+              <circle cx="37" cy="158" r="3.5" fill="var(--text-muted)" fill-opacity="0.5"/>
+              <rect x="47" y="155.5" width="42" height="5" rx="2.5" fill="var(--text-muted)" fill-opacity="0.35"/>
+
+              <!-- Sidebar bottom profile card -->
+              <rect x="22" y="228" width="80" height="32" rx="8" fill="var(--primary-soft)"/>
+              <circle cx="36" cy="244" r="8" fill="#5d87ff"/>
+              <rect x="50" y="239" width="38" height="4.5" rx="2" fill="var(--text-primary)" fill-opacity="0.65"/>
+              <rect x="50" y="247" width="26" height="3.5" rx="1.75" fill="#5d87ff" fill-opacity="0.7"/>
+
+              <!-- Topbar -->
+              <line x1="116" y1="50" x2="530" y2="50" stroke="var(--border)" stroke-width="1"/>
+              <rect x="134" y="26" width="96" height="8" rx="4" fill="var(--text-primary)" fill-opacity="0.72"/>
+              <circle cx="468" cy="30" r="9" fill="#5d87ff" fill-opacity="0.2" stroke="var(--surface)" stroke-width="2"/>
+              <circle cx="481" cy="30" r="9" fill="#13deb9" fill-opacity="0.3" stroke="var(--surface)" stroke-width="2"/>
+              <circle cx="494" cy="30" r="9" fill="#ffae1f" fill-opacity="0.3" stroke="var(--surface)" stroke-width="2"/>
+              <circle cx="511" cy="30" r="9" fill="var(--surface-muted)" stroke="var(--border)"/>
+
+              <!-- 3 Pastel KPI Tiles -->
+              <rect x="134" y="64" width="118" height="56" rx="11" fill="var(--primary-soft)" stroke="#5d87ff" stroke-opacity="0.22"/>
+              <rect x="146" y="76" width="44" height="5" rx="2.5" fill="#5d87ff" fill-opacity="0.75"/>
+              <rect x="146" y="88" width="34" height="12" rx="4" fill="#5d87ff"/>
+              <rect x="146" y="106" width="66" height="4" rx="2" fill="#5d87ff" fill-opacity="0.35"/>
+              <rect x="218" y="75" width="22" height="22" rx="7" fill="#5d87ff" fill-opacity="0.18"/>
+
+              <rect x="264" y="64" width="118" height="56" rx="11" fill="var(--success-soft)" stroke="#13deb9" stroke-opacity="0.3"/>
+              <rect x="276" y="76" width="48" height="5" rx="2.5" fill="#0f9f83" fill-opacity="0.75"/>
+              <rect x="276" y="88" width="40" height="12" rx="4" fill="#13deb9"/>
+              <rect x="276" y="106" width="74" height="4" rx="2" fill="#13deb9" fill-opacity="0.38"/>
+              <rect x="348" y="75" width="22" height="22" rx="7" fill="#13deb9" fill-opacity="0.2"/>
+
+              <rect x="394" y="64" width="118" height="56" rx="11" fill="var(--warning-soft)" stroke="#ffae1f" stroke-opacity="0.3"/>
+              <rect x="406" y="76" width="42" height="5" rx="2.5" fill="#d98a00" fill-opacity="0.75"/>
+              <rect x="406" y="88" width="30" height="12" rx="4" fill="#ffae1f"/>
+              <rect x="406" y="106" width="60" height="4" rx="2" fill="#ffae1f" fill-opacity="0.4"/>
+              <rect x="478" y="75" width="22" height="22" rx="7" fill="#ffae1f" fill-opacity="0.22"/>
+
+              <!-- Main Analytics Chart Card -->
+              <rect x="134" y="134" width="248" height="126" rx="12" fill="var(--surface)" stroke="var(--border)"/>
+              <rect x="148" y="148" width="84" height="6" rx="3" fill="var(--text-primary)" fill-opacity="0.7"/>
+              <rect x="148" y="159" width="54" height="4" rx="2" fill="var(--text-muted)" fill-opacity="0.45"/>
+              <!-- Grid lines -->
+              <line x1="148" y1="184" x2="368" y2="184" stroke="var(--border)" stroke-dasharray="3 3"/>
+              <line x1="148" y1="210" x2="368" y2="210" stroke="var(--border)" stroke-dasharray="3 3"/>
+              <line x1="148" y1="236" x2="368" y2="236" stroke="var(--border)" stroke-dasharray="3 3"/>
+              <!-- Bars -->
+              <rect x="158" y="206" width="14" height="38" rx="4" fill="#5d87ff" fill-opacity="0.35"/>
+              <rect x="176" y="192" width="14" height="52" rx="4" fill="#13deb9"/>
+              <rect x="206" y="198" width="14" height="46" rx="4" fill="#5d87ff" fill-opacity="0.35"/>
+              <rect x="224" y="182" width="14" height="62" rx="4" fill="#13deb9"/>
+              <rect x="254" y="212" width="14" height="32" rx="4" fill="#5d87ff" fill-opacity="0.35"/>
+              <rect x="272" y="176" width="14" height="68" rx="4" fill="#5d87ff"/>
+              <rect x="302" y="200" width="14" height="44" rx="4" fill="#5d87ff" fill-opacity="0.35"/>
+              <rect x="320" y="186" width="14" height="58" rx="4" fill="#13deb9"/>
+              <rect x="346" y="194" width="14" height="50" rx="4" fill="#49beff"/>
+
+              <!-- Right Donut Card -->
+              <rect x="394" y="134" width="118" height="126" rx="12" fill="var(--surface)" stroke="var(--border)"/>
+              <rect x="408" y="148" width="58" height="6" rx="3" fill="var(--text-primary)" fill-opacity="0.7"/>
+              <circle cx="453" cy="202" r="28" stroke="var(--surface-muted)" stroke-width="10"/>
+              <circle cx="453" cy="202" r="28" stroke="#13deb9" stroke-width="10" stroke-dasharray="110 176" stroke-linecap="round" transform="rotate(-90 453 202)"/>
+              <circle cx="453" cy="202" r="28" stroke="#5d87ff" stroke-width="10" stroke-dasharray="42 176" stroke-dashoffset="-118" stroke-linecap="round" transform="rotate(-90 453 202)"/>
+              <rect x="439" y="199" width="28" height="6" rx="3" fill="var(--text-primary)" fill-opacity="0.75"/>
+              <rect x="412" y="242" width="24" height="4" rx="2" fill="#13deb9"/>
+              <rect x="442" y="242" width="24" height="4" rx="2" fill="#5d87ff"/>
+              <rect x="472" y="242" width="24" height="4" rx="2" fill="#ffae1f"/>
+            </svg>
+          </div>
+
+          <h2 class="text-2xl font-extrabold ta-text-strong tracking-tight leading-snug">
+            Kendali Aktivasi &amp; Analisa Lapangan
+          </h2>
+          <p class="text-[13.5px] ta-text-muted mt-2 leading-relaxed">
+            Workspace operasional terpadu untuk memantau progres order, performa tim teknisi, pencapaian KPI Provisioning, serta roster harian secara real-time.
+          </p>
+
+          <div class="grid grid-cols-3 gap-3 mt-6">
+            <div class="login-feature-card p-3.5 flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg tile-blue text-[#5d87ff] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-table-list text-xs"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold ta-text-strong truncate">Monitoring</div>
+                <div class="text-[10.5px] ta-text-muted truncate">BIMA · KPRO · XPRO</div>
+              </div>
+            </div>
+            <div class="login-feature-card p-3.5 flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg tile-green text-[#0fa98c] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-chart-pie text-xs"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold ta-text-strong truncate">KPI Prov</div>
+                <div class="text-[10.5px] ta-text-muted truncate">TTI · FFG · PS/RE</div>
+              </div>
+            </div>
+            <div class="login-feature-card p-3.5 flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg tile-cyan text-[#0e88c2] flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-users-gear text-xs"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold ta-text-strong truncate">Tim &amp; Roster</div>
+                <div class="text-[10.5px] ta-text-muted truncate">Kehadiran &amp; Bobot</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative z-10 flex items-center justify-between text-xs ta-text-muted">
+          <span>KAWAL • Operasional Provisioning</span>
+          <span class="font-mono text-[11px] opacity-80">4 Service Area</span>
+        </div>
       </div>
 
-      <div class="mb-5">
-        <h2 class="text-base font-bold ta-text-strong">Masuk ke Akun Anda</h2>
-        <p class="text-xs ta-text-muted mt-1">Provisioning Ops • Telkom Akses</p>
+      <!-- RIGHT AUTHENTICATION FORM PANEL -->
+      <div class="lg:col-span-5 xl:col-span-4 flex flex-col justify-between p-5 sm:p-8 lg:p-10 xl:p-12 bg-[var(--app-bg)] lg:bg-[var(--surface)]">
+        <div class="flex items-center justify-between lg:justify-end gap-3">
+          <div class="flex lg:hidden items-center gap-2.5 min-w-0">
+            <img src="https://ohloibtkhmgwhuupexwc.supabase.co/storage/v1/object/public/favicon/Gemini_Generated_Image_7509c94bc80f0f7c.png" alt="KAWAL" class="w-9 h-9 rounded-xl object-cover shrink-0 shadow-sm border ta-border" />
+            <div class="leading-tight truncate">
+              <div class="font-extrabold text-base ta-text-strong tracking-tight">KAWAL</div>
+              <div class="text-[10.5px] ta-text-muted truncate">Provisioning Ops</div>
+            </div>
+          </div>
+          <button type="button" onclick="toggleTheme()" aria-label="Ubah tema" title="Ubah Tema" class="btn-icon rounded-full shrink-0">
+            <i class="theme-icon fa-solid fa-moon text-xs"></i>
+          </button>
+        </div>
+
+        <div class="w-full max-w-[400px] mx-auto my-auto py-6">
+          <div class="ta-card lg:border-0 lg:shadow-none lg:bg-transparent p-6 sm:p-8 lg:p-0 ta-modal-panel">
+            <div class="mb-6">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full tile-blue text-[#5d87ff] text-[10.5px] font-bold uppercase tracking-wider mb-3">
+                <i class="fa-solid fa-shield-halved text-[9.5px]"></i>
+                <span>Portal Operasional</span>
+              </div>
+              <h1 class="text-[22px] sm:text-2xl font-extrabold ta-text-strong tracking-tight leading-tight">
+                Selamat Datang di KAWAL
+              </h1>
+              <p class="text-[13px] ta-text-muted mt-1.5">
+                Masuk dengan akun terdaftar untuk melanjutkan ke dashboard.
+              </p>
+            </div>
+
+            <div id="loginErrorAlert" role="alert" aria-live="polite" class="hidden mb-4 px-3.5 py-3 rounded-xl tile-red text-[#e05c62] dark:text-[#ff7a80] text-xs flex items-start gap-2.5">
+              <i class="fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-xs"></i>
+              <span id="loginErrorText" class="leading-snug font-medium"></span>
+            </div>
+
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+              <div>
+                <label for="loginEmail" class="block text-xs font-semibold ta-text-strong mb-1.5">Email</label>
+                <div class="relative">
+                  <i class="fa-regular fa-envelope absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <input id="loginEmail" type="email" required autocomplete="username" placeholder="nama@prov.com"
+                    oninput="clearLoginError()"
+                    class="w-full h-[42px] pl-10 pr-3.5 text-sm ta-input" />
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <label for="loginPassword" class="block text-xs font-semibold ta-text-strong">Password</label>
+                  <span id="loginCapsLockWarn" class="hidden text-[10.5px] font-semibold text-[#d98a00] inline-flex items-center gap-1">
+                    <i class="fa-solid fa-circle-info text-[10px]"></i>
+                    <span>Caps Lock aktif</span>
+                  </span>
+                </div>
+                <div class="relative">
+                  <i class="fa-solid fa-lock absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
+                  <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
+                    oninput="clearLoginError()" onkeyup="checkLoginCapsLock(event)" onkeydown="checkLoginCapsLock(event)"
+                    class="w-full h-[42px] pl-10 pr-10 text-sm ta-input" />
+                  <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" tabindex="-1" aria-label="Tampilkan password"
+                    class="absolute right-2.5 top-2 w-7 h-7 rounded-md ta-text-muted hover:text-[#5d87ff] flex items-center justify-center text-xs transition">
+                    <i class="fa-regular fa-eye"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-0.5">
+                <label for="loginRememberEmail" class="inline-flex items-center gap-2 text-xs ta-text-muted cursor-pointer select-none">
+                  <input id="loginRememberEmail" type="checkbox" class="w-4 h-4 rounded border ta-border accent-[#5d87ff] cursor-pointer" />
+                  <span>Ingat email saya</span>
+                </label>
+              </div>
+
+              <button id="btnLoginSubmit" type="submit" class="w-full h-[44px] text-[13.5px] btn-primary mt-1 flex items-center justify-center gap-2">
+                <span>Masuk ke Dashboard</span>
+                <i class="fa-solid fa-arrow-right text-[11px]"></i>
+              </button>
+            </form>
+
+            <div class="mt-6 pt-5 border-t ta-border text-[11.5px] ta-text-muted flex items-start gap-2">
+              <i class="fa-solid fa-lock text-[10px] text-[#5d87ff] mt-1 shrink-0"></i>
+              <span>Akses terbatas untuk pengguna terdaftar. Hubungi Administrator apabila memerlukan akun baru atau reset password.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="text-center lg:text-left text-[11px] ta-text-muted">
+          <span class="lg:hidden">KAWAL • Kendali Aktivasi &amp; Analisa Lapangan</span>
+          <span class="hidden lg:inline opacity-75">Provisioning Ops Dashboard</span>
+        </div>
       </div>
 
-      <form onsubmit="handleLogin(event)" class="space-y-4">
-        <div>
-          <label for="loginEmail" class="block text-xs font-semibold ta-text-strong mb-1.5">Email</label>
-          <div class="relative">
-            <i class="fa-regular fa-envelope absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
-            <input id="loginEmail" type="email" required autocomplete="username" placeholder="nama@prov.com"
-              class="w-full h-[42px] pl-10 pr-3.5 text-sm ta-input" />
-          </div>
-        </div>
-        <div>
-          <label for="loginPassword" class="block text-xs font-semibold ta-text-strong mb-1.5">Password</label>
-          <div class="relative">
-            <i class="fa-solid fa-lock absolute left-3.5 top-3.5 ta-text-muted text-xs pointer-events-none"></i>
-            <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Masukkan password"
-              class="w-full h-[42px] pl-10 pr-10 text-sm ta-input" />
-            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" tabindex="-1" aria-label="Tampilkan password"
-              class="absolute right-2.5 top-2 w-7 h-7 rounded-md ta-text-muted hover:text-[#5d87ff] flex items-center justify-center text-xs transition">
-              <i class="fa-regular fa-eye"></i>
-            </button>
-          </div>
-        </div>
-        <button id="btnLoginSubmit" type="submit" class="w-full h-[42px] text-[13px] btn-primary mt-2 flex items-center justify-center gap-2">
-          <span>Masuk ke Dashboard</span>
-        </button>
-      </form>
     </div>
   </div>
 
@@ -2264,6 +2479,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js?v=79"></script>
+  <script src="app.js?v=80"></script>
 </body>
 </html>
