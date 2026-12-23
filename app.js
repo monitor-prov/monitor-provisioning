@@ -605,7 +605,80 @@ const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentSession = null;
 let currentUserRole = 'viewer';
+let currentUserSA = null;
+let currentUserProfile = null;
+let lastLoginPasswordAttempt = '';
+let allManagedUsers = [];
+let activeEditUserId = null;
 let realtimeChannel = null;
+
+function isAdminUser() { return currentUserRole === 'admin'; }
+function isServiceAreaUser() { return currentUserRole === 'service_area' && Boolean(currentUserSA); }
+function isViewerUser() { return currentUserRole === 'viewer'; }
+function canManageData() { return isAdminUser() || isServiceAreaUser(); }
+function canDownloadData() { return !isViewerUser(); }
+function canManageOrder(order) {
+  if (!order) return false;
+  if (isAdminUser()) return true;
+  if (isServiceAreaUser()) return getOrderSA(order) === currentUserSA;
+  return false;
+}
+function getTeknisiSA(tek) {
+  if (!tek) return '';
+  if (tek.service_area) return normalizeSAName(tek.service_area);
+  const home = getTeamByTeknisiId(tek.id);
+  return home ? normalizeSAName(home.homebase_sa) : '';
+}
+function getScopedOrders() {
+  return isServiceAreaUser() ? allOrders.filter(o => getOrderSA(o) === currentUserSA) : allOrders;
+}
+function getScopedTeams() {
+  return isServiceAreaUser() ? allTeams.filter(t => normalizeSAName(t.homebase_sa) === currentUserSA) : allTeams;
+}
+function getScopedTeknisi() {
+  return isServiceAreaUser() ? allTeknisi.filter(t => getTeknisiSA(t) === currentUserSA) : allTeknisi;
+}
+
+function applyRoleAccessUI() {
+  document.querySelectorAll('.admin-only, .admin-strict-only').forEach(el => {
+    el.classList.toggle('hidden', !isAdminUser());
+  });
+  document.querySelectorAll('.can-manage').forEach(el => {
+    el.classList.toggle('hidden', !canManageData());
+  });
+  document.querySelectorAll('.can-download').forEach(el => {
+    el.classList.toggle('hidden', !canDownloadData());
+  });
+
+  const scopePill = document.getElementById('userScopePill');
+  if (scopePill) {
+    if (isServiceAreaUser()) {
+      scopePill.textContent = currentUserSA;
+      scopePill.classList.remove('hidden');
+    } else if (isViewerUser()) {
+      scopePill.textContent = 'VIEWER • READ-ONLY';
+      scopePill.classList.remove('hidden');
+    } else {
+      scopePill.classList.add('hidden');
+    }
+  }
+
+  const prevSup = suppressFilterEvents;
+  suppressFilterEvents = true;
+  try {
+    [tsSA, tsTaSA, tsRosterSA, tsMapSA].forEach(ts => {
+      if (!ts) return;
+      if (isServiceAreaUser()) {
+        ts.setValue([currentUserSA], true);
+        ts.disable();
+      } else {
+        ts.enable();
+      }
+    });
+  } finally {
+    suppressFilterEvents = prevSup;
+  }
+}
 
 let allOrders = [];
 let allTeknisi = [];
@@ -1370,13 +1443,14 @@ async function copyPrognosaSummary() {
 }
 
 async function quickToggleOgp(sc) {
-  if (currentUserRole !== 'admin') return;
-  if (pendingOgpScs.has(sc)) return; // Cegah klik ganda saat sinkronisasi berjalan
+  if (!canManageData()) return;
+  if (pendingOgpScs.has(sc)) return;
 
   const idx = allOrders.findIndex(x => x.sc_normalized === sc);
   if (idx === -1) return;
 
   const prevOrder = Object.assign({}, allOrders[idx]);
+  if (!canManageOrder(prevOrder)) return;
   const curEff = getEffectiveStatus(prevOrder);
   const nextStatusManual = curEff === 'OGP' ? null : 'OGP';
   const payload = {
@@ -1450,8 +1524,8 @@ function setTabUiOnly(cat) {
   document.querySelectorAll('.cat-tab').forEach(btn => {
     const active = btn.dataset.cat === cat;
     btn.className = active
-      ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-      : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+      ? 'cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
+      : 'cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition';
   });
 }
 
@@ -1600,7 +1674,11 @@ function resetAllFilters() {
   suppressFilterEvents = true;
   try {
     if (tsDateField) tsDateField.setValue('auto', true);
-    [tsYear, tsMonth, tsSA, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+    [tsYear, tsMonth, tsWz, tsTim, tsStatus, tsSlaPriority, tsKendalaFilter, tsProduct].forEach(ts => ts && ts.clear(true));
+    if (tsSA) {
+      if (isServiceAreaUser()) tsSA.setValue([currentUserSA], true);
+      else tsSA.clear(true);
+    }
     if (fpDateRange) fpDateRange.clear();
     selectedDateRange = [];
     document.getElementById('btnClearDateRange').classList.add('hidden');
@@ -1629,6 +1707,7 @@ function initKeyboardShortcuts() {
     } else if (e.key === 'Escape') {
       closeEditDrawer();
       closeTeamModal();
+      closeUserModal();
       closeSaSummaryModal();
       closeParetoDetailModal();
       closePsReDailyModal();
@@ -1829,8 +1908,13 @@ function updateKendalaCatBadge(subVal) {
 
 // ==================== SUPABASE AUTH ====================
 function showLoginScreen() {
+  document.getElementById('forcePasswordModal')?.classList.add('hidden');
   document.getElementById('loginScreen').classList.remove('hidden');
   document.getElementById('appShell').classList.add('hidden');
+  currentUserRole = 'viewer';
+  currentUserSA = null;
+  currentUserProfile = null;
+  lastLoginPasswordAttempt = '';
   if (realtimeChannel) { sbClient.removeChannel(realtimeChannel); realtimeChannel = null; }
 }
 
@@ -1841,21 +1925,51 @@ async function handleLogin(e) {
   const btn = document.getElementById('btnLoginSubmit');
   btn.disabled = true; btn.textContent = 'Memverifikasi...';
 
+  lastLoginPasswordAttempt = password;
   const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
   btn.disabled = false; btn.textContent = 'Masuk';
 
-  if (error) return Swal.fire('Login Gagal', error.message, 'error');
+  if (error) {
+    lastLoginPasswordAttempt = '';
+    const msg = /banned|disabled/i.test(error.message)
+      ? 'Akun Anda sedang dinonaktifkan oleh Administrator.'
+      : error.message;
+    return Swal.fire('Login Gagal', msg, 'error');
+  }
   await onAuthSuccess(data.session);
 }
 
 async function handleLogout() {
+  lastLoginPasswordAttempt = '';
   await sbClient.auth.signOut();
   showLoginScreen();
 }
 
 async function onAuthSuccess(session) {
   currentSession = session;
+  const profile = await sbFetchUserProfile_();
+  if (profile.is_active === false) {
+    lastLoginPasswordAttempt = '';
+    await sbClient.auth.signOut();
+    showLoginScreen();
+    Swal.fire('Akun Dinonaktifkan', 'Akun Anda tidak aktif. Hubungi Administrator.', 'error');
+    return;
+  }
+
+  currentUserProfile = profile;
+  currentUserRole = profile.role || 'viewer';
+  currentUserSA = currentUserRole === 'service_area' ? (profile.service_area || null) : null;
+
   document.getElementById('loginScreen').classList.add('hidden');
+
+  if (profile.must_change_password) {
+    document.getElementById('appShell').classList.add('hidden');
+    openForcePasswordModal(session.user?.email || '');
+    return;
+  }
+
+  lastLoginPasswordAttempt = '';
+  document.getElementById('forcePasswordModal')?.classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
   await loadInitialData();
   initSupabaseRealtime();
@@ -1884,20 +1998,50 @@ async function sbFetchUserProfile_() {
   const user = currentSession?.user;
   const fallbackName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User';
   const fallbackRole = String(user?.app_metadata?.role || user?.user_metadata?.role || 'viewer').toLowerCase();
-  if (!user?.id) return { full_name: fallbackName, role: fallbackRole };
-
-  for (const tbl of ['user_profiles', 'profiles']) {
-    try {
-      const { data, error } = await sbClient.from(tbl).select('full_name, role').eq('id', user.id).maybeSingle();
-      if (!error && data) {
-        return {
-          full_name: data.full_name || fallbackName,
-          role: String(data.role || fallbackRole).trim().toLowerCase()
-        };
-      }
-    } catch (_e) {}
+  const fallbackSa = user?.app_metadata?.service_area || user?.user_metadata?.service_area || null;
+  if (!user?.id) {
+    return { full_name: fallbackName, role: fallbackRole, service_area: fallbackSa ? normalizeSAName(fallbackSa) : null, is_active: true, must_change_password: false };
   }
-  return { full_name: fallbackName, role: fallbackRole };
+
+  try {
+    const { data, error } = await sbClient
+      .from('user_profiles')
+      .select('full_name, role, service_area, is_active, must_change_password')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (!error && data) {
+      const r = String(data.role || fallbackRole).trim().toLowerCase();
+      return {
+        full_name: data.full_name || fallbackName,
+        role: r,
+        service_area: r === 'service_area' && (data.service_area || fallbackSa) ? normalizeSAName(data.service_area || fallbackSa) : null,
+        is_active: data.is_active !== false,
+        must_change_password: Boolean(data.must_change_password)
+      };
+    }
+  } catch (_e) {}
+
+  try {
+    const { data, error } = await sbClient.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle();
+    if (!error && data) {
+      const r = String(data.role || fallbackRole).trim().toLowerCase();
+      return {
+        full_name: data.full_name || fallbackName,
+        role: r,
+        service_area: r === 'service_area' && fallbackSa ? normalizeSAName(fallbackSa) : null,
+        is_active: true,
+        must_change_password: false
+      };
+    }
+  } catch (_e) {}
+
+  return {
+    full_name: fallbackName,
+    role: fallbackRole,
+    service_area: fallbackRole === 'service_area' && fallbackSa ? normalizeSAName(fallbackSa) : null,
+    is_active: true,
+    must_change_password: false
+  };
 }
 
 async function sbSyncTimHistory_(scNormalized, histEntry) {
@@ -2143,18 +2287,19 @@ async function loadInitialData(options = {}) {
   const snap = preserveView ? snapshotFilters() : null;
   try {
     const data = await gasGet(`dashboard&date=${encodeURIComponent(getTodayYMD())}`);
+    currentUserProfile = data.user || currentUserProfile;
     currentUserRole = data.user?.role || 'viewer';
+    currentUserSA = currentUserRole === 'service_area' && data.user?.service_area ? normalizeSAName(data.user.service_area) : null;
     const fullName = data.user?.full_name || 'User';
     document.getElementById('userBadgeName').textContent = fullName;
-    document.getElementById('userBadgeRole').textContent = currentUserRole;
+    document.getElementById('userBadgeRole').textContent = isServiceAreaUser() ? currentUserSA : currentUserRole;
     document.getElementById('userAvatar').textContent = fullName.charAt(0).toUpperCase();
 
-    document.querySelectorAll('.admin-only').forEach(el => {
-      el.classList.toggle('hidden', currentUserRole !== 'admin');
-    });
-
     allOrders = data.orders || [];
-    allTeknisi = data.teknisi || [];
+    allTeknisi = (data.teknisi || []).map(t => ({
+      ...t,
+      service_area: t.service_area ? normalizeSAName(t.service_area) : null
+    }));
     allTeams = (data.teams || []).map(t => ({ ...t, homebase_sa: normalizeSAName(t.homebase_sa) }));
     allTeamMembers = data.team_members || [];
     todayRoster = data.roster || [];
@@ -2171,6 +2316,7 @@ async function loadInitialData(options = {}) {
 
     refreshDropdownOptions();
     if (snap) restoreFilters(snap);
+    applyRoleAccessUI();
 
     const isVisible = id => !document.getElementById(id)?.classList.contains('hidden');
     if (isVisible('viewOrders')) {
@@ -2181,6 +2327,7 @@ async function loadInitialData(options = {}) {
     if (isVisible('viewTeamRoster')) { renderRosterTable(); renderTeamMappingTable(); }
     if (isVisible('viewOverview')) renderOverviewAnalytics();
     if (isVisible('viewTeamAnalysis')) renderTeamAnalysis();
+    if (isVisible('viewUsers') && isAdminUser()) loadManagedUsers();
   } catch (err) {
     if (!silent) Swal.fire('Gagal Memuat Data', err.message, 'error');
     else console.warn('Background refresh error:', err.message);
@@ -2216,8 +2363,8 @@ function initSupabaseRealtime() {
 
 // ==================== DROPDOWN OPTIONS ====================
 function syncWorkzoneOptionsBySA(keepSelectedEvenIfFiltered = false) {
-  const selectedSAs = tsSA ? tsSA.getValue() : [];
-  let wzList = [...new Set(allOrders.map(o => o.workzone).filter(Boolean))];
+  const selectedSAs = isServiceAreaUser() ? [currentUserSA] : (tsSA ? tsSA.getValue() : []);
+  let wzList = [...new Set(getScopedOrders().map(o => o.workzone).filter(Boolean))];
   if (selectedSAs.length > 0) {
     wzList = wzList.filter(wz => selectedSAs.includes(getOrderSA({ workzone: wz })));
   }
@@ -2262,16 +2409,20 @@ function refreshDropdownOptions() {
 
   syncWorkzoneOptionsBySA(true);
 
-  const prods = [...new Set(allOrders.map(o => getOrderProductName(o)).filter(Boolean))].sort();
+  const scopedOrders = getScopedOrders();
+  const scopedTeams = getScopedTeams();
+  const scopedTeks = getScopedTeknisi();
+
+  const prods = [...new Set(scopedOrders.map(o => getOrderProductName(o)).filter(Boolean))].sort();
   syncTomSelectOptionsSafe(tsProduct, prods.map(p => ({ value: p, text: p })), true);
 
   const timFilterOpts = [
     { value: '__UNASSIGNED__', text: 'Tanpa Tim' },
-    ...allTeams.filter(t => t.is_active !== false).map(t => ({ value: t.nama_tim, text: `${t.nama_tim} (${t.homebase_sa})` }))
+    ...scopedTeams.filter(t => t.is_active !== false).map(t => ({ value: t.nama_tim, text: `${t.nama_tim} (${t.homebase_sa})` }))
   ];
   syncTomSelectOptionsSafe(tsTim, timFilterOpts, true);
 
-  const timDrawerOpts = allTeams.filter(t => t.is_active !== false).map(t => {
+  const timDrawerOpts = scopedTeams.filter(t => t.is_active !== false).map(t => {
     const st = getTeamRosterStatus(t.id, todayRoster);
     const members = getTeamMembersList(t.id).map(m => m.nama).join(' / ');
     return {
@@ -2281,7 +2432,7 @@ function refreshDropdownOptions() {
   });
   syncTomSelectOptionsSafe(tsEditTim, timDrawerOpts, true);
 
-  const tekOpts = allTeknisi.filter(t => t.is_active).map(t => ({
+  const tekOpts = scopedTeks.filter(t => t.is_active).map(t => ({
     value: t.id,
     text: `${t.nama}${t.nik ? ' (' + t.nik + ')' : ''}`
   }));
@@ -2503,15 +2654,15 @@ function updateSmartAxisBadge() {
 }
 
 function updateSummaryAndTabCounts() {
-  const selectedSAs = tsSA ? tsSA.getValue() : [];
+  const scopedOrders = getScopedOrders();
+  const selectedSAs = isServiceAreaUser() ? [currentUserSA] : (tsSA ? tsSA.getValue() : []);
   const selectedWzs = tsWz ? tsWz.getValue() : [];
   const selectedProds = tsProduct ? tsProduct.getValue() : [];
 
-  // 1. Tab Counters (mengikuti periode + Area/WZ/Produk)
   const counts = { PSB: 0, MO: 0, PDA: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
   let tabTotal = 0;
 
-  allOrders.forEach(o => {
+  scopedOrders.forEach(o => {
     if (!matchesPeriode(o)) return;
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
@@ -2542,7 +2693,7 @@ function updateSummaryAndTabCounts() {
   let cLate3 = 0, cLate2 = 0, cLate1 = 0, cHI = 0, cHPlus = 0;
   const subKendalaTodayMap = {};
 
-  allOrders.forEach(o => {
+  scopedOrders.forEach(o => {
     if (selectedSAs.length > 0 && !selectedSAs.includes(getOrderSA(o))) return;
     if (selectedWzs.length > 0 && !selectedWzs.includes(o.workzone)) return;
     if (selectedProds.length > 0 && !selectedProds.includes(getOrderProductName(o))) return;
@@ -2684,8 +2835,8 @@ function setTaCategory(cat) {
   document.querySelectorAll('.ta-cat-tab').forEach(btn => {
     const active = btn.dataset.tacat === taCategory;
     btn.className = active
-      ? 'ta-cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-      : 'ta-cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+      ? 'ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
+      : 'ta-cat-tab px-2.5 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:ta-text-strong transition';
   });
   renderTeamAnalysis();
 }
@@ -2727,13 +2878,13 @@ function setTaViewMode(mode) {
   const bTek = document.getElementById('tabTaTeknisi');
   if (bTeam) {
     bTeam.className = isTeam
-      ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition cursor-pointer'
-      : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+      ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition cursor-pointer'
+      : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition cursor-pointer';
   }
   if (bTek) {
     bTek.className = !isTeam
-      ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition cursor-pointer'
-      : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+      ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition cursor-pointer'
+      : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition cursor-pointer';
   }
 
   document.getElementById('taTeamTableWrap')?.classList.toggle('hidden', !isTeam);
@@ -2951,7 +3102,7 @@ function renderTeamAnalysis() {
       ? 'Total bobot PS dibagi jumlah orang hadir hari ini'
       : 'Total bobot PS dibagi akumulasi orang-hari hadir pada periode terpilih';
   }
-  const selSAs = tsTaSA ? tsTaSA.getValue() : [];
+  const selSAs = isServiceAreaUser() ? [currentUserSA] : (tsTaSA ? tsTaSA.getValue() : []);
   const selCat = taCategory || 'ALL';
   const selRoster = tsTaRoster ? tsTaRoster.getValue() : [];
   const q = (document.getElementById('taSearch')?.value || '').trim().toLowerCase();
@@ -2986,9 +3137,8 @@ function renderTeamAnalysis() {
     return scored.map(x => x.label);
   };
 
-  // Siapkan bucket untuk seluruh tim aktif + order unassigned
   const statsMap = new Map();
-  allTeams.filter(t => t.is_active !== false).forEach(t => {
+  getScopedTeams().filter(t => t.is_active !== false).forEach(t => {
     const roster = getTeamRosterStatus(t.id, todayRoster);
     statsMap.set(t.id, {
       id: t.id,
@@ -3052,7 +3202,7 @@ function renderTeamAnalysis() {
     }
   };
 
-  allOrders.forEach(o => {
+  getScopedOrders().forEach(o => {
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
     const entries = getOrderTeamAnalysisEntries_(o, start, end);
@@ -3326,7 +3476,7 @@ function drilldownTeam(encodedTeam, statusVal) {
     document.querySelectorAll('.cat-tab').forEach(btn => {
       const active = btn.dataset.cat === cat;
       btn.className = active
-        ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
+        ? 'cat-tab px-3 py-1.5 rounded-md text-xs font-semibold bg-[#1d4ed8] text-white transition'
         : 'cat-tab px-3 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
     });
     currentPage = 1;
@@ -3347,7 +3497,7 @@ function renderTeamChart(topRows) {
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 34 + 60);
   chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
-    chart: { type: 'bar', stacked: true, height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
+    chart: { type: 'bar', stacked: true, height: h, toolbar: { show: false }, fontFamily: 'Inter, sans-serif', foreColor },
     theme: { mode: dark ? 'dark' : 'light' },
     series: [
       { name: 'PS', data: topRows.map(r => r.ps) },
@@ -3368,7 +3518,7 @@ function renderTeamChart(topRows) {
 
 function renderTeknisiAnalysis(start, end) {
   const taMode = tsTaPeriod ? tsTaPeriod.getValue() : 'month';
-  const selSAs = tsTaSA ? tsTaSA.getValue() : [];
+  const selSAs = isServiceAreaUser() ? [currentUserSA] : (tsTaSA ? tsTaSA.getValue() : []);
   const selCat = taCategory || 'ALL';
   const q = (document.getElementById('taSearch')?.value || '').trim().toLowerCase();
 
@@ -3382,7 +3532,7 @@ function renderTeknisiAnalysis(start, end) {
   const endYMD = end ? toLocalYMD(end) : '';
   const makeEmptyCats = () => ({ PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 });
 
-  const activeTeks = allTeknisi.filter(t => t.is_active !== false);
+  const activeTeks = getScopedTeknisi().filter(t => t.is_active !== false);
   const tekStats = new Map();
   activeTeks.forEach(t => {
     const home = getTeamByTeknisiId(t.id);
@@ -3392,7 +3542,7 @@ function renderTeknisiAnalysis(start, end) {
       nik: t.nik || '',
       homeTeamId: home ? home.id : null,
       homeTeamName: home ? home.nama_tim : '',
-      area: home ? home.homebase_sa : 'LAINNYA',
+      area: getTeknisiSA(t) || (home ? home.homebase_sa : 'LAINNYA'),
       days: 0,
       absenDays: 0,
       bantuDays: 0,
@@ -3432,7 +3582,7 @@ function renderTeknisiAnalysis(start, end) {
   const tabCounts = { ALL: 0, PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 };
   let kpiAssigned = 0, kpiUnassigned = 0, kpiOpen = 0, kpiOgp = 0, kpiPs = 0, kpiKendala = 0;
 
-  allOrders.forEach(o => {
+  getScopedOrders().forEach(o => {
     if (selSAs.length > 0 && !selSAs.includes(getOrderSA(o))) return;
 
     const curSt = getTeamAnalysisStatus(o);
@@ -3617,7 +3767,7 @@ function renderTeknisiChart(topRows) {
   if (chartTeamBar) { chartTeamBar.destroy(); chartTeamBar = null; }
   const h = Math.max(280, topRows.length * 32 + 60);
   chartTeamBar = new ApexCharts(document.querySelector('#chartTeamBar'), {
-    chart: { type: 'bar', height: h, toolbar: { show: false }, fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor },
+    chart: { type: 'bar', height: h, toolbar: { show: false }, fontFamily: 'Inter, sans-serif', foreColor },
     theme: { mode: dark ? 'dark' : 'light' },
     series: [{ name: 'Bobot PS', data: topRows.map(r => r.bobot) }],
     colors: ['#13deb9'],
@@ -3644,11 +3794,11 @@ function switchTeamTab(tab) {
   document.getElementById('rosterSummaryChips').classList.toggle('hidden', !isRoster);
 
   document.getElementById('tabRosterDaily').className = isRoster
-    ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-    : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+    ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition'
+    : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition';
   document.getElementById('tabTeamMapping').className = !isRoster
-    ? 'px-4 py-1.5 rounded-md text-xs font-semibold bg-[#5d87ff] text-white transition'
-    : 'px-4 py-1.5 rounded-md text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition';
+    ? 'px-3.5 py-1.5 rounded text-xs font-semibold bg-[#1d4ed8] text-white transition'
+    : 'px-3.5 py-1.5 rounded text-xs font-medium ta-text-muted hover:ta-text-strong transition';
 
   if (isRoster) renderRosterTable();
   else renderTeamMappingTable();
@@ -3683,7 +3833,7 @@ async function loadRosterForDate(dateStr) {
 }
 
 function setRosterStatus(tekId, timId, statusVal) {
-  if (currentUserRole !== 'admin') return;
+  if (!canManageData()) return;
   const cur = rosterDraftMap[tekId] || { tim_id: timId || null, status_hadir: statusVal, catatan: '' };
   cur.tim_id = timId || cur.tim_id || null;
   cur.status_hadir = statusVal;
@@ -3701,7 +3851,7 @@ function setRosterNote(tekId, timId, noteVal) {
 // Penugasan operasional bersifat harian. Mapping master tetap menjadi home team;
 // perubahan di roster hanya berlaku untuk tanggal yang sedang dibuka.
 function setRosterTeam(tekId, newTimId) {
-  if (currentUserRole !== 'admin') return;
+  if (!canManageData()) return;
   const home = getTeamByTeknisiId(tekId);
   const existingRoster = (rosterHistoryByDateMap.get(currentRosterDate) || todayRoster).find(r => r.teknisi_id === tekId);
   const cur = rosterDraftMap[tekId] || { tim_id: existingRoster?.tim_id ?? home?.id ?? null, status_hadir: existingRoster?.status_hadir || 'HADIR', catatan: existingRoster?.catatan || '' };
@@ -3724,7 +3874,8 @@ function setRosterTeam(tekId, newTimId) {
 }
 
 function markAllRosterPresent() {
-  allTeknisi.filter(t => t.is_active).forEach(t => {
+  if (!canManageData()) return;
+  getScopedTeknisi().filter(t => t.is_active).forEach(t => {
     const mappedTeam = getTeamByTeknisiId(t.id);
     rosterDraftMap[t.id] = {
       tim_id: rosterDraftMap[t.id]?.tim_id || (mappedTeam ? mappedTeam.id : null),
@@ -3750,8 +3901,9 @@ async function copyRosterFromPrevDay() {
 }
 
 async function saveRosterChanges() {
+  if (!canManageData()) return;
   const rows = [];
-  allTeknisi.filter(t => t.is_active).forEach(t => {
+  getScopedTeknisi().filter(t => t.is_active).forEach(t => {
     const draft = rosterDraftMap[t.id];
     if (!draft) return;
     const mappedTeam = getTeamByTeknisiId(t.id);
@@ -3808,13 +3960,13 @@ function renderRosterTable() {
   const chips = document.getElementById('rosterSummaryChips');
   if (!tbody) return;
 
-  const isAdmin = currentUserRole === 'admin';
-  const selSAs = tsRosterSA ? tsRosterSA.getValue() : [];
+  const isAdmin = canManageData();
+  const selSAs = isServiceAreaUser() ? [currentUserSA] : (tsRosterSA ? tsRosterSA.getValue() : []);
   const q = (document.getElementById('rosterSearch')?.value || '').trim().toLowerCase();
   const draftArr = getDraftRosterArray();
+  const scopedTeams = getScopedTeams();
 
-  // Summary chips
-  const activeTeks = allTeknisi.filter(t => t.is_active);
+  const activeTeks = getScopedTeknisi().filter(t => t.is_active);
   let cHadir = 0, cBackup = 0, cOff = 0;
   activeTeks.forEach(t => {
     const d = rosterDraftMap[t.id];
@@ -3824,7 +3976,7 @@ function renderRosterTable() {
     else cOff++;
   });
   let cFull = 0, cSolo = 0, cAbsen = 0;
-  allTeams.filter(t => t.is_active !== false).forEach(t => {
+  scopedTeams.filter(t => t.is_active !== false).forEach(t => {
     const st = getTeamRosterStatus(t.id, draftArr);
     if (st.code === 'FULL') cFull++;
     else if (st.code === 'SOLO') cSolo++;
@@ -3841,8 +3993,7 @@ function renderRosterTable() {
 
   const rowsHtml = [];
 
-  // 1) Baris per tim
-  allTeams.filter(t => t.is_active !== false).forEach(tim => {
+  scopedTeams.filter(t => t.is_active !== false).forEach(tim => {
     if (selSAs.length > 0 && !selSAs.includes(tim.homebase_sa)) return;
     const members = activeTeks.filter(t => {
       const draft = rosterDraftMap[t.id];
@@ -3899,7 +4050,7 @@ function renderRosterTable() {
           <div class="text-[10px] ta-text-muted font-mono">${esc(m.nik || '-')} • ${esc(m.peran)}${m.homeTeamName !== tim.nama_tim ? ` • Home: ${esc(m.homeTeamName)}` : ''}</div>
           <select ${isAdmin ? '' : 'disabled'} onchange="setRosterTeam('${m.id}', this.value)" class="mt-1 w-full max-w-[190px] px-2 py-1 text-[10px] ta-input rounded-md">
             <option value="">Ikuti Mapping Tim</option>
-            ${allTeams.filter(x => x.is_active !== false).map(x => `<option value="${esc(x.id)}" ${x.id === (d.tim_id || getTeamByTeknisiId(m.id)?.id) ? 'selected' : ''}>${esc(x.nama_tim)}</option>`).join('')}
+            ${scopedTeams.filter(x => x.is_active !== false).map(x => `<option value="${esc(x.id)}" ${x.id === (d.tim_id || getTeamByTeknisiId(m.id)?.id) ? 'selected' : ''}>${esc(x.nama_tim)}</option>`).join('')}
           </select>
         </td>
         <td class="py-2.5 px-3 align-middle"><div class="flex flex-wrap gap-1">${btns}</div></td>
@@ -3917,7 +4068,7 @@ function renderRosterTable() {
   const unmapped = activeTeks.filter(t => !mappedIds.has(t.id)).filter(t =>
     !q || t.nama.toLowerCase().includes(q) || String(t.nik || '').includes(q)
   );
-  if (selSAs.length === 0 && unmapped.length > 0) {
+  if ((selSAs.length === 0 || isServiceAreaUser()) && unmapped.length > 0) {
     unmapped.forEach((t, idx) => {
       const d = rosterDraftMap[t.id] || { status_hadir: '', catatan: '' };
       const curSt = d.status_hadir ? normalizeRosterStatus(d.status_hadir) : '';
@@ -3946,11 +4097,11 @@ function renderRosterTable() {
 function renderTeamMappingTable() {
   const tbody = document.getElementById('teamMappingBody');
   if (!tbody) return;
-  const isAdmin = currentUserRole === 'admin';
-  const selSAs = tsMapSA ? tsMapSA.getValue() : [];
+  const isAdmin = canManageData();
+  const selSAs = isServiceAreaUser() ? [currentUserSA] : (tsMapSA ? tsMapSA.getValue() : []);
   const q = (document.getElementById('mapSearch')?.value || '').trim().toLowerCase();
 
-  const filtered = allTeams.filter(t => {
+  const filtered = getScopedTeams().filter(t => {
     if (selSAs.length > 0 && !selSAs.includes(t.homebase_sa)) return false;
     if (q) {
       const members = getTeamMembersList(t.id).map(m => m.nama).join(' ');
@@ -4077,9 +4228,15 @@ function openTeamModal(editId = null) {
   document.getElementById('teamModalTitle').textContent = existing ? 'Edit Tim' : 'Tambah Tim';
   document.getElementById('tmNama').value = existing?.nama_tim || '';
   document.getElementById('tmMitra').value = existing?.mitra || '';
-  tsTmArea.setValue(existing?.homebase_sa ? normalizeSAName(existing.homebase_sa) : 'SA TEGAL', true);
+  if (isServiceAreaUser()) {
+    tsTmArea.setValue(currentUserSA, true);
+    tsTmArea.disable();
+  } else {
+    tsTmArea.enable();
+    tsTmArea.setValue(existing?.homebase_sa ? normalizeSAName(existing.homebase_sa) : 'SA TEGAL', true);
+  }
 
-  const tekOptions = allTeknisi.filter(t => t.is_active).map(t => {
+  const tekOptions = getScopedTeknisi().filter(t => t.is_active).map(t => {
     const owner = getTeamByTeknisiId(t.id);
     const note = owner && owner.id !== editId ? ` (${owner.nama_tim})` : '';
     return { value: t.id, text: `${t.nama}${t.nik ? ' - ' + t.nik : ''}${note}` };
@@ -4115,7 +4272,7 @@ async function saveTeamModal() {
 
   const payload = {
     nama_tim,
-    homebase_sa: (tsTmArea ? tsTmArea.getValue() : 'SA TEGAL') || 'SA TEGAL',
+    homebase_sa: isServiceAreaUser() ? currentUserSA : ((tsTmArea ? tsTmArea.getValue() : 'SA TEGAL') || 'SA TEGAL'),
     mitra: document.getElementById('tmMitra').value.trim() || null,
     is_active: true
   };
@@ -4235,7 +4392,7 @@ function renderOverviewAnalytics() {
   const gridColor = dark ? '#2d384e' : '#e5eaef';
   const foreColor = dark ? '#94a3b8' : '#5a6a85';
   const donutStroke = dark ? '#1f2737' : '#ffffff';
-  const baseChart = { fontFamily: 'Plus Jakarta Sans, sans-serif', foreColor, toolbar: { show: false } };
+  const baseChart = { fontFamily: 'Inter, sans-serif', foreColor, toolbar: { show: false } };
 
   try {
     const saNames = ['SA PEKALONGAN', 'SA PEMALANG', 'SA TEGAL', 'SA BREBES'];
@@ -4401,7 +4558,7 @@ function setCategory(cat) {
 
 function getFilteredOrders() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
-  const sas = tsSA ? tsSA.getValue() : [];
+  const sas = isServiceAreaUser() ? [currentUserSA] : (tsSA ? tsSA.getValue() : []);
   const wzs = tsWz ? tsWz.getValue() : [];
   const tims = tsTim ? tsTim.getValue() : [];
   const sts = tsStatus ? tsStatus.getValue() : [];
@@ -4412,7 +4569,7 @@ function getFilteredOrders() {
   const sumBounds = activeCardFilter ? getSummaryDateBounds() : null;
   const sumMonth = activeCardFilter?.type === 'sisa_open' ? getSummaryMonthBounds() : null;
 
-  return allOrders.filter(o => {
+  return getScopedOrders().filter(o => {
     const sa = getOrderSA(o);
     const timName = getOrderTeamName(o);
     if (filterAtensiOnly && !needsWorkfailAttention(o)) return false;
@@ -4600,7 +4757,7 @@ function renderTable() {
         </td>
         <td class="py-3 px-3 text-center">
           <div class="inline-flex items-center gap-1">
-            ${currentUserRole === 'admin' && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') ? (() => {
+            ${canManageOrder(o) && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') ? (() => {
               const isBusy = pendingOgpScs.has(o.sc_normalized);
               const isOgp = stInfo.status === 'OGP';
               const cls = isBusy
@@ -4613,7 +4770,7 @@ function renderTable() {
               </button>`;
             })() : ''}
             <button type="button" data-sc="${scSafe}" onclick="openEditDrawer(this.dataset.sc)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] hover:border-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition" title="Detail">
-              <i class="fa-solid ${currentUserRole === 'admin' ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
+              <i class="fa-solid ${canManageOrder(o) ? 'fa-pen text-[10px]' : 'fa-eye text-[10px]'}"></i>
             </button>
           </div>
         </td>
@@ -4735,7 +4892,8 @@ function openEditDrawer(sc) {
     drawerSyncGuard = false;
   }
 
-  const readOnly = currentUserRole !== 'admin';
+  const readOnly = !canManageOrder(o);
+  document.getElementById('btnSaveOrderManual')?.classList.toggle('hidden', readOnly);
   ['editOdp', 'editKeterangan', 'editKendala', 'editPsDateManual'].forEach(id => document.getElementById(id).disabled = readOnly);
   readOnly ? tsEditStatusManual.disable() : tsEditStatusManual.enable();
   readOnly ? tsEditCrm.disable() : tsEditCrm.enable();
@@ -4749,6 +4907,11 @@ function openEditDrawer(sc) {
 function closeEditDrawer() { document.getElementById('editDrawer').classList.add('hidden'); }
 
 async function saveManualUpdate() {
+  const targetOrder = allOrders.find(x => x.sc_normalized === activeEditSC);
+  if (!canManageOrder(targetOrder)) {
+    Swal.fire('Akses Ditolak', 'Anda tidak memiliki izin mengubah order ini.', 'warning');
+    return;
+  }
   const tekId = tsEditTeknisi.getValue() || null;
   const tekObj = allTeknisi.find(t => t.id === tekId);
   const timId = tsEditTim.getValue() || null;
@@ -4815,35 +4978,44 @@ async function saveManualUpdate() {
 
 // ==================== NAVIGATION ====================
 function switchView(view) {
+  if (view === 'users' && !isAdminUser()) {
+    view = 'orders';
+  }
   const views = {
     orders: 'viewOrders',
     teamAnalysis: 'viewTeamAnalysis',
     overview: 'viewOverview',
     teamRoster: 'viewTeamRoster',
-    teknisi: 'viewTeknisi'
+    teknisi: 'viewTeknisi',
+    users: 'viewUsers'
   };
   const navs = {
     orders: 'navOrders',
     teamAnalysis: 'navTeamAnalysis',
     overview: 'navOverview',
     teamRoster: 'navTeamRoster',
-    teknisi: 'navTeknisi'
+    teknisi: 'navTeknisi',
+    users: 'navUsers'
   };
   const titles = {
     orders: 'Monitoring Order',
     teamAnalysis: 'Analisa Tim',
     overview: 'Analytics',
     teamRoster: 'Tim & Roster',
-    teknisi: 'Teknisi'
+    teknisi: 'Teknisi',
+    users: 'Manajemen User'
   };
 
   Object.entries(views).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== view));
   Object.entries(navs).forEach(([k, id]) => {
     const btn = document.getElementById(id);
     if (!btn) return;
+    const isAdminNav = k === 'users';
+    const hiddenCls = isAdminNav && !isAdminUser() ? ' hidden' : '';
+    const extraPrefix = isAdminNav ? 'admin-strict-only ' : '';
     btn.className = k === view
-      ? 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#5d87ff] text-white shadow-md shadow-[#5d87ff]/25 transition cursor-pointer'
-      : 'nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-xs font-medium ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
+      ? `${extraPrefix}nav-btn nav-btn-active w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer${hiddenCls}`
+      : `${extraPrefix}nav-btn nav-btn-idle w-full flex items-center gap-2.5 px-2.5 py-2 text-xs cursor-pointer${hiddenCls}`;
   });
 
   document.getElementById('pageTitle').textContent = titles[view] || 'KAWAL';
@@ -4854,49 +5026,70 @@ function switchView(view) {
   if (view === 'teamAnalysis') setTimeout(() => renderTeamAnalysis(), 60);
   if (view === 'teamRoster') { renderRosterTable(); renderTeamMappingTable(); }
   if (view === 'teknisi') renderTeknisiTable();
+  if (view === 'users' && isAdminUser()) loadManagedUsers();
 }
 
 // ==================== MASTER TEKNISI ====================
 function renderTeknisiTable() {
-  const isAdmin = currentUserRole === 'admin';
+  const canEdit = canManageData();
   const tbody = document.getElementById('teknisiTableBody');
-  tbody.innerHTML = allTeknisi.map((t, i) => {
+  const list = getScopedTeknisi();
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="${canEdit ? 7 : 6}" class="py-10 text-center ta-text-muted">Belum ada data teknisi.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = list.map((t, i) => {
     const tim = getTeamByTeknisiId(t.id);
     const rel = allTeamMembers.find(m => m.teknisi_id === t.id);
+    const saName = getTeknisiSA(t);
     const timHtml = tim
-      ? `<span class="px-2 py-0.5 rounded tile-blue text-[#5d87ff] text-[10px] font-bold">${esc(tim.nama_tim)}</span> <span class="text-[10px] ta-text-muted">${esc(rel?.peran || '')}</span>`
+      ? `<span class="px-2 py-0.5 rounded ta-subtle border ta-border ta-text-strong text-[10px] font-semibold">${esc(tim.nama_tim)}</span> <span class="text-[10px] ta-text-muted">${esc(rel?.peran || '')}</span>`
       : '<span class="ta-text-muted">—</span>';
     return `<tr class="ta-row transition-colors">
       <td class="py-2.5 px-4 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
-      <td class="py-2.5 px-4 font-mono ta-text-muted">${esc(t.nik || 'NULL')}</td>
+      <td class="py-2.5 px-4 font-mono ta-text-muted">${esc(t.nik || '-')}</td>
       <td class="py-2.5 px-4 font-semibold ta-text-strong">${esc(t.nama)}</td>
+      <td class="py-2.5 px-4 font-medium ta-text-strong">${esc(saName || '—')}</td>
       <td class="py-2.5 px-4">${timHtml}</td>
       <td class="py-2.5 px-4">
-        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${t.is_active ? 'bg-[#13deb9]/15 text-[#0fa98c] border-[#13deb9]/30' : 'bg-slate-500/15 text-slate-500 border-slate-500/30'}">
+        <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${t.is_active ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25' : 'ta-subtle ta-text-muted ta-border'}">
           ${t.is_active ? 'AKTIF' : 'NONAKTIF'}
         </span>
       </td>
-      ${isAdmin ? `<td class="py-2.5 px-4 text-right space-x-1">
-        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#5d87ff] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
-        <button type="button" data-id="${t.id}" data-nama="${esc(t.nama)}" onclick="deleteTeknisi(this.dataset.id, this.dataset.nama)" class="w-7 h-7 rounded-md border ta-border ta-subtle hover:bg-[#fa896b] ta-text-muted hover:text-white inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
+      ${canEdit ? `<td class="py-2.5 px-4 text-right space-x-1">
+        <button type="button" onclick="openTeknisiModal('${t.id}')" class="w-7 h-7 rounded-md border ta-border ta-surface hover:border-[#1d4ed8] ta-text-muted hover:text-[#1d4ed8] inline-flex items-center justify-center transition"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" data-id="${t.id}" data-nama="${esc(t.nama)}" onclick="deleteTeknisi(this.dataset.id, this.dataset.nama)" class="w-7 h-7 rounded-md border ta-border ta-surface hover:border-rose-600 ta-text-muted hover:text-rose-600 inline-flex items-center justify-center transition"><i class="fa-solid fa-trash text-[10px]"></i></button>
       </td>` : ''}
     </tr>`;
   }).join('');
 }
 
 async function openTeknisiModal(editId = null) {
+  if (!canManageData()) return;
   const existing = editId ? allTeknisi.find(t => t.id === editId) : null;
+  const defaultSa = isServiceAreaUser()
+    ? currentUserSA
+    : (existing ? (getTeknisiSA(existing) || 'SA TEGAL') : 'SA TEGAL');
+  const saDisabled = isServiceAreaUser() ? 'disabled' : '';
+  const saOptionsHtml = SA_LIST.map(sa =>
+    `<option value="${sa}" ${sa === defaultSa ? 'selected' : ''}>${sa}</option>`
+  ).join('');
+
   const { value: formValues } = await Swal.fire({
     title: existing ? 'Edit Teknisi' : 'Tambah Teknisi',
     html: `
       <div class="text-left space-y-3 mt-2">
         <div>
           <label class="block text-xs font-medium mb-1">NIK</label>
-          <input id="swalNik" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="16001983" value="${esc(existing?.nik || '')}">
+          <input id="swalNik" class="w-full px-3 py-2 text-sm ta-input" placeholder="16001983" value="${esc(existing?.nik || '')}">
         </div>
         <div>
           <label class="block text-xs font-medium mb-1">Nama Teknisi</label>
-          <input id="swalNama" class="w-full px-3 py-2 text-sm ta-input rounded-lg" placeholder="NAMA LENGKAP" value="${esc(existing?.nama || '')}">
+          <input id="swalNama" class="w-full px-3 py-2 text-sm ta-input" placeholder="NAMA LENGKAP" value="${esc(existing?.nama || '')}">
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">Service Area</label>
+          <select id="swalSa" ${saDisabled} class="w-full px-3 py-2 text-sm ta-input">${saOptionsHtml}</select>
         </div>
       </div>
     `,
@@ -4906,7 +5099,10 @@ async function openTeknisiModal(editId = null) {
       const nama = document.getElementById('swalNama').value.trim().toUpperCase();
       if (!nama) return Swal.showValidationMessage('Nama teknisi wajib diisi');
       const nik = document.getElementById('swalNik').value.trim() || null;
-      return { nik, nama, is_active: true };
+      const service_area = isServiceAreaUser()
+        ? currentUserSA
+        : (document.getElementById('swalSa')?.value || 'SA TEGAL');
+      return { nik, nama, service_area, is_active: true };
     }
   });
   if (!formValues) return;
@@ -5098,7 +5294,7 @@ function setSaSummaryGroup(groupKey) {
   document.querySelectorAll('.sa-grp-btn').forEach(btn => {
     const isAct = btn.dataset.sagroup === KAWAL_V40.saGroupFilter;
     btn.className = isAct
-      ? 'sa-grp-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
+      ? 'sa-grp-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer'
       : 'sa-grp-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
   renderSaSummaryMatrixV40(KAWAL_V40.saLastOrders || allOrders || []);
@@ -5453,7 +5649,7 @@ function renderSaSummaryModalChips() {
     const cPs = rows.filter(r => r.dayBucket === 'PS').length;
     const cOgp = rows.filter(r => r.dayBucket === 'OGP').length;
     host.innerHTML = [
-      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
       chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
       chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]')
     ].join('');
@@ -5466,9 +5662,9 @@ function renderSaSummaryModalChips() {
     const cKdl = rows.filter(r => r.dayBucket === 'KENDALA').length;
     const cOther = rows.filter(r => r.dayBucket === 'OTHER').length;
     host.innerHTML = [
-      chipBtn('ALL', 'Semua', rows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      chipBtn('ALL', 'Semua', rows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
       (metric === 'pagi' && cCarry > 0) ? chipBtn('CARRYOVER', 'Carryover', cCarry, 'bg-amber-500 text-white border border-amber-500') : '',
-      (metric === 'pagi' && cHiPagi > 0) ? chipBtn('HI_PAGI', 'HI <12.00', cHiPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
+      (metric === 'pagi' && cHiPagi > 0) ? chipBtn('HI_PAGI', 'HI <12.00', cHiPagi, 'bg-[#1d4ed8] text-white border border-[#5d87ff]') : '',
       cPs > 0 ? chipBtn('PS', 'PS', cPs, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]') : '',
       cOgp > 0 ? chipBtn('OGP', 'OGP', cOgp, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : '',
       cOpen > 0 ? chipBtn('OPEN', 'Open', cOpen, 'bg-[#5d87ff]/20 text-[#5d87ff] border border-[#5d87ff]/40') : '',
@@ -5480,7 +5676,7 @@ function renderSaSummaryModalChips() {
     const cSiang = rows.filter(r => r.orderShift === 'SIANG').length;
     host.innerHTML = [
       chipBtn('ALL', 'Semua', rows.length, 'bg-[#ffae1f] text-[#2b1d00] border border-[#ffae1f]'),
-      cPagi > 0 ? chipBtn('SHIFT_PAGI', 'Pagi', cPagi, 'bg-[#5d87ff] text-white border border-[#5d87ff]') : '',
+      cPagi > 0 ? chipBtn('SHIFT_PAGI', 'Pagi', cPagi, 'bg-[#1d4ed8] text-white border border-[#5d87ff]') : '',
       cSiang > 0 ? chipBtn('SHIFT_SIANG', 'Siang', cSiang, 'bg-[#49beff] text-[#082436] border border-[#49beff]') : ''
     ].join('');
   }
@@ -5999,17 +6195,17 @@ function renderKpiProvTableV40(orders) {
       const deltaTip = showH1 ? buildKpiDeltaTipV40(hiLabel, h1Label, realVal, prevVal, true) : '';
       const tip = deltaTip ? `${deltaTip} • Klik untuk crosscheck & unduh data` : 'Klik untuk crosscheck & unduh data';
       return `<div onclick="openKpiDetailModal('BRANCH','BRANCH','${metricGroup}','${defaultTab}')" role="button" tabindex="0" title="${esc(tip)}"
-        class="rounded-lg border ta-border ta-card p-3 flex flex-col justify-between gap-1.5 cursor-pointer hover:border-[#5d87ff]/60 transition">
+        class="p-3.5 flex flex-col justify-between gap-1.5 cursor-pointer ta-row transition">
         <div class="flex items-center justify-between gap-1">
-          <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">${title}</span>
-          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold tabular-nums ${badgeCls}">${f(achVal)}%</span>
+          <span class="text-[10px] font-semibold uppercase tracking-wider ta-text-muted truncate">${title}</span>
+          <span class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold tabular-nums ${badgeCls}">${f(achVal)}%</span>
         </div>
         <div class="flex items-baseline gap-1.5 flex-wrap">
-          <span class="text-lg font-extrabold ta-text-strong tabular-nums leading-none">${f(realVal)}%</span>
+          <span class="text-lg font-bold ta-text-strong tabular-nums leading-none">${f(realVal)}%</span>
           ${inlineDelta}
         </div>
-        <div class="h-1.5 w-full rounded-full ta-subtle overflow-hidden">
-          <div class="h-full rounded-full transition-all duration-300" style="width:${pctBar.toFixed(1)}%; background:${below ? '#f43f5e' : barColor}"></div>
+        <div class="h-1 w-full rounded-full ta-subtle overflow-hidden">
+          <div class="h-full rounded-full transition-all duration-300" style="width:${pctBar.toFixed(1)}%; background:${below ? '#dc2626' : barColor}"></div>
         </div>
         <div class="text-[10px] ta-text-muted tabular-nums truncate">${footerLine}</div>
       </div>`;
@@ -6029,7 +6225,7 @@ function renderKpiProvTableV40(orders) {
       cardItem('FFG', bk.ffgReal, bk1.ffgReal, bk.ffgAch, `${bk.ffgComply}/${bk.ffgPs} PS • Score ${f(bk.ffgScore)}`, '#6366f1', 'FFG', 'all'),
       cardItem('TTR FFG', bk.ttrReal, bk1.ttrReal, bk.ttrAch, `${bk.ttrComply}/${bk.ttrGgn} GGN • Score ${f(bk.ttrScore)}`, '#ffae1f', 'TTR_FFG', 'all'),
       cardItem('PS / RE', bk.psReReal, bk1.psReReal, bk.psReAch, `${bk.psReJmlPs}/${bk.psReJmlRe} RE • Score ${f(bk.psReScore)}`, '#13deb9', 'PS_RE', 'ps'),
-      `<div${totTip} class="rounded-lg border ${totBelow ? 'border-rose-500/35 bg-rose-500/5' : 'border-[#13deb9]/40 bg-[#13deb9]/5'} p-3 flex flex-col justify-between gap-1.5">
+      `<div${totTip} class="p-3.5 flex flex-col justify-between gap-1.5 ta-subtle/40">
         <div class="flex items-center justify-between gap-1">
           <span class="text-[10px] font-bold uppercase tracking-wider ta-text-muted truncate">Branch Pekalongan</span>
           <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold whitespace-nowrap ${totBelow ? 'bg-rose-500/15 text-rose-500' : 'bg-[#13deb9]/20 text-[#0fa98c]'}">${totBelow ? 'BELOW' : 'ON TARGET'}</span>
@@ -6163,7 +6359,7 @@ function refreshKpiDetailModalData_() {
   if (btnHi) {
     btnHi.textContent = `s.d. HI (${ctx.hiLabel})`;
     btnHi.className = !isH1
-      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
       : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums';
   }
   if (btnH1) {
@@ -6175,7 +6371,7 @@ function refreshKpiDetailModalData_() {
     btnH1.className = !ctx.hasH1
       ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted opacity-40 cursor-not-allowed whitespace-nowrap tabular-nums'
       : (isH1
-          ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+          ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
           : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums');
   }
 
@@ -6252,7 +6448,7 @@ function renderKpiDetailModalTabs() {
 
   if (metricGroup === 'TTI') {
     host.innerHTML = [
-      btn('all', 'Semua PS', (rows.ttiAll || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]'),
+      btn('all', 'Semua PS', (rows.ttiAll || []).length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]'),
       btn('comply', 'Comply ≤72j', (rows.ttiComply || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
       btn('non_comply', 'Non-Comply', (rows.ttiNonComply || []).length, 'bg-rose-500 text-white border border-rose-500')
     ].join('');
@@ -6271,7 +6467,7 @@ function renderKpiDetailModalTabs() {
   } else {
     host.innerHTML = [
       btn('ps', 'PS', (rows.psRePs || []).length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
-      btn('re', 'RE', (rows.psReRe || []).length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
+      btn('re', 'RE', (rows.psReRe || []).length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]')
     ].join('');
   }
 }
@@ -6557,6 +6753,10 @@ function renderKpiDetailModalTable() {
 }
 
 function exportKpiDetailModalExcel() {
+  if (!canDownloadData()) {
+    Swal.fire('Akses Ditolak', 'Role viewer hanya memiliki akses lihat tanpa unduh data.', 'warning');
+    return;
+  }
   const st = KAWAL_V40.kpiModalState;
   const rowsData = st.filteredRows || [];
   if (!rowsData.length) {
@@ -6774,7 +6974,7 @@ function setPsReDailyMode(mode) {
   document.querySelectorAll('.psre-mode-btn').forEach(btn => {
     const isAct = btn.dataset.psredmode === KAWAL_V40.psReDailyMode;
     btn.className = isAct
-      ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer'
+      ? 'psre-mode-btn px-2.5 py-1 rounded-md bg-[#1d4ed8] text-white transition cursor-pointer'
       : 'psre-mode-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer';
   });
   renderPsReDailyTableV40(window.__kawalAllOrdersV40 || allOrders || [], { skipChart: true });
@@ -6850,7 +7050,7 @@ function renderPsReDailyChartV40() {
     chart: {
       type: 'line',
       height: 245,
-      fontFamily: 'Plus Jakarta Sans, sans-serif',
+      fontFamily: 'Inter, sans-serif',
       foreColor,
       toolbar: { show: false },
       zoom: { enabled: false },
@@ -7361,7 +7561,7 @@ function renderPsReDailyModalTabs() {
   };
   host.innerHTML = [
     btn('ps', 'PS', psRows.length, 'bg-[#13deb9] text-[#0b2e28] border border-[#13deb9]'),
-    btn('re', 'RE', reRows.length, 'bg-[#5d87ff] text-white border border-[#5d87ff]')
+    btn('re', 'RE', reRows.length, 'bg-[#1d4ed8] text-white border border-[#5d87ff]')
   ].join('');
 }
 
@@ -7961,6 +8161,10 @@ async function loadKawalV40Extras(orders) {
 }
 
 function exportMonitoringOrders() {
+  if (!canDownloadData()) {
+    Swal.fire('Akses Ditolak', 'Role viewer hanya memiliki akses lihat tanpa unduh data.', 'warning');
+    return;
+  }
   const filtered = getFilteredOrders();
   if (!filtered || filtered.length === 0) {
     Swal.fire('Info', 'Tidak ada data order untuk diunduh.', 'info');
@@ -8112,3 +8316,503 @@ window.renderPsReDailyModalTable = renderPsReDailyModalTable;
 window.openFfgUploadModal = openFfgUploadModal;
 window.closeFfgUploadModal = closeFfgUploadModal;
 window.processFfgExcelUpload = processFfgExcelUpload;
+
+
+// =====================================================================
+// SECURITY (STRONG PASSWORD + FORCE CHANGE) & USER MANAGEMENT (ADMIN)
+// =====================================================================
+
+function togglePasswordVisibility(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const isHidden = input.type === 'password';
+  input.type = isHidden ? 'text' : 'password';
+  const icon = btn?.querySelector('i');
+  if (icon) icon.className = isHidden ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+}
+
+function evaluatePasswordStrength(pwd) {
+  const s = String(pwd || '');
+  const rules = {
+    length: s.length >= 8,
+    upper: /[A-Z]/.test(s),
+    lower: /[a-z]/.test(s),
+    number: /[0-9]/.test(s),
+    symbol: /[^A-Za-z0-9\s]/.test(s)
+  };
+  const metCount = Object.values(rules).filter(Boolean).length;
+  const isValid = rules.length && rules.upper && rules.lower && rules.number && rules.symbol;
+  let level = 0;
+  let label = 'Belum diisi';
+  let color = 'ta-text-muted';
+  let barColor = '';
+  if (s.length > 0) {
+    if (metCount <= 2) { level = 1; label = 'Lemah'; color = 'text-rose-600 dark:text-rose-400'; barColor = 'bg-rose-500'; }
+    else if (metCount <= 4) { level = 2; label = 'Cukup'; color = 'text-amber-600 dark:text-amber-400'; barColor = 'bg-amber-500'; }
+    else if (s.length < 12) { level = 3; label = 'Kuat'; color = 'text-[#1d4ed8] dark:text-[#60a5fa]'; barColor = 'bg-[#1d4ed8]'; }
+    else { level = 4; label = 'Sangat Kuat'; color = 'text-emerald-600 dark:text-emerald-400'; barColor = 'bg-emerald-600'; }
+  }
+  return { ...rules, metCount, isValid, level, label, color, barColor };
+}
+
+function generateStrongPassword(length = 14) {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*_-+=?';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool) => {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return pool[arr[0] % pool.length];
+  };
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    const j = arr[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
+function openForcePasswordModal(email) {
+  const modal = document.getElementById('forcePasswordModal');
+  if (!modal) return;
+  const sub = document.getElementById('forcePwdSubtitle');
+  if (sub) {
+    sub.textContent = email
+      ? `Akun ${email} wajib mengganti password awal sebelum mengakses aplikasi.`
+      : 'Akun Anda wajib mengganti password awal sebelum mengakses aplikasi.';
+  }
+  const np = document.getElementById('fpNewPassword');
+  const cp = document.getElementById('fpConfirmPassword');
+  if (np) { np.value = ''; np.type = 'password'; }
+  if (cp) { cp.value = ''; cp.type = 'password'; }
+  updateForcePasswordStrengthUI();
+  modal.classList.remove('hidden');
+  setTimeout(() => np?.focus(), 60);
+}
+
+function updateForcePasswordStrengthUI() {
+  const pwd = document.getElementById('fpNewPassword')?.value || '';
+  const confirmPwd = document.getElementById('fpConfirmPassword')?.value || '';
+  const res = evaluatePasswordStrength(pwd);
+
+  const lbl = document.getElementById('fpStrengthLabel');
+  if (lbl) {
+    lbl.textContent = res.label;
+    lbl.className = `font-semibold ${res.color}`;
+  }
+
+  for (let i = 1; i <= 4; i++) {
+    const bar = document.getElementById(`fpBar${i}`);
+    if (bar) {
+      bar.className = i <= res.level ? `rounded-sm transition-colors ${res.barColor}` : 'rounded-sm ta-subtle transition-colors';
+    }
+  }
+
+  const setRule = (id, ok) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = ok
+      ? 'text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5'
+      : 'ta-text-muted flex items-center gap-1.5';
+    const ic = el.querySelector('i');
+    if (ic) ic.className = ok ? 'fa-solid fa-check text-[9px]' : 'fa-regular fa-circle text-[9px]';
+  };
+  setRule('fpRuleLen', res.length);
+  setRule('fpRuleUpper', res.upper);
+  setRule('fpRuleLower', res.lower);
+  setRule('fpRuleNum', res.number);
+  setRule('fpRuleSym', res.symbol);
+
+  const sameAsOld = Boolean(lastLoginPasswordAttempt && pwd && pwd === lastLoginPasswordAttempt);
+  const confirmOk = Boolean(confirmPwd && pwd === confirmPwd);
+  const msgEl = document.getElementById('fpConfirmMsg');
+  if (msgEl) {
+    if (sameAsOld) {
+      msgEl.textContent = 'Password baru tidak boleh sama dengan password lama.';
+      msgEl.className = 'mt-1 text-[11px] text-rose-600 dark:text-rose-400';
+    } else if (confirmPwd && !confirmOk) {
+      msgEl.textContent = 'Konfirmasi password belum cocok.';
+      msgEl.className = 'mt-1 text-[11px] text-rose-600 dark:text-rose-400';
+    } else if (confirmPwd && confirmOk) {
+      msgEl.textContent = 'Konfirmasi password cocok.';
+      msgEl.className = 'mt-1 text-[11px] text-emerald-600 dark:text-emerald-400';
+    } else {
+      msgEl.className = 'hidden mt-1 text-[11px]';
+    }
+  }
+
+  const btn = document.getElementById('btnForcePwdSubmit');
+  if (btn) btn.disabled = !(res.isValid && confirmOk && !sameAsOld);
+}
+
+async function handleForcePasswordSubmit(e) {
+  e.preventDefault();
+  const newPwd = document.getElementById('fpNewPassword')?.value || '';
+  const confirmPwd = document.getElementById('fpConfirmPassword')?.value || '';
+  const res = evaluatePasswordStrength(newPwd);
+  if (!res.isValid) {
+    return Swal.fire('Password Belum Kuat', 'Lengkapi semua kriteria password (min 8 karakter, huruf besar, huruf kecil, angka, simbol).', 'warning');
+  }
+  if (newPwd !== confirmPwd) {
+    return Swal.fire('Validasi', 'Konfirmasi password tidak cocok.', 'warning');
+  }
+  if (lastLoginPasswordAttempt && newPwd === lastLoginPasswordAttempt) {
+    return Swal.fire('Validasi', 'Password baru harus berbeda dari password lama.', 'warning');
+  }
+
+  const btn = document.getElementById('btnForcePwdSubmit');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+  try {
+    const { error: authErr } = await sbClient.auth.updateUser({ password: newPwd });
+    if (authErr) throw authErr;
+
+    const { error: rpcErr } = await sbClient.rpc('complete_first_password_change');
+    if (rpcErr) throw rpcErr;
+
+    lastLoginPasswordAttempt = '';
+    if (currentUserProfile) currentUserProfile.must_change_password = false;
+    document.getElementById('forcePasswordModal')?.classList.add('hidden');
+    document.getElementById('appShell')?.classList.remove('hidden');
+
+    Swal.fire({ icon: 'success', title: 'Password Diperbarui', timer: 1100, showConfirmButton: false });
+    await loadInitialData();
+    initSupabaseRealtime();
+  } catch (err) {
+    Swal.fire('Gagal Mengganti Password', err.message || String(err), 'error');
+  } finally {
+    if (btn) { btn.textContent = 'Simpan Password Baru'; updateForcePasswordStrengthUI(); }
+  }
+}
+
+async function loadManagedUsers() {
+  if (!isAdminUser()) return;
+  const tbody = document.getElementById('usersTableBody');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center ta-text-muted">Memuat daftar user...</td></tr>';
+  try {
+    const { data, error } = await sbClient.rpc('admin_list_users');
+    if (error) throw error;
+    allManagedUsers = Array.isArray(data) ? data : [];
+    renderUsersTable();
+  } catch (err) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-rose-600 dark:text-rose-400">Gagal memuat user: ${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderUsersTable() {
+  const tbody = document.getElementById('usersTableBody');
+  if (!tbody) return;
+  const q = (document.getElementById('usrSearch')?.value || '').trim().toLowerCase();
+  const roleFilter = document.getElementById('usrRoleFilter')?.value || 'ALL';
+
+  const total = allManagedUsers.length;
+  const activeCnt = allManagedUsers.filter(u => u.is_active).length;
+  const inactiveCnt = total - activeCnt;
+  const mustChangeCnt = allManagedUsers.filter(u => u.must_change_password).length;
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('usrKpiTotal', total);
+  setTxt('usrKpiActive', activeCnt);
+  setTxt('usrKpiInactive', inactiveCnt);
+  setTxt('usrKpiMustChange', mustChangeCnt);
+
+  const filtered = allManagedUsers.filter(u => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+    if (q) {
+      const hay = `${u.email || ''} ${u.full_name || ''} ${u.role || ''} ${u.service_area || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center ta-text-muted">Tidak ada user.</td></tr>';
+    return;
+  }
+
+  const selfId = currentSession?.user?.id || '';
+  const roleBadge = (r) => {
+    if (r === 'admin') return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-[#eff6ff] dark:bg-[#1d4ed8]/20 text-[#1d4ed8] dark:text-[#93c5fd] border border-[#bfdbfe] dark:border-[#1d4ed8]/40 uppercase">Admin</span>';
+    if (r === 'service_area') return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 uppercase">Service Area</span>';
+    return '<span class="px-2 py-0.5 rounded text-[10px] font-semibold ta-subtle ta-text-muted border ta-border uppercase">Viewer</span>';
+  };
+
+  tbody.innerHTML = filtered.map((u, i) => {
+    const isSelf = u.id === selfId;
+    const statusBadgeHtml = u.is_active
+      ? '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">AKTIF</span>'
+      : '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">NONAKTIF</span>';
+    const pwdBadgeHtml = u.must_change_password
+      ? '<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/25">Wajib Ganti</span>'
+      : '<span class="text-[11px] ta-text-muted">Sudah Ganti</span>';
+    const lastSign = u.last_sign_in_at ? fmtDate(u.last_sign_in_at) : 'Belum pernah';
+
+    return `<tr class="ta-row transition-colors">
+      <td class="py-2.5 px-4 text-center ta-text-muted font-mono tabular-nums">${i + 1}</td>
+      <td class="py-2.5 px-4">
+        <div class="font-semibold ta-text-strong flex items-center gap-1.5">
+          <span>${esc(u.email)}</span>
+          ${isSelf ? '<span class="px-1.5 py-0.2 rounded ta-subtle border ta-border text-[9px] font-medium ta-text-muted">Anda</span>' : ''}
+        </div>
+        <div class="text-[11px] ta-text-muted">${esc(u.full_name || '-')}</div>
+      </td>
+      <td class="py-2.5 px-4">${roleBadge(u.role)}</td>
+      <td class="py-2.5 px-4 font-medium ta-text-strong">${esc(u.service_area || '—')}</td>
+      <td class="py-2.5 px-4">${statusBadgeHtml}</td>
+      <td class="py-2.5 px-4">${pwdBadgeHtml}</td>
+      <td class="py-2.5 px-4 font-mono text-[11px] ta-text-muted tabular-nums">${esc(lastSign)}</td>
+      <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+        <button type="button" onclick="openUserModal('${u.id}')" title="Edit User"
+          class="px-2 py-1 btn-secondary text-[11px]">Edit</button>
+        <button type="button" onclick="resetUserPassword('${u.id}')" title="Reset Password ke Default"
+          class="px-2 py-1 btn-secondary text-[11px]">Reset PW</button>
+        ${!isSelf ? `<button type="button" onclick="toggleUserActive('${u.id}', ${u.is_active ? 'false' : 'true'})"
+          class="px-2 py-1 btn-secondary text-[11px] ${u.is_active ? 'hover:text-amber-600' : 'hover:text-emerald-600'}">${u.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+        <button type="button" onclick="deleteManagedUser('${u.id}')" title="Hapus User"
+          class="px-2 py-1 btn-secondary text-[11px] text-rose-600 dark:text-rose-400 hover:border-rose-500">Hapus</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function onUserModalRoleChange() {
+  const role = document.getElementById('umRole')?.value || 'viewer';
+  document.getElementById('umSaWrap')?.classList.toggle('hidden', role !== 'service_area');
+}
+
+function updateUserModalPwdStrength() {
+  const pwd = document.getElementById('umPassword')?.value || '';
+  const res = evaluatePasswordStrength(pwd);
+  const lbl = document.getElementById('umStrengthLabel');
+  if (lbl) {
+    lbl.textContent = res.label;
+    lbl.className = `font-semibold ${res.color}`;
+  }
+  for (let i = 1; i <= 4; i++) {
+    const bar = document.getElementById(`umBar${i}`);
+    if (bar) bar.className = i <= res.level ? `rounded-sm ${res.barColor}` : 'rounded-sm ta-subtle';
+  }
+}
+
+function generateUserModalPassword() {
+  const inp = document.getElementById('umPassword');
+  if (inp) {
+    inp.value = generateStrongPassword(14);
+    updateUserModalPwdStrength();
+  }
+}
+
+function openUserModal(editId = null) {
+  if (!isAdminUser()) return;
+  activeEditUserId = editId;
+  const existing = editId ? allManagedUsers.find(u => u.id === editId) : null;
+
+  document.getElementById('userModalTitle').textContent = existing ? 'Edit User' : 'Tambah User';
+  const emailEl = document.getElementById('umEmail');
+  emailEl.value = existing?.email || '';
+  emailEl.disabled = Boolean(existing);
+
+  document.getElementById('umFullName').value = existing?.full_name || '';
+  document.getElementById('umRole').value = existing?.role || 'service_area';
+  document.getElementById('umServiceArea').value = existing?.service_area || 'SA PEKALONGAN';
+  onUserModalRoleChange();
+
+  const pwdWrap = document.getElementById('umPasswordWrap');
+  const pwdEl = document.getElementById('umPassword');
+  if (existing) {
+    pwdWrap?.classList.add('hidden');
+    if (pwdEl) { pwdEl.value = ''; pwdEl.required = false; }
+  } else {
+    pwdWrap?.classList.remove('hidden');
+    if (pwdEl) { pwdEl.value = generateStrongPassword(14); pwdEl.required = true; }
+    updateUserModalPwdStrength();
+  }
+
+  document.getElementById('userModal')?.classList.remove('hidden');
+  setTimeout(() => (existing ? document.getElementById('umFullName') : emailEl)?.focus(), 50);
+}
+
+function closeUserModal() {
+  document.getElementById('userModal')?.classList.add('hidden');
+}
+
+async function handleSaveUserModal(e) {
+  e.preventDefault();
+  if (!isAdminUser()) return;
+
+  const email = document.getElementById('umEmail').value.trim().toLowerCase();
+  const full_name = document.getElementById('umFullName').value.trim();
+  const role = document.getElementById('umRole').value;
+  const service_area = role === 'service_area' ? document.getElementById('umServiceArea').value : null;
+  const password = document.getElementById('umPassword')?.value || '';
+
+  if (!activeEditUserId) {
+    const chk = evaluatePasswordStrength(password);
+    if (!chk.isValid) {
+      return Swal.fire('Password Belum Kuat', 'Password default harus minimal 8 karakter dan memuat huruf besar, huruf kecil, angka, serta simbol.', 'warning');
+    }
+  }
+
+  const btn = document.getElementById('btnSaveUser');
+  if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+  try {
+    if (activeEditUserId) {
+      const { error } = await sbClient.rpc('admin_update_user_profile', {
+        p_user_id: activeEditUserId,
+        p_full_name: full_name,
+        p_role: role,
+        p_service_area: service_area
+      });
+      if (error) throw error;
+      closeUserModal();
+      await loadManagedUsers();
+      Swal.fire({ icon: 'success', title: 'User Diperbarui', timer: 1000, showConfirmButton: false });
+    } else {
+      const { error } = await sbClient.rpc('admin_create_user', {
+        p_email: email,
+        p_password: password,
+        p_full_name: full_name,
+        p_role: role,
+        p_service_area: service_area
+      });
+      if (error) throw error;
+      closeUserModal();
+      await loadManagedUsers();
+      Swal.fire({
+        icon: 'success',
+        title: 'User Dibuat',
+        html: `<div class="text-left text-xs space-y-2 mt-2">
+          <div>Email: <strong class="font-mono ta-text-strong">${esc(email)}</strong></div>
+          <div>Password Default: <strong class="font-mono ta-text-strong">${esc(password)}</strong></div>
+          <div class="ta-text-muted">User wajib mengganti password saat login pertama.</div>
+        </div>`,
+        confirmButtonText: 'Tutup'
+      });
+    }
+  } catch (err) {
+    Swal.fire('Gagal', err.message || String(err), 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Simpan'; }
+  }
+}
+
+async function resetUserPassword(userId) {
+  if (!isAdminUser()) return;
+  const u = allManagedUsers.find(x => x.id === userId);
+  if (!u) return;
+
+  const { isConfirmed, value: customPwd } = await Swal.fire({
+    title: `Reset Password ${u.email}?`,
+    html: `<div class="text-left text-xs space-y-2 mt-2">
+      <p>Kosongkan input di bawah untuk mereset ke password default akun, atau masukkan password kuat kustom.</p>
+      <input id="swalResetPwd" type="text" placeholder="Kosongkan untuk password default" class="w-full px-3 py-2 text-xs font-mono ta-input" />
+      <p class="text-[11px] ta-text-muted">Sesi login aktif user akan diputus dan user wajib mengganti password saat login berikutnya.</p>
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: 'Reset Password',
+    cancelButtonText: 'Batal',
+    preConfirm: () => {
+      const v = document.getElementById('swalResetPwd')?.value.trim() || '';
+      if (v && !evaluatePasswordStrength(v).isValid) {
+        return Swal.showValidationMessage('Password kustom harus minimal 8 karakter (huruf besar, huruf kecil, angka, simbol).');
+      }
+      return v || null;
+    }
+  });
+  if (!isConfirmed) return;
+
+  try {
+    const { data, error } = await sbClient.rpc('admin_reset_user_password', {
+      p_user_id: userId,
+      p_new_password: customPwd
+    });
+    if (error) throw error;
+    await loadManagedUsers();
+    Swal.fire({
+      icon: 'success',
+      title: 'Password Direset',
+      html: `<div class="text-left text-xs space-y-2 mt-2">
+        <div>Email: <strong class="font-mono ta-text-strong">${esc(data?.email || u.email)}</strong></div>
+        <div>Password Baru: <strong class="font-mono ta-text-strong">${esc(data?.default_password || '')}</strong></div>
+        <div class="ta-text-muted">Status wajib ganti password diaktifkan.</div>
+      </div>`,
+      confirmButtonText: 'Tutup'
+    });
+  } catch (err) {
+    Swal.fire('Gagal Reset', err.message || String(err), 'error');
+  }
+}
+
+async function toggleUserActive(userId, nextActive) {
+  if (!isAdminUser()) return;
+  const u = allManagedUsers.find(x => x.id === userId);
+  if (!u) return;
+
+  const c = await Swal.fire({
+    title: `${nextActive ? 'Aktifkan' : 'Nonaktifkan'} ${u.email}?`,
+    text: nextActive ? 'User dapat login kembali.' : 'User tidak akan bisa login dan sesi aktifnya akan diputus.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: nextActive ? 'Ya, Aktifkan' : 'Ya, Nonaktifkan',
+    cancelButtonText: 'Batal'
+  });
+  if (!c.isConfirmed) return;
+
+  try {
+    const { error } = await sbClient.rpc('admin_set_user_active', {
+      p_user_id: userId,
+      p_is_active: Boolean(nextActive)
+    });
+    if (error) throw error;
+    await loadManagedUsers();
+    Swal.fire({ icon: 'success', title: nextActive ? 'User Diaktifkan' : 'User Dinonaktifkan', timer: 1000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message || String(err), 'error');
+  }
+}
+
+async function deleteManagedUser(userId) {
+  if (!isAdminUser()) return;
+  const u = allManagedUsers.find(x => x.id === userId);
+  if (!u) return;
+
+  const c = await Swal.fire({
+    title: `Hapus permanen ${u.email}?`,
+    text: 'Akun akan dihapus dari sistem autentikasi dan tidak dapat dikembalikan.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, Hapus',
+    cancelButtonText: 'Batal'
+  });
+  if (!c.isConfirmed) return;
+
+  try {
+    const { error } = await sbClient.rpc('admin_delete_user', { p_user_id: userId });
+    if (error) throw error;
+    await loadManagedUsers();
+    Swal.fire({ icon: 'success', title: 'User Dihapus', timer: 1000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal Menghapus', err.message || String(err), 'error');
+  }
+}
+
+window.togglePasswordVisibility = togglePasswordVisibility;
+window.updateForcePasswordStrengthUI = updateForcePasswordStrengthUI;
+window.handleForcePasswordSubmit = handleForcePasswordSubmit;
+window.loadManagedUsers = loadManagedUsers;
+window.renderUsersTable = renderUsersTable;
+window.onUserModalRoleChange = onUserModalRoleChange;
+window.updateUserModalPwdStrength = updateUserModalPwdStrength;
+window.generateUserModalPassword = generateUserModalPassword;
+window.openUserModal = openUserModal;
+window.closeUserModal = closeUserModal;
+window.handleSaveUserModal = handleSaveUserModal;
+window.resetUserPassword = resetUserPassword;
+window.toggleUserActive = toggleUserActive;
+window.deleteManagedUser = deleteManagedUser;
