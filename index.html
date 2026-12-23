@@ -1768,7 +1768,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app.js?v=70"></script>
+<script src="app.js?v=71"></script>
 
   <!-- Modal Upload Manual FFG & TTR FFG -->
   <div id="modalUploadFfg" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1953,17 +1953,25 @@
       </div>
 
       <div class="px-5 py-3 border-b ta-border flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="kpiModalTabs" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+          <div id="kpiModalPeriodWrap" class="inline-flex p-0.5 rounded-lg ta-subtle border ta-border text-[10.5px] font-semibold shrink-0" role="group" aria-label="Pilih periode data KPI">
+            <button type="button" id="btnKpiModalPeriodHi" data-kpiperiod="hi" onclick="setKpiDetailModalPeriod('hi')"
+              class="kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums">s.d. HI</button>
+            <button type="button" id="btnKpiModalPeriodH1" data-kpiperiod="h1" onclick="setKpiDetailModalPeriod('h1')"
+              class="kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums">MTD H-1</button>
+          </div>
+        </div>
         <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <div class="relative flex-1 sm:flex-none sm:w-64">
+          <div class="relative flex-1 sm:flex-none sm:w-60">
             <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 ta-text-muted text-xs pointer-events-none"></i>
             <input id="kpiModalSearch" type="text" placeholder="Cari SC, Order ID, STO, Tim..." oninput="renderKpiDetailModalTable()"
               class="w-full pl-8 pr-3 py-1.5 text-xs ta-input rounded-lg transition" />
           </div>
-          <button type="button" onclick="exportKpiDetailModalExcel()" title="Unduh Excel data crosscheck"
+          <button type="button" id="btnKpiModalExport" onclick="exportKpiDetailModalExcel()" title="Unduh Excel data crosscheck"
             class="px-3 py-1.5 rounded-lg border ta-border ta-subtle hover:border-[#13deb9] hover:text-[#0fa98c] ta-text-strong text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer">
             <i class="fa-solid fa-download text-[11px] text-[#0fa98c]"></i>
-            <span>Unduh Excel</span>
+            <span id="kpiModalExportLabel">Unduh Excel</span>
           </button>
         </div>
       </div>

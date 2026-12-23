@@ -246,21 +246,47 @@ const FE_STATUS_MAP = {
 
 const FE_XPRO_KELOMPOK_MAP = {
   'PS': 'PS',
+  'ACT_COM': 'OGP',
   'REJECT_FCC': 'CANCELED',
   'CANCEL': 'CANCELED',
   'REVOKE': 'CANCELED',
   'FO_WFM': 'KENDALA',
+  'FO_ASAP': 'KENDALA',
   'PI': 'OPEN',
+  'FCC': 'BELUM PI',
   'PRE_PI': 'BELUM PI',
   'SURVEY_NEW_MANJA': 'BELUM PI',
   'UNSC': 'BELUM PI',
   'INPROGRESS_SC': 'BELUM PI'
 };
 
+const XPRO_TERMINAL_KELOMPOK = new Set(['PS', 'CANCEL', 'REVOKE', 'REJECT_FCC']);
+const PRE_ACTIVATION_WO_DESCS = new Set([
+  'ODP VALIDATION',
+  'APPROVAL_ODP_VALIDATION',
+  'FIELD VALIDATION'
+]);
+
+function isPreActivationWo(wo) {
+  const desc = getCleanWoDescription(wo?.description).toUpperCase();
+  return Boolean(desc && PRE_ACTIVATION_WO_DESCS.has(desc));
+}
+
+function isPlaceholderWapprWo(wo) {
+  const rawSt = String(wo?.wo_status || wo?.raw_status || '').trim().toUpperCase();
+  const desc = getCleanWoDescription(wo?.description);
+  return rawSt === 'WAPPR' && !desc;
+}
+
+function isValidOperationalDate(isoStr) {
+  if (!isoStr) return false;
+  const d = new Date(isoStr);
+  return !isNaN(d.getTime()) && d.getFullYear() >= 2000;
+}
+
 function toTimeMs(isoStr) {
-  if (!isoStr) return 0;
-  const t = new Date(isoStr).getTime();
-  return isNaN(t) ? 0 : t;
+  if (!isValidOperationalDate(isoStr)) return 0;
+  return new Date(isoStr).getTime();
 }
 
 function normalizeWoStatus(rawSt) {
@@ -288,10 +314,12 @@ function compareWoAsc(a, b) {
   return compareWoDesc(b, a);
 }
 
-// Aturan Latest Non-Canceled WO (berlaku untuk single-WO maupun multi-WO):
+// Aturan Terpadu Multi-WO BIMA (selaras BIMA x KPRO x XPRO x Enterprise):
 // 1. Abaikan CANCLWORK (CANCELED) selama masih ada WO non-canceled.
-// 2. Jika 100% WO adalah CANCELED -> Status Global = CANCELED.
-// 3. Dari WO non-canceled, ambil WO dengan Nomor WO terbesar sebagai penentu Status Global.
+// 2. Abaikan WO pra-aktivasi (ODP Validation / Approval_ODP_Validation / Field Validation) selama ada WO lain.
+// 3. Abaikan WO induk placeholder WAPPR (tanpa deskripsi) selama ada WO eksekusi lain (mis. WMS COMPLETE + WAPPR).
+// 4. Abaikan COMPLETE bila masih ada task aktif non-COMPLETE (mis. ASTINET Review Order COMPLETE + STARTWORK).
+// 5. Dari kandidat tersisa, pilih Nomor WO terbesar sebagai penentu WO Acuan.
 function getLatestWoStatus(order) {
   const wos = Array.isArray(order?.workorders) ? order.workorders : [];
   if (wos.length === 0) return null;
@@ -301,14 +329,36 @@ function getLatestWoStatus(order) {
       wo_number: w?.wo_number || '',
       description: getCleanWoDescription(w?.description),
       raw_status: String(w?.wo_status || '').trim().toUpperCase(),
-      norm_status: normalizeWoStatus(w?.wo_status)
+      norm_status: normalizeWoStatus(w?.wo_status),
+      isPreAct: isPreActivationWo(w),
+      isPlaceholderWappr: isPlaceholderWapprWo(w)
     }))
     .filter(w => w.norm_status);
 
   if (!parsed.length) return null;
 
   const nonCanceled = parsed.filter(w => w.norm_status !== 'CANCELED');
-  const pool = nonCanceled.length > 0 ? nonCanceled : parsed;
+  let pool = nonCanceled.length > 0 ? nonCanceled : parsed;
+
+  let ignoredPreAct = 0;
+  const nonPreAct = pool.filter(w => !w.isPreAct);
+  if (nonPreAct.length > 0) {
+    ignoredPreAct = pool.length - nonPreAct.length;
+    pool = nonPreAct;
+  }
+
+  let ignoredPlaceholder = 0;
+  const nonPlaceholder = pool.filter(w => !w.isPlaceholderWappr);
+  if (nonPlaceholder.length > 0) {
+    ignoredPlaceholder = pool.length - nonPlaceholder.length;
+    pool = nonPlaceholder;
+  }
+
+  const nonComplete = pool.filter(w => w.raw_status !== 'COMPLETE');
+  if (nonComplete.length > 0) {
+    pool = nonComplete;
+  }
+
   if (pool.length > 1) pool.sort(compareWoDesc);
 
   const winner = pool[0];
@@ -318,11 +368,15 @@ function getLatestWoStatus(order) {
     raw_status: winner.raw_status,
     description: winner.description,
     total: wos.length,
-    ignoredCanceled: nonCanceled.length > 0 ? (parsed.length - nonCanceled.length) : 0
+    ignoredCanceled: nonCanceled.length > 0 ? (parsed.length - nonCanceled.length) : 0,
+    ignoredPreAct,
+    ignoredPlaceholder,
+    hasPreAct: parsed.some(w => w.isPreAct),
+    hasPlaceholderWappr: parsed.some(w => w.isPlaceholderWappr)
   };
 }
 
-// Resolusi Status Sistem: BIMA sebagai sumber utama; KPRO & XPRO sebagai pendukung saat upload BIMA tertunda.
+// Resolusi Status Sistem: BIMA sebagai sumber utama; KPRO & XPRO sebagai pendukung & penentu status terminal.
 function getSystemStatusInfo(order) {
   const woLatest = getLatestWoStatus(order);
   const bimaStatus = (woLatest && woLatest.total > 1)
@@ -330,18 +384,22 @@ function getSystemStatusInfo(order) {
     : (order.status_date && order.status_mapped ? order.status_mapped : (woLatest ? woLatest.status : (order.status_mapped || 'OPEN')));
   const bimaMs = toTimeMs(order.status_date);
 
-  const xproRaw = String(order.status_xpro || '').toUpperCase();
-  const xproKelompok = String(order.xpro_kelompok_status || '').toUpperCase();
-  const xproMapped = xproRaw
-    ? (FE_STATUS_MAP[xproRaw] || xproRaw)
-    : (xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '');
-  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || (!xproMapped && !xproKelompok && Boolean(order.ps_date_xpro));
+  const xproRaw = String(order.status_xpro || '').trim().toUpperCase();
+  const xproKelompok = String(order.xpro_kelompok_status || '').trim().toUpperCase();
+  const xproKelompokMapped = xproKelompok ? (FE_XPRO_KELOMPOK_MAP[xproKelompok] || '') : '';
+  const xproRawMapped = xproRaw ? (FE_STATUS_MAP[xproRaw] || xproRaw) : '';
+  // Prioritaskan KELOMPOK_STATUS XPRO jika sudah terminal (PS / CANCEL / REVOKE / REJECT_FCC)
+  // agar tidak tertimpa STATUS_BIMA XPRO yang sering tertinggal di WORKFAIL/STARTWORK.
+  const xproMapped = XPRO_TERMINAL_KELOMPOK.has(xproKelompok)
+    ? xproKelompokMapped
+    : (xproRawMapped || xproKelompokMapped);
+  const xproIsPs = xproMapped === 'PS' || xproKelompok === 'PS' || (!xproMapped && !xproKelompok && isValidOperationalDate(order.ps_date_xpro));
   const xproIsCanceled = xproMapped === 'CANCELED' || xproKelompok === 'CANCEL' || xproKelompok === 'REVOKE' || xproKelompok === 'REJECT_FCC';
   const xproMs = toTimeMs(order.last_updated_xpro || order.ps_date_xpro);
 
-  const kproRaw = String(order.status_kpro || '').toUpperCase();
+  const kproRaw = String(order.status_kpro || '').trim().toUpperCase();
   const kproMapped = kproRaw ? (['VALSTART', 'INPROGRESS', 'IN_PROGRESS'].includes(kproRaw) ? 'OGP' : (FE_STATUS_MAP[kproRaw] || kproRaw)) : '';
-  const kproIsPs = kproMapped === 'PS' || (!kproMapped && Boolean(order.ps_date_kpro));
+  const kproIsPs = kproMapped === 'PS' || (!kproMapped && isValidOperationalDate(order.ps_date_kpro));
   const kproIsCanceled = kproMapped === 'CANCELED';
   const kproMs = toTimeMs(order.status_date_kpro || order.ps_date_kpro);
 
@@ -349,7 +407,7 @@ function getSystemStatusInfo(order) {
   const xproStrictlyNewer = Boolean(xproMapped && (!bimaMs || xproMs > bimaMs));
 
   // 1. Jika BIMA belum memiliki status_date, gunakan BIMA bila sudah PS lalu pendukung KPRO/XPRO
-  if (!order.status_date) {
+  if (!isValidOperationalDate(order.status_date)) {
     if (bimaStatus === 'PS') return { status: 'PS', source: 'BIMA' };
     if (kproIsPs && (!xproIsPs || kproMs >= xproMs)) return { status: 'PS', source: 'KPRO' };
     if (xproIsPs) return { status: 'PS', source: 'XPRO' };
@@ -422,38 +480,62 @@ function isHsiOrder(order) {
          String(order.sc_normalized || '').toUpperCase().startsWith('SC');
 }
 
-// Point 5: Booking Date HSI eksklusif memprioritaskan TANGGAL_MANJA (booking_date_xpro)
+// Point 5: Booking Date HSI eksklusif memprioritaskan TANGGAL_MANJA (booking_date_xpro) yang valid (>= tahun 2000)
 function getEffectiveBookingDate(order) {
   if (isHsiOrder(order)) {
-    return order.booking_date_xpro || order.effective_booking_date || order.booking_date || null;
+    const candidates = [order.booking_date_xpro, order.effective_booking_date, order.booking_date];
+    return candidates.find(isValidOperationalDate) || null;
   }
-  return order.booking_date || order.effective_booking_date || null;
+  const candidates = [order.booking_date, order.effective_booking_date];
+  return candidates.find(isValidOperationalDate) || null;
 }
 
 function getEffectivePsDate(order) {
-  // Prioritas Tanggal PS: BIMA utama -> KPRO/XPRO pendukung -> Manual jika belum terupdate sistem
+  // Prioritas Tanggal PS:
+  // - Jika KPRO resmi sudah COMPWORK, utamakan tanggal PS KPRO (mencegah polusi tanggal ODP Validation COMPLETE di orders.status_date)
+  // - Jika XPRO resmi PS dan BIMA masih menyimpan tanggal placeholder WAPPR yang lebih lama, utamakan tanggal PS XPRO
   const effInfo = getEffectiveStatusInfo(order);
   if (effInfo.status !== 'PS') return null;
 
   if (effInfo.source === 'Manual') {
-    return order.ps_date_manual || order.updated_at || order.status_date || order.ps_date || null;
+    return [order.ps_date_manual, order.updated_at, order.status_date, order.ps_date].find(isValidOperationalDate) || null;
   }
+
+  const kproSt = String(order.status_kpro || '').trim().toUpperCase();
+  const kproPsDate = (kproSt === 'COMPWORK')
+    ? ([order.status_date_kpro, order.ps_date_kpro].find(isValidOperationalDate) || null)
+    : ([order.ps_date_kpro, order.status_date_kpro].find(isValidOperationalDate) || null);
+
+  if (kproSt === 'COMPWORK' && kproPsDate) {
+    return kproPsDate;
+  }
+
   if (effInfo.source === 'BIMA') {
-    return order.status_date || order.ps_date || order.status_date_kpro || order.ps_date_kpro || order.ps_date_xpro || null;
+    const bimaDate = [order.status_date, order.ps_date].find(isValidOperationalDate) || null;
+    const xproKlmpk = String(order.xpro_kelompok_status || '').trim().toUpperCase();
+    const xproPsDate = (xproKlmpk === 'PS')
+      ? ([order.ps_date_xpro, order.last_updated_xpro].find(isValidOperationalDate) || null)
+      : null;
+    if (xproPsDate && bimaDate) {
+      const woLatest = getLatestWoStatus(order);
+      const rawSt = String(order.raw_status || '').trim().toUpperCase();
+      if ((woLatest?.hasPlaceholderWappr || rawSt === 'WAPPR') && toTimeMs(xproPsDate) > toTimeMs(bimaDate)) {
+        return xproPsDate;
+      }
+    }
+    return bimaDate || kproPsDate || xproPsDate || [order.ps_date_xpro, order.last_updated_xpro].find(isValidOperationalDate) || null;
   }
   if (effInfo.source === 'KPRO') {
-    const kproSt = String(order.status_kpro || '').trim().toUpperCase();
-    if ((kproSt === 'COMPWORK' || kproSt === 'COMPLETE') && order.status_date_kpro) return order.status_date_kpro;
-    return order.ps_date_kpro || order.status_date_kpro || order.status_date || order.ps_date || null;
+    return kproPsDate || [order.status_date, order.ps_date].find(isValidOperationalDate) || null;
   }
   if (effInfo.source === 'XPRO') {
-    return order.ps_date_xpro || order.last_updated_xpro || order.status_date || order.ps_date || null;
+    return [order.ps_date_xpro, order.last_updated_xpro, order.status_date, order.ps_date].find(isValidOperationalDate) || null;
   }
-  return order.status_date || order.ps_date || order.status_date_kpro || order.ps_date_kpro || order.ps_date_xpro || order.ps_date_manual || null;
+  return [order.status_date, order.ps_date, order.status_date_kpro, order.ps_date_kpro, order.ps_date_xpro, order.ps_date_manual].find(isValidOperationalDate) || null;
 }
 
 function getEffectiveStatusDate(order) {
-  const candidates = [order.status_date, order.last_updated_xpro, order.status_date_kpro].filter(Boolean);
+  const candidates = [order.status_date, order.last_updated_xpro, order.status_date_kpro].filter(isValidOperationalDate);
   if (!candidates.length) return null;
   candidates.sort((a, b) => toTimeMs(b) - toTimeMs(a));
   return candidates[0];
@@ -4569,8 +4651,12 @@ function openEditDrawer(sc) {
     notes.push(`<div class="pt-1.5 border-t ta-border"><div class="font-semibold ta-text-strong mb-1.5 flex items-center gap-1.5"><i class="fa-solid fa-clock-rotate-left text-[#5d87ff] text-[10px]"></i>Riwayat Tim (${histList.length})</div><div>${timelineHtml}</div></div>`);
   }
   if (woLatest && woLatest.total > 1) {
-    const cancelNote = woLatest.ignoredCanceled > 0 ? ` • ${woLatest.ignoredCanceled} CANCELED diabaikan` : '';
-    notes.unshift(`<div><span class="font-semibold ta-text-strong">WO Acuan:</span> <span class="font-mono">${esc(woLatest.wo_number)}</span> → ${esc(woLatest.status)}${cancelNote}</div>`);
+    const extraNotes = [];
+    if (woLatest.ignoredCanceled > 0) extraNotes.push(`${woLatest.ignoredCanceled} CANCELED`);
+    if (woLatest.ignoredPreAct > 0) extraNotes.push(`${woLatest.ignoredPreAct} Validasi ODP`);
+    if (woLatest.ignoredPlaceholder > 0) extraNotes.push(`${woLatest.ignoredPlaceholder} WAPPR induk`);
+    const skipStr = extraNotes.length ? ` • ${extraNotes.join(', ')} diabaikan` : '';
+    notes.unshift(`<div><span class="font-semibold ta-text-strong">WO Acuan:</span> <span class="font-mono">${esc(woLatest.wo_number)}</span> → ${esc(woLatest.status)}${skipStr}</div>`);
   }
   notes.unshift(`<div><span class="font-semibold ta-text-strong">Status File:</span> ${esc(sysInfo.status)} (${esc(sysInfo.source)})</div>`);
   if (manualSuperseded) {
@@ -5663,11 +5749,14 @@ function renderKpiProvTableV40(orders) {
   const hiLabel = `${String(lastDay).padStart(2, '0')} ${monthShort}`;
   const h1Label = hasH1 ? `${String(lastDay - 1).padStart(2, '0')} ${monthShort}` : '';
   const periodText = lastDay === 1 ? `1 ${monthName} ${selYear}` : `1 – ${lastDay} ${monthName} ${selYear}`;
+  const periodTextH1 = hasH1
+    ? ((lastDay - 1) === 1 ? `1 ${monthName} ${selYear}` : `1 – ${lastDay - 1} ${monthName} ${selYear}`)
+    : '';
   const showH1 = Boolean(KAWAL_V40.kpiShowH1 !== false && hasH1);
 
   KAWAL_V40.kpiContext = {
-    selYear, selMonth, lastDay, periodStart, periodEnd, periodEndH1,
-    reportMonthKey, periodText, hiLabel, h1Label, showH1
+    selYear, selMonth, lastDay, hasH1, periodStart, periodEnd, periodEndH1,
+    reportMonthKey, periodText, periodTextH1, hiLabel, h1Label, showH1
   };
 
   syncH1SwitchUi_('btnKpiToggleH1', 'kpiH1SwitchTrack', KAWAL_V40.kpiShowH1 !== false);
@@ -5907,7 +5996,7 @@ function fmtKpiMonthKeyLabel_(monthKey) {
   return `${MONTH_NAMES[mIdx] || parts[1]} ${parts[0]}`;
 }
 
-function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all') {
+function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all', initialPeriod = 'hi') {
   const modal = document.getElementById('modalKpiDetail');
   const ctx = KAWAL_V40.kpiContext;
   if (!modal || !ctx) return;
@@ -5936,9 +6025,6 @@ function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all'
     scopedNc = KAWAL_V40.ffgncRows.filter(r => KAWAL_V40.saList.includes(getOrderSaV40(r)));
   }
 
-  const k = calcKpiRowV40(scopedOrders, scopedFfg, scopedNc, ctx.reportMonthKey, ctx.periodStart, ctx.periodEnd, true);
-  const rows = k.rows || {};
-
   let tab = initialTab || 'all';
   if (metricGroup === 'PS_RE') {
     tab = ['ps', 're'].includes(tab) ? tab : 'ps';
@@ -5946,19 +6032,99 @@ function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all'
     tab = ['all', 'comply', 'non_comply'].includes(tab) ? tab : 'all';
   }
 
+  const periodMode = (initialPeriod === 'h1' && ctx.hasH1) ? 'h1' : 'hi';
+
   KAWAL_V40.kpiModalState = {
     scopeType,
     scopeKey,
     scopeLabel,
     metricGroup,
     tab,
+    periodMode,
     reportMonthKey: ctx.reportMonthKey,
     periodText: ctx.periodText,
-    ffgMonthKey: rows.ffgMonthKey || '',
-    kpi: k,
-    rows,
+    activePeriodText: ctx.periodText,
+    activeEndDay: ctx.lastDay,
+    activeDateYMD: '',
+    ffgMonthKey: '',
+    scopedOrders,
+    scopedFfg,
+    scopedNc,
+    kpi: null,
+    rows: null,
     filteredRows: []
   };
+
+  const searchEl = document.getElementById('kpiModalSearch');
+  if (searchEl) searchEl.value = '';
+
+  refreshKpiDetailModalData_();
+  modal.classList.remove('hidden');
+}
+
+function setKpiDetailModalPeriod(mode) {
+  const ctx = KAWAL_V40.kpiContext;
+  if (!ctx) return;
+  if (mode === 'h1' && !ctx.hasH1) return;
+  KAWAL_V40.kpiModalState.periodMode = mode === 'h1' ? 'h1' : 'hi';
+  refreshKpiDetailModalData_();
+}
+
+function refreshKpiDetailModalData_() {
+  const ctx = KAWAL_V40.kpiContext;
+  const st = KAWAL_V40.kpiModalState;
+  if (!ctx || !st) return;
+
+  const isH1 = st.periodMode === 'h1' && ctx.hasH1 && ctx.periodEndH1;
+  const activeEnd = isH1 ? ctx.periodEndH1 : ctx.periodEnd;
+  const activeEndDay = isH1 ? (ctx.lastDay - 1) : ctx.lastDay;
+  const activePeriodText = isH1 ? `${ctx.periodTextH1} (MTD H-1)` : `${ctx.periodText} (HI)`;
+  const activeDateYMD = `${ctx.selYear}-${String(ctx.selMonth).padStart(2, '0')}-${String(activeEndDay).padStart(2, '0')}`;
+
+  const k = calcKpiRowV40(
+    st.scopedOrders || [],
+    st.scopedFfg || [],
+    st.scopedNc || [],
+    ctx.reportMonthKey,
+    ctx.periodStart,
+    activeEnd,
+    true
+  );
+  const rows = k.rows || {};
+
+  st.kpi = k;
+  st.rows = rows;
+  st.ffgMonthKey = rows.ffgMonthKey || '';
+  st.activePeriodText = activePeriodText;
+  st.activeEndDay = activeEndDay;
+  st.activeDateYMD = activeDateYMD;
+
+  // Sync segmented period toggle UI
+  const btnHi = document.getElementById('btnKpiModalPeriodHi');
+  const btnH1 = document.getElementById('btnKpiModalPeriodH1');
+  if (btnHi) {
+    btnHi.textContent = `s.d. HI (${ctx.hiLabel})`;
+    btnHi.className = !isH1
+      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+      : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums';
+  }
+  if (btnH1) {
+    btnH1.disabled = !ctx.hasH1;
+    btnH1.textContent = ctx.hasH1 ? `MTD H-1 (${ctx.h1Label})` : 'MTD H-1 (-)';
+    btnH1.title = ctx.hasH1
+      ? `Tampilkan & unduh data 1 – ${ctx.h1Label}`
+      : 'Belum ada data H-1 pada tanggal 1';
+    btnH1.className = !ctx.hasH1
+      ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted opacity-40 cursor-not-allowed whitespace-nowrap tabular-nums'
+      : (isH1
+          ? 'kpi-modal-period-btn px-2.5 py-1 rounded-md bg-[#5d87ff] text-white transition cursor-pointer whitespace-nowrap tabular-nums'
+          : 'kpi-modal-period-btn px-2.5 py-1 rounded-md ta-text-muted hover:text-[#5d87ff] transition cursor-pointer whitespace-nowrap tabular-nums');
+  }
+
+  const exportLbl = document.getElementById('kpiModalExportLabel');
+  const exportBtn = document.getElementById('btnKpiModalExport');
+  if (exportLbl) exportLbl.textContent = isH1 ? 'Unduh Excel (H-1)' : 'Unduh Excel (HI)';
+  if (exportBtn) exportBtn.title = `Unduh Excel data crosscheck periode ${activePeriodText}`;
 
   const f = (n) => Number(n || 0).toFixed(2);
   const metaMap = {
@@ -5966,35 +6132,33 @@ function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all'
       title: 'TTI 3x24 Jam',
       real: k.ttiReal,
       ach: k.ttiAch,
-      subtitle: `${ctx.periodText} • Comply: ${k.ttiComply} / PS: ${k.ttiPs} • Target: 93.31% • Score: ${f(k.ttiScore)}`
+      subtitle: `${activePeriodText} • Comply: ${k.ttiComply} / PS: ${k.ttiPs} • Target: 93.31% • Score: ${f(k.ttiScore)}`
     },
     FFG: {
       title: 'FFG',
       real: k.ffgReal,
       ach: k.ffgAch,
-      subtitle: `PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Comply: ${k.ffgComply} / PS: ${k.ffgPs} • Target: 98.29% • Score: ${f(k.ffgScore)}`
+      subtitle: `PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Cutoff ${activePeriodText} • Comply: ${k.ffgComply} / PS: ${k.ffgPs} • Target: 98.29% • Score: ${f(k.ffgScore)}`
     },
     TTR_FFG: {
       title: 'TTR FFG',
       real: k.ttrReal,
       ach: k.ttrAch,
-      subtitle: `GGN atas PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Comply: ${k.ttrComply} / GGN: ${k.ttrGgn} • Target: 80.81% • Score: ${f(k.ttrScore)}`
+      subtitle: `GGN PS ${fmtKpiMonthKeyLabel_(rows.ffgMonthKey)} • Cutoff ${activePeriodText} • Comply: ${k.ttrComply} / GGN: ${k.ttrGgn} • Target: 80.81% • Score: ${f(k.ttrScore)}`
     },
     PS_RE: {
       title: 'PS / RE',
       real: k.psReReal,
       ach: k.psReAch,
-      subtitle: `${ctx.periodText} • PS: ${k.psReJmlPs} / RE: ${k.psReJmlRe} • Target: 86.24% • Score: ${f(k.psReScore)}`
+      subtitle: `${activePeriodText} • PS: ${k.psReJmlPs} / RE: ${k.psReJmlRe} • Target: 86.24% • Score: ${f(k.psReScore)}`
     }
   };
-  const m = metaMap[metricGroup] || metaMap.TTI;
+  const m = metaMap[st.metricGroup] || metaMap.TTI;
 
   const titleEl = document.getElementById('kpiModalTitle');
   const subEl = document.getElementById('kpiModalSubtitle');
   const badgeEl = document.getElementById('kpiModalBadge');
-  const searchEl = document.getElementById('kpiModalSearch');
-  if (searchEl) searchEl.value = '';
-  if (titleEl) titleEl.textContent = `${m.title} • ${scopeLabel}`;
+  if (titleEl) titleEl.textContent = `${m.title} • ${st.scopeLabel}`;
   if (subEl) subEl.textContent = m.subtitle;
   if (badgeEl) {
     const meets = Number(m.ach || 0) >= 100;
@@ -6006,7 +6170,6 @@ function openKpiDetailModal(scopeType, scopeKey, metricGroup, initialTab = 'all'
 
   renderKpiDetailModalTabs();
   renderKpiDetailModalTable();
-  modal.classList.remove('hidden');
 }
 
 function closeKpiDetailModal() {
@@ -6082,7 +6245,7 @@ function renderKpiDetailModalTable() {
   const footer = document.getElementById('kpiModalFooterInfo');
   if (!thead || !tbody) return;
 
-  const { metricGroup, tab } = KAWAL_V40.kpiModalState;
+  const { metricGroup, tab, activePeriodText } = KAWAL_V40.kpiModalState;
   const q = (document.getElementById('kpiModalSearch')?.value || '').trim().toLowerCase();
   const baseRows = getKpiModalActiveBaseRows_();
 
@@ -6126,7 +6289,9 @@ function renderKpiDetailModalTable() {
   }
 
   KAWAL_V40.kpiModalState.filteredRows = filtered;
-  if (footer) footer.textContent = `Menampilkan ${filtered.length} dari ${baseRows.length} data`;
+  if (footer) {
+    footer.textContent = `Menampilkan ${filtered.length} dari ${baseRows.length} data • Periode: ${activePeriodText || '-'}`;
+  }
 
   if (metricGroup === 'TTI') {
     thead.innerHTML = `<tr>
@@ -6464,9 +6629,11 @@ function exportKpiDetailModalExcel() {
 
   const slug = (s) => String(s || '').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
   const tabLabelMap = { all: 'Semua', comply: 'Comply', non_comply: 'Non_Comply', ps: 'PS', re: 'RE' };
+  const modeTag = st.periodMode === 'h1' ? 'MTD_H1' : 'HI';
+  const dateTag = st.activeDateYMD || st.reportMonthKey;
   const periodSlug = (st.metricGroup === 'FFG' || st.metricGroup === 'TTR_FFG')
-    ? (st.ffgMonthKey || st.reportMonthKey)
-    : st.reportMonthKey;
+    ? `${st.ffgMonthKey || st.reportMonthKey}_${modeTag}_${dateTag}`
+    : `${modeTag}_${dateTag}`;
   const filename = `KAWAL_KPI_${slug(st.metricGroup)}_${slug(st.scopeLabel)}_${tabLabelMap[st.tab] || slug(st.tab)}_${slug(periodSlug)}.xlsx`;
 
   const triggerDownload = (blob, dlName) => {
@@ -6487,7 +6654,7 @@ function exportKpiDetailModalExcel() {
     if (typeof XLSX !== 'undefined' && XLSX.utils && XLSX.write) {
       const ws = XLSX.utils.json_to_sheet(exportRows);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, `${st.metricGroup}_${tabLabelMap[st.tab] || st.tab}`.slice(0, 31));
+      XLSX.utils.book_append_sheet(wb, ws, `${st.metricGroup}_${modeTag}_${tabLabelMap[st.tab] || st.tab}`.slice(0, 31));
       const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
       const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       triggerDownload(blob, filename);
@@ -7871,6 +8038,7 @@ window.toggleKpiH1Compare = toggleKpiH1Compare;
 window.openKpiDetailModal = openKpiDetailModal;
 window.closeKpiDetailModal = closeKpiDetailModal;
 window.setKpiDetailModalTab = setKpiDetailModalTab;
+window.setKpiDetailModalPeriod = setKpiDetailModalPeriod;
 window.renderKpiDetailModalTable = renderKpiDetailModalTable;
 window.exportKpiDetailModalExcel = exportKpiDetailModalExcel;
 window.togglePsReDailyH1 = togglePsReDailyH1;
