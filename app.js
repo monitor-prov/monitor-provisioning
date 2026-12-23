@@ -181,10 +181,10 @@ function getOrderKendalaLabel(order) {
 }
 
 const KENDALA_GROUPS = [
-  { group: 'KENDALA PELANGGAN', items: ['BATAL', 'PENDING', 'GANTI PAKET', 'DOUBLE INPUT', 'RNA', 'KENDALA IZIN'] },
+  { group: 'KENDALA PELANGGAN', items: ['BATAL', 'PENDING', 'GANTI PAKET', 'DOUBLE INPUT', 'RNA'] },
   { group: 'KENDALA TEKNIS', items: ['ODP LOS/UNSPEC', 'ODP FULL'] },
   { group: 'KENDALA HOMEPASS', items: ['SALAH TAGGING/HOMEPASS', 'ODP JAUH', 'TIDAK ADA ODP', 'JALUR/TARIKAN'] },
-  { group: 'KENDALA LAINYA', items: ['UNHANDLE', 'KENDALA CUACA'] }
+  { group: 'KENDALA LAINYA', items: ['UNHANDLE', 'KENDALA CUACA', 'KENDALA IZIN', 'ANTREAN TIANG'] }
 ];
 
 const KENDALA_OPTGROUPS = KENDALA_GROUPS.map(g => ({ value: g.group, label: g.group }));
@@ -4445,7 +4445,7 @@ function getFilteredOrders() {
     if (q) {
       const hay = [
         o.sc_normalized, o.secondary_ref, o.service_no, o.customer_name,
-        o.odp_display, getOrderProductName(o), o.teknisi_nama, timName, o.kendala_sub, o.kendala_kategori, sa,
+        o.odp_display, getOrderProductName(o), o.teknisi_nama, timName, o.kendala_sub, getKendalaCategory(o.kendala_sub) || o.kendala_kategori, sa,
         ...(o.workorders || []).map(w => `${w.wo_number} ${getCleanWoDescription(w.description)} ${getWoDisplayStatus(w, o, (o.workorders || []).length)}`)
       ].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
@@ -4496,7 +4496,7 @@ function renderTable() {
       const xproErrChip = !o.kpro_suberror_code && o.xpro_suberror
         ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-cyan text-[#0e88c2]">XPRO: ${esc(o.xpro_suberror)}</span></div>` : '';
       const kendalaChip = atensiBadge + kproErrChip + xproErrChip + (o.kendala_sub
-        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${esc(o.kendala_sub)}</span> <span class="text-[9px] ta-text-muted">${esc(o.kendala_kategori || '')}</span></div>` : '');
+        ? `<div class="mb-1"><span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tile-amber text-[#d98a00]">${esc(o.kendala_sub)}</span> <span class="text-[9px] ta-text-muted">${esc(getKendalaCategory(o.kendala_sub) || o.kendala_kategori || '')}</span></div>` : '');
 
       const previewTxt = o.catatan_teknisi || o.engineer_memo_short || o.engineer_memo_full || o.kpro_engineer_memo || o.xpro_memo || o.xpro_comment || '';
       const memoPreview = previewTxt
