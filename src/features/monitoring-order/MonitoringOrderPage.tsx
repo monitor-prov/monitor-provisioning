@@ -114,6 +114,7 @@ const MonitoringOrderPage = () => {
     teknisi,
     todayRoster,
     lookups,
+    lastSourceDates,
     isLoadingData,
     dataError,
     reloadDashboard,
@@ -998,6 +999,27 @@ const MonitoringOrderPage = () => {
           </Button>
         </CardBox>
       )}
+
+      {/* Last Data Bar (BIMA, KPRO, XPRO) */}
+      <CardBox className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[11.5px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+            Last Data
+          </span>
+          <Badge variant="lightPrimary" className="font-mono text-[11px]">
+            BIMA: {fmtShortDate(lastSourceDates.BIMA)}
+          </Badge>
+          <Badge variant="lightSuccess" className="font-mono text-[11px]">
+            KPRO: {fmtShortDate(lastSourceDates.KPRO)}
+          </Badge>
+          <Badge variant="lightSecondary" className="font-mono text-[11px]">
+            XPRO: {fmtShortDate(lastSourceDates.XPRO)}
+          </Badge>
+        </div>
+        <span className="text-[11px] text-muted-foreground hidden sm:inline">
+          Sinkronisasi sumber BIMA, KPRO, dan XPRO
+        </span>
+      </CardBox>
 
       {/* 4 Interactive Summary Stat Cards */}
       <MonitoringSummaryCards

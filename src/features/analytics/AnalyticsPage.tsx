@@ -2,11 +2,9 @@ import { useMemo, useState } from 'react';
 import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
 import { Icon } from '@iconify/react';
-import { FileSpreadsheet } from 'lucide-react';
 import BreadcrumbComp from 'src/layouts/full/shared/breadcrumb/BreadcrumbComp';
 import CardBox from 'src/components/shared/CardBox';
 import { Badge } from 'src/components/ui/badge';
-import { Button } from 'src/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -23,7 +21,6 @@ import iconPie from 'src/assets/images/svgs/icon-pie.svg';
 import iconMailbox from 'src/assets/images/svgs/icon-mailbox.svg';
 import iconBriefcase from 'src/assets/images/svgs/icon-briefcase.svg';
 import { useKawalData } from 'src/context/KawalDataContext';
-import { useAuth } from 'src/context/AuthContext';
 import { useTheme } from 'src/components/provider/theme-provider';
 import {
   fmtShortDate,
@@ -49,7 +46,6 @@ import FfgUploadModal from './FfgUploadModal';
 const AnalyticsPage = () => {
   const now = new Date();
   const { orders, ffgRows, ffgncRows, lastSourceDates, reloadDashboard } = useKawalData();
-  const { isAdmin } = useAuth();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
@@ -354,17 +350,6 @@ const AnalyticsPage = () => {
             </SelectContent>
           </Select>
 
-          {isAdmin && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setFfgModalOpen(true)}
-              className="h-9 text-xs gap-1.5 shadow-sm"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Impor FFG</span>
-            </Button>
-          )}
         </div>
       </CardBox>
 
