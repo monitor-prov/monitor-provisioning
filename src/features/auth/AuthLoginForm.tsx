@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { AlertCircle, Clock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Button } from 'src/components/ui/button';
 import { Checkbox } from 'src/components/ui/checkbox';
 import { Input } from 'src/components/ui/input';
@@ -10,7 +10,7 @@ import { useAuth } from 'src/context/AuthContext';
 const REMEMBER_EMAIL_KEY = 'kawal_remember_email';
 
 const AuthLoginForm = () => {
-  const { login } = useAuth();
+  const { login, idleExpiredMessage, clearIdleExpiredMessage } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -65,6 +65,14 @@ const AuthLoginForm = () => {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      {idleExpiredMessage && !errorMsg && (
+        <Alert variant="lightwarning" className="border border-warning/35 py-3 rounded-lg">
+          <Clock className="h-4 w-4 text-warningemphasis dark:text-warning" />
+          <AlertDescription className="text-xs font-medium text-warningemphasis dark:text-warning">
+            {idleExpiredMessage}
+          </AlertDescription>
+        </Alert>
+      )}
       {errorMsg && (
         <Alert variant="lighterror" className="border border-error/30 py-3 rounded-lg">
           <AlertCircle className="h-4 w-4 text-error" />
@@ -87,6 +95,7 @@ const AuthLoginForm = () => {
           onChange={(e) => {
             setEmail(e.target.value);
             if (errorMsg) setErrorMsg(null);
+            if (idleExpiredMessage) clearIdleExpiredMessage();
           }}
           className="h-11 rounded-lg px-3.5 text-[14px] border-input bg-card focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/15 transition-all"
         />

@@ -14,6 +14,7 @@ import {
 import { StatusBadge } from 'src/components/shared/StatusBadge';
 import {
   buildSaSummaryMatrix,
+  getOrderFalloutDate,
   SA_BUCKET_META,
   SA_BUCKETS_ORDER,
   type SaCellCount,
@@ -468,7 +469,7 @@ const SaSummaryMatrixCard = ({ orders }: SaSummaryMatrixCardProps) => {
                           <StatusBadge status={st.status} />
                           <div className="text-[10px] font-mono text-muted-foreground mt-0.5">
                             {fmtShortDate(
-                              st.status === 'PS' ? getEffectivePsDate(o) : getEffectiveStatusDate(o),
+                              st.status === 'PS' ? getEffectivePsDate(o) : st.status === 'CANCELED' && getOrderFalloutDate(o) ? getOrderFalloutDate(o) : getEffectiveStatusDate(o),
                             )}
                           </div>
                         </td>

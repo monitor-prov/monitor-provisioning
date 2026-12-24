@@ -7,6 +7,15 @@ import {
   signInWithEmailPassword,
   signOutUser,
 } from 'src/services/supabase/auth.service';
+import {
+  clearIdleExpiredNotice,
+  clearLastActivity,
+  hasIdleExpiredNotice,
+  IDLE_EXPIRED_MESSAGE,
+  isSessionIdleExpired,
+  setIdleExpiredNotice,
+  touchLastActivity,
+} from 'src/lib/session-timeout';
 import type { UserProfile } from 'src/types/kawal';
 
 interface AuthContextValue {
@@ -15,6 +24,7 @@ interface AuthContextValue {
   isLoadingAuth: boolean;
   mustChangePassword: boolean;
   lastPasswordAttempt: string;
+  idleExpiredMessage: string | null;
   isAdmin: boolean;
   isServiceArea: boolean;
   isViewer: boolean;
@@ -22,8 +32,9 @@ interface AuthContextValue {
   canDownload: boolean;
   userServiceArea: string | null;
   login: (email: string, password: string) => Promise<{ error: string | null }>;
-  logout: () => Promise<void>;
+  logout: (reason?: 'manual' | 'idle') => Promise<void>;
   markPasswordChanged: () => void;
+  clearIdleExpiredMessage: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -33,29 +44,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
   const [lastPasswordAttempt, setLastPasswordAttempt] = useState('');
+  const [idleExpiredMessage, setIdleExpiredMessage] = useState<string | null>(() =>
+    hasIdleExpiredNotice() ? IDLE_EXPIRED_MESSAGE : null,
+  );
 
-  const hydrateSession = useCallback(async (nextSession: Session | null) => {
-    if (!nextSession) {
-      setSession(null);
-      setProfile(null);
-      setIsLoadingAuth(false);
-      return;
-    }
-
-    const userProfile = await fetchUserProfile(nextSession);
-    if (userProfile.is_active === false) {
-      await signOutUser();
-      setSession(null);
-      setProfile(null);
-      setLastPasswordAttempt('');
-      setIsLoadingAuth(false);
-      throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Administrator.');
-    }
-
-    setSession(nextSession);
-    setProfile(userProfile);
-    setIsLoadingAuth(false);
+  const clearIdleExpiredMessage = useCallback(() => {
+    clearIdleExpiredNotice();
+    setIdleExpiredMessage(null);
   }, []);
+
+  const hydrateSession = useCallback(
+    async (nextSession: Session | null, options?: { checkIdle?: boolean }) => {
+      if (!nextSession) {
+        setSession(null);
+        setProfile(null);
+        setIsLoadingAuth(false);
+        return;
+      }
+
+      if (options?.checkIdle && isSessionIdleExpired()) {
+        setIdleExpiredNotice();
+        setIdleExpiredMessage(IDLE_EXPIRED_MESSAGE);
+        clearLastActivity();
+        await signOutUser();
+        setSession(null);
+        setProfile(null);
+        setLastPasswordAttempt('');
+        setIsLoadingAuth(false);
+        return;
+      }
+
+      const userProfile = await fetchUserProfile(nextSession);
+      if (userProfile.is_active === false) {
+        await signOutUser();
+        clearLastActivity();
+        setSession(null);
+        setProfile(null);
+        setLastPasswordAttempt('');
+        setIsLoadingAuth(false);
+        throw new Error('Akun Anda sedang dinonaktifkan. Hubungi Administrator.');
+      }
+
+      touchLastActivity();
+      setSession(nextSession);
+      setProfile(userProfile);
+      setIsLoadingAuth(false);
+    },
+    [],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -63,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data } = await getCurrentSession();
         if (!mounted) return;
-        await hydrateSession(data.session);
+        await hydrateSession(data.session, { checkIdle: true });
       } catch {
         if (mounted) {
           setSession(null);
@@ -92,6 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string): Promise<{ error: string | null }> => {
+      clearIdleExpiredMessage();
       setLastPasswordAttempt(password);
       const { data, error } = await signInWithEmailPassword(email, password);
       if (error) {
@@ -106,7 +143,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        await hydrateSession(data.session);
+        touchLastActivity();
+        await hydrateSession(data.session, { checkIdle: false });
         return { error: null };
       } catch (err) {
         return {
@@ -114,11 +152,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [hydrateSession],
+    [hydrateSession, clearIdleExpiredMessage],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (reason: 'manual' | 'idle' = 'manual') => {
     setLastPasswordAttempt('');
+    clearLastActivity();
+    if (reason === 'idle') {
+      setIdleExpiredNotice();
+      setIdleExpiredMessage(IDLE_EXPIRED_MESSAGE);
+    } else {
+      clearIdleExpiredNotice();
+      setIdleExpiredMessage(null);
+    }
     await signOutUser();
     setSession(null);
     setProfile(null);
@@ -143,6 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoadingAuth,
         mustChangePassword: Boolean(profile?.must_change_password),
         lastPasswordAttempt,
+        idleExpiredMessage,
         isAdmin,
         isServiceArea,
         isViewer,
@@ -152,6 +199,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         logout,
         markPasswordChanged,
+        clearIdleExpiredMessage,
       }}
     >
       {children}

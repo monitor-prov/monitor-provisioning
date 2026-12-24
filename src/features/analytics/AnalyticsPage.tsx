@@ -216,6 +216,7 @@ const AnalyticsPage = () => {
     const options: ApexOptions = {
       chart: {
         type: 'bar',
+        background: 'transparent',
         fontFamily: 'inherit',
         foreColor: isDark ? '#7c8fac' : '#5a6a85',
         toolbar: { show: false },
@@ -257,7 +258,7 @@ const AnalyticsPage = () => {
     const canceledCnt = reOrders.filter((o) => getEffectiveStatus(o) === 'CANCELED').length;
 
     const options: ApexOptions = {
-      chart: { type: 'donut', fontFamily: 'inherit', toolbar: { show: false } },
+      chart: { type: 'donut', background: 'transparent', fontFamily: 'inherit', toolbar: { show: false } },
       theme: { mode: isDark ? 'dark' : 'light' },
       labels: ['PS', 'OPEN', 'KENDALA', 'BELUM PI', 'CANCELED'],
       colors: ['#13deb9', '#5d87ff', '#ffae1f', '#a855f7', '#94a3b8'],
@@ -279,6 +280,7 @@ const AnalyticsPage = () => {
     () => ({
       chart: {
         type: 'area',
+        background: 'transparent',
         height: 68,
         sparkline: { enabled: true },
         fontFamily: 'inherit',

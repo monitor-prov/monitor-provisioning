@@ -127,6 +127,7 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
     const options: ApexOptions = {
       chart: {
         type: 'line',
+        background: 'transparent',
         fontFamily: 'inherit',
         foreColor,
         toolbar: { show: false },

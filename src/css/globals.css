@@ -602,3 +602,25 @@ body {
 .ta-kawal-bubble {
   animation: taKawalBubbleEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Ensure ApexCharts blends 100% seamlessly with card background in Dark & Light modes */
+.apexcharts-canvas,
+.apexcharts-svg {
+  background: transparent !important;
+}
+
+/* Smooth staggered horizontal bar growth animation for Pareto Sub-Error tree */
+@keyframes taBarGrowX {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+.ta-pareto-bar-grow {
+  transform-origin: left center;
+  animation: taBarGrowX 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

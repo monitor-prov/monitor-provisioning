@@ -3,6 +3,8 @@ import { Toaster } from 'sonner';
 import { ThemeProvider } from './components/provider/theme-provider';
 import { AuthProvider } from './context/AuthContext';
 import { KawalDataProvider } from './context/KawalDataContext';
+import AppUpdateModal from './components/shared/AppUpdateModal';
+import IdleSessionGuard from './components/shared/IdleSessionGuard';
 import router from './routes/Router';
 import './css/globals.css';
 
@@ -12,6 +14,8 @@ function App() {
       <AuthProvider>
         <KawalDataProvider>
           <RouterProvider router={router} />
+          <AppUpdateModal />
+          <IdleSessionGuard />
           <Toaster position="top-right" richColors closeButton />
         </KawalDataProvider>
       </AuthProvider>

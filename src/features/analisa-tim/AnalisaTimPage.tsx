@@ -365,6 +365,7 @@ const AnalisaTimPage = () => {
         chart: {
           type: 'bar',
           stacked: true,
+          background: 'transparent',
           toolbar: { show: false },
           fontFamily: 'inherit',
           foreColor,
@@ -393,6 +394,7 @@ const AnalisaTimPage = () => {
     const options: ApexOptions = {
       chart: {
         type: 'bar',
+        background: 'transparent',
         toolbar: { show: false },
         fontFamily: 'inherit',
         foreColor,
