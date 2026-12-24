@@ -1,0 +1,275 @@
+export type UserRole = 'admin' | 'service_area' | 'viewer';
+
+export type ServiceAreaName =
+  | 'SA BREBES'
+  | 'SA TEGAL'
+  | 'SA PEKALONGAN'
+  | 'SA PEMALANG'
+  | 'LAINNYA';
+
+export type OrderCategory = 'PSB' | 'MO' | 'PDA' | 'DO' | 'ORBIT' | 'LAINNYA';
+export type OrderCategoryTab = OrderCategory | 'ALL';
+
+export type PsBucket =
+  | 'INDIHOME'
+  | 'HSI'
+  | 'DATIN'
+  | 'TIF'
+  | 'ORBIT'
+  | 'PDA'
+  | 'MO'
+  | 'DO'
+  | 'LAINNYA';
+
+export type EffectiveStatus =
+  | 'OPEN'
+  | 'OGP'
+  | 'PS'
+  | 'KENDALA'
+  | 'BELUM PI'
+  | 'CANCELED';
+
+export type StatusSource = 'BIMA' | 'KPRO' | 'XPRO' | 'Manual';
+
+export type RosterStatus = 'HADIR' | 'BACKUP' | 'IZIN' | 'SAKIT' | 'CUTI' | 'OFF';
+
+export type TeamRosterCode = 'FULL' | 'SOLO' | 'ABSEN' | 'BELUM' | 'KOSONG';
+
+export interface UserProfile {
+  id?: string;
+  email?: string;
+  full_name: string;
+  role: UserRole;
+  service_area: string | null;
+  is_active: boolean;
+  must_change_password: boolean;
+}
+
+export interface ManagedUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  service_area: string | null;
+  is_active: boolean;
+  must_change_password: boolean;
+  last_sign_in_at: string | null;
+  created_at?: string | null;
+}
+
+export interface OnlineUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  service_area: string | null;
+  online_at: string;
+}
+
+export interface Workorder {
+  wo_number: string;
+  sc_normalized: string;
+  description?: string | null;
+  wo_status?: string | null;
+}
+
+export interface OrderRecord {
+  sc_normalized: string;
+  sc?: string | null;
+  order_id?: string | null;
+  secondary_ref?: string | null;
+  service_no?: string | null;
+  customer_name?: string | null;
+  workzone?: string | null;
+  sto?: string | null;
+  service_area?: string | null;
+  sa?: string | null;
+  org_3?: string | null;
+  product_name?: string | null;
+  package_name?: string | null;
+  order_category?: string | null;
+  crm_order_type?: string | null;
+  crm_order_type_manual?: string | null;
+  effective_crm_type?: string | null;
+  odp_system?: string | null;
+  odp_manual?: string | null;
+  odp_display?: string | null;
+  raw_status?: string | null;
+  status_mapped?: string | null;
+  status_kpro?: string | null;
+  status_xpro?: string | null;
+  xpro_kelompok_status?: string | null;
+  status_manual?: string | null;
+  date_created?: string | null;
+  booking_date?: string | null;
+  booking_date_xpro?: string | null;
+  effective_booking_date?: string | null;
+  status_date?: string | null;
+  status_date_kpro?: string | null;
+  last_updated_xpro?: string | null;
+  ps_date?: string | null;
+  ps_date_kpro?: string | null;
+  ps_date_xpro?: string | null;
+  ps_date_manual?: string | null;
+  fallout_date_kpro?: string | null;
+  updated_at?: string | null;
+  sla_elapsed_hours?: number | string | null;
+  durasi_tti?: number | string | null;
+  kpi_durasi?: number | string | null;
+  tim_id?: string | null;
+  tim_nama?: string | null;
+  tim_display?: string | null;
+  teknisi_id?: string | null;
+  teknisi_nama?: string | null;
+  kendala_kategori?: string | null;
+  kendala_sub?: string | null;
+  keterangan_manual?: string | null;
+  detail_kendala_manual?: string | null;
+  kpro_error_code?: string | null;
+  kpro_suberror_code?: string | null;
+  xpro_suberror?: string | null;
+  catatan_teknisi?: string | null;
+  engineer_memo_short?: string | null;
+  engineer_memo_full?: string | null;
+  kpro_engineer_memo?: string | null;
+  xpro_memo?: string | null;
+  xpro_comment?: string | null;
+  workorders: Workorder[];
+}
+
+export interface TechnicianRecord {
+  id: string;
+  nik?: string | null;
+  nama: string;
+  service_area?: string | null;
+  is_active: boolean;
+}
+
+export interface TeamRecord {
+  id: string;
+  nama_tim: string;
+  homebase_sa: string;
+  sto?: string | null;
+  mitra?: string | null;
+  is_active: boolean;
+}
+
+export interface TeamMemberRecord {
+  id?: string;
+  tim_id: string;
+  teknisi_id: string;
+  peran: 'LEADER' | 'ANGGOTA' | string;
+}
+
+export interface RosterRecord {
+  id?: string;
+  tanggal: string;
+  teknisi_id: string;
+  tim_id: string | null;
+  status_hadir: RosterStatus;
+  catatan: string | null;
+}
+
+export interface RosterAssignmentHistoryInput {
+  tanggal: string;
+  teknisi_id: string;
+  home_team_id: string | null;
+  old_team_id: string | null;
+  new_team_id: string | null;
+  changed_by: string | null;
+}
+
+export interface OrderTimHistoryRecord {
+  tanggal: string;
+  sc_normalized: string;
+  tim_id: string | null;
+  tim_nama: string | null;
+  teknisi_id: string | null;
+  teknisi_nama: string | null;
+  status_snapshot: string;
+  kendala_sub: string | null;
+  keterangan: string | null;
+  updated_at?: string;
+  unassign?: boolean;
+}
+
+export interface SyncMetadataRecord {
+  source: string;
+  last_data_date: string | null;
+  row_count?: number | null;
+}
+
+export interface KpiFfgRow {
+  order_id: string;
+  org_1?: string | null;
+  org_2?: string | null;
+  org_3?: string | null;
+  org_4?: string | null;
+  sto?: string | null;
+  transaksi?: string | null;
+  tgl_reg?: string | null;
+  tgl_pi?: string | null;
+  tgl_manja_awal?: string | null;
+  tgl_pc?: string | null;
+  tgl_ps?: string | null;
+  no_inet?: string | null;
+  kpi_durasi?: number | null;
+  kpi_start_tti?: string | null;
+  kpi_start_tti_reff?: string | null;
+  periode_tti?: string | null;
+  last_update?: string | null;
+  f_tti?: string | null;
+}
+
+export interface KpiFfgncRow {
+  trouble_no: string;
+  order_id?: string | null;
+  org_1?: string | null;
+  org_2?: string | null;
+  org_3?: string | null;
+  org_4?: string | null;
+  sto?: string | null;
+  umur_psb_ggn?: number | null;
+  trouble_opentime?: string | null;
+  first_cust_assign?: string | null;
+  last_cust_assign?: string | null;
+  first_cust_assign_ref?: string | null;
+  first_cust_assign_wib?: string | null;
+  date_close?: string | null;
+  ttr_open_tclose?: number | null;
+  ttr_first_assign_freeze?: number | null;
+  trouble_headline?: string | null;
+  jenis_ggn_baru?: string | null;
+  desc_solution?: string | null;
+  actual_solution_code?: string | null;
+  actual_solution?: string | null;
+  is_gamas?: number | null;
+  flag_exclude?: number | null;
+  ket_exclude?: string | null;
+  flag_exclude_all?: number | null;
+  f_ttr?: string | null;
+  periode_ttr?: string | null;
+  periode_tti?: string | null;
+  trouble_no_gamas?: string | null;
+  incident_domain?: string | null;
+  alpro_info?: string | null;
+  odc?: string | null;
+  channel?: string | null;
+  last_assign_by?: string | null;
+  tgl_pc?: string | null;
+  subsegmentasi_id?: string | null;
+  last_update?: string | null;
+  ba_rekon_periode?: string | null;
+  ba_rekon_approved_date?: string | null;
+}
+
+export interface DashboardBundle {
+  user: UserProfile;
+  orders: OrderRecord[];
+  teknisi: TechnicianRecord[];
+  teams: TeamRecord[];
+  teamMembers: TeamMemberRecord[];
+  todayRoster: RosterRecord[];
+  rosterHistory: RosterRecord[];
+  timHistory: OrderTimHistoryRecord[];
+}
