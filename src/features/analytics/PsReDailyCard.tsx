@@ -4,6 +4,7 @@ import type { ApexOptions } from 'apexcharts';
 import { ChevronDown, ChevronRight, LineChart, Search } from 'lucide-react';
 import CardBox from 'src/components/shared/CardBox';
 import { Button } from 'src/components/ui/button';
+import { Switch } from 'src/components/ui/switch';
 import { Badge } from 'src/components/ui/badge';
 import { Input } from 'src/components/ui/input';
 import {
@@ -45,6 +46,7 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
 
   const [mode, setMode] = useState<DisplayMode>('both');
   const [showChart, setShowChart] = useState(true);
+  const [showH1, setShowH1] = useState(true);
   const [expandedSa, setExpandedSa] = useState<Record<string, boolean>>({});
   const [modal, setModal] = useState<{
     open: boolean;
@@ -204,18 +206,34 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
     );
   };
 
+  const hasH1 = data.endDay > 1;
+  const effectiveShowH1 = showH1 && hasH1;
+  const h1ShortLabel = hasH1
+    ? `${String(data.endDay - 1).padStart(2, '0')} ${data.monthName.slice(0, 3)}`
+    : '';
+
   const renderMtd = (scopeLabel: string, bucket: PsReScopeBucket, isSub = false) => {
     const ps = bucket.mtdPs.length;
     const re = bucket.mtdRe.length;
     const pct = re > 0 ? (ps / re) * 100 : null;
     const meets = pct !== null ? pct >= PS_RE_DAILY_TARGET : true;
     const pctText = ps === 0 && re === 0 ? '—' : pct !== null ? `${pct.toFixed(2)}%` : '>100%';
+
+    const lastDayObj = bucket.days[data.endDay] || { ps: [], re: [] };
+    const h1Ps = ps - lastDayObj.ps.length;
+    const h1Re = re - lastDayObj.re.length;
+    const h1Pct = h1Re > 0 ? (h1Ps / h1Re) * 100 : 0;
+    const diff =
+      pct !== null
+        ? Number((Number(pct.toFixed(2)) - Number(h1Pct.toFixed(2))).toFixed(2))
+        : 0;
+
     return (
       <td className={`px-2.5 ${isSub ? 'py-1.5' : 'py-2'} text-center border-b border-l border-border bg-muted/60 whitespace-nowrap`}>
         <button
           type="button"
           onClick={() => openModal(scopeLabel, bucket, 0)}
-          className="px-1.5 py-0.5 rounded hover:bg-lightprimary transition-colors"
+          className="px-1.5 py-0.5 rounded hover:bg-lightprimary transition-colors leading-tight"
         >
           <div
             className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-bold ${
@@ -228,6 +246,18 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
           >
             {pctText}
           </div>
+          {effectiveShowH1 && pct !== null && (
+            <div className="mt-0.5 font-mono text-[9px] tabular-nums whitespace-nowrap flex items-center justify-center gap-1">
+              <span className="text-muted-foreground">{h1Pct.toFixed(2)}%</span>
+              {Math.abs(diff) >= 0.005 ? (
+                <span className={diff > 0 ? 'text-success font-semibold' : 'text-error font-semibold'}>
+                  {diff > 0 ? `▲+${diff.toFixed(2)}` : `▼${diff.toFixed(2)}`}
+                </span>
+              ) : (
+                <span className="text-muted-foreground/50">—</span>
+              )}
+            </div>
+          )}
           <div className="text-[9.5px] font-mono text-muted-foreground mt-0.5">
             {ps} / {re}
           </div>
@@ -258,9 +288,14 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
             <h3 className="card-title">PS / RE Harian</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               1 – {data.endDay} {data.monthName} {data.selYear} • Target {PS_RE_DAILY_TARGET}%
+              {effectiveShowH1 ? ` • vs H-1 (${h1ShortLabel})` : ''}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground cursor-pointer">
+              <span>H-1</span>
+              <Switch checked={showH1} onCheckedChange={setShowH1} />
+            </label>
             <Button
               type="button"
               size="sm"
@@ -324,8 +359,13 @@ const PsReDailyCard = ({ orders, selYear, selMonth }: PsReDailyCardProps) => {
                     </th>
                   );
                 })}
-                <th className="px-3 py-2 text-center font-bold text-success border-b border-l border-border border-t-2 border-t-success bg-muted min-w-[96px]">
-                  MTD
+                <th className="px-3 py-2 text-center font-bold text-success border-b border-l border-border border-t-2 border-t-success bg-muted min-w-[112px]">
+                  <div>MTD</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8px] font-medium text-muted-foreground normal-case tracking-normal mt-0.5 leading-none">
+                      HI / H-1
+                    </div>
+                  )}
                 </th>
               </tr>
             </thead>

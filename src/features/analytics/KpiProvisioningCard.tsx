@@ -648,10 +648,16 @@ const KpiProvisioningCard = ({
         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 border-b border-border">
           {kpiCards.map((c) => {
             const below = c.ach < 100;
+            const diffNum = Number((Number(c.real.toFixed(2)) - Number(c.prev.toFixed(2))).toFixed(2));
+            const diffSign = diffNum > 0 ? '+' : '';
+            const cardTip = effectiveShowH1
+              ? `H-1 (${periodInfo.h1Label}): ${fmt2(c.prev)}% → HI (${periodInfo.hiLabel}): ${fmt2(c.real)}% (${diffSign}${diffNum.toFixed(2)}%) • Klik untuk crosscheck & unduh data`
+              : 'Klik untuk crosscheck & unduh data';
             return (
               <button
                 key={c.title}
                 type="button"
+                title={cardTip}
                 onClick={() => openDetailModal('BRANCH', 'BRANCH', c.group, c.tab)}
                 className={`text-left rounded-xl p-4 ${c.bg} hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-2.5`}
               >
@@ -682,12 +688,24 @@ const KpiProvisioningCard = ({
                     }}
                   />
                 </div>
-                <div className="text-[11px] text-muted-foreground truncate tabular-nums">{c.meta}</div>
+                <div className="space-y-0.5 tabular-nums">
+                  {effectiveShowH1 && (
+                    <div className="text-[10.5px] font-mono font-semibold text-foreground/85">
+                      MTD H-1 ({periodInfo.h1Label}): {fmt2(c.prev)}%
+                    </div>
+                  )}
+                  <div className="text-[10.5px] text-muted-foreground truncate">{c.meta}</div>
+                </div>
               </button>
             );
           })}
 
           <div
+            title={
+              effectiveShowH1
+                ? `H-1 (${periodInfo.h1Label}): ${fmt2(bk1.totalKpi)} → HI (${periodInfo.hiLabel}): ${fmt2(bk.totalKpi)}`
+                : 'Total KPI Score (Target 100)'
+            }
             className={`rounded-xl p-4 ${
               totBelow ? 'bg-lighterror' : 'bg-lightsuccess'
             } flex flex-col justify-between gap-2.5`}
@@ -725,8 +743,13 @@ const KpiProvisioningCard = ({
                 }}
               />
             </div>
-            <div className="text-[11px] text-muted-foreground tabular-nums">
-              {effectiveShowH1 ? `H-1: ${fmt2(bk1.totalKpi)} • Target 100` : 'Total KPI Score (Target 100)'}
+            <div className="space-y-0.5 tabular-nums">
+              {effectiveShowH1 && (
+                <div className="text-[10.5px] font-mono font-semibold text-foreground/85">
+                  MTD H-1 ({periodInfo.h1Label}): {fmt2(bk1.totalKpi)}
+                </div>
+              )}
+              <div className="text-[10.5px] text-muted-foreground">Total KPI Score • Target 100</div>
             </div>
           </div>
         </div>
@@ -768,33 +791,66 @@ const KpiProvisioningCard = ({
                 </th>
                 <th
                   rowSpan={2}
-                  className="px-3 py-2.5 text-center font-bold text-foreground border-t-2 border-t-foreground/40 min-w-[100px]"
+                  className="px-3 py-2.5 text-center font-bold text-foreground border-t-2 border-t-foreground/40 min-w-[104px]"
                 >
-                  Total KPI
+                  <div>Total KPI</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8.5px] font-medium text-muted-foreground normal-case tracking-normal mt-0.5 leading-none">
+                      HI / H-1
+                    </div>
+                  )}
                 </th>
               </tr>
               <tr className="border-b border-border text-[9.5px]">
                 <th className="px-1.5 py-1.5 text-center">Comply</th>
                 <th className="px-1.5 py-1.5 text-center">PS</th>
-                <th className="px-2 py-1.5 text-center">Real</th>
+                <th className="px-2 py-1.5 text-center">
+                  <div>Real</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8px] font-medium text-muted-foreground normal-case tracking-normal leading-none mt-0.5">
+                      HI / H-1
+                    </div>
+                  )}
+                </th>
                 <th className="px-1.5 py-1.5 text-center">ACH</th>
                 <th className="px-2 py-1.5 text-center border-r border-border">Score</th>
 
                 <th className="px-1.5 py-1.5 text-center">Comply</th>
                 <th className="px-1.5 py-1.5 text-center">PS</th>
-                <th className="px-2 py-1.5 text-center">Real</th>
+                <th className="px-2 py-1.5 text-center">
+                  <div>Real</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8px] font-medium text-muted-foreground normal-case tracking-normal leading-none mt-0.5">
+                      HI / H-1
+                    </div>
+                  )}
+                </th>
                 <th className="px-1.5 py-1.5 text-center">ACH</th>
                 <th className="px-2 py-1.5 text-center border-r border-border">Score</th>
 
                 <th className="px-1.5 py-1.5 text-center">Comply</th>
                 <th className="px-1.5 py-1.5 text-center">GGN</th>
-                <th className="px-2 py-1.5 text-center">Real</th>
+                <th className="px-2 py-1.5 text-center">
+                  <div>Real</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8px] font-medium text-muted-foreground normal-case tracking-normal leading-none mt-0.5">
+                      HI / H-1
+                    </div>
+                  )}
+                </th>
                 <th className="px-1.5 py-1.5 text-center">ACH</th>
                 <th className="px-2 py-1.5 text-center border-r border-border">Score</th>
 
                 <th className="px-1.5 py-1.5 text-center">PS</th>
                 <th className="px-1.5 py-1.5 text-center">RE</th>
-                <th className="px-2 py-1.5 text-center">Real</th>
+                <th className="px-2 py-1.5 text-center">
+                  <div>Real</div>
+                  {effectiveShowH1 && (
+                    <div className="text-[8px] font-medium text-muted-foreground normal-case tracking-normal leading-none mt-0.5">
+                      HI / H-1
+                    </div>
+                  )}
+                </th>
                 <th className="px-1.5 py-1.5 text-center">ACH</th>
                 <th className="px-2 py-1.5 text-center border-r border-border">Score</th>
               </tr>
