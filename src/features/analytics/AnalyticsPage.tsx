@@ -307,7 +307,7 @@ const AnalyticsPage = () => {
       />
 
       {/* Last Data + Period Filter Bar */}
-      <CardBox className="px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <CardBox className="px-6 py-4 flex flex-row flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-[11.5px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
             Last Data

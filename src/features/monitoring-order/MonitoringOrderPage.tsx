@@ -992,34 +992,13 @@ const MonitoringOrderPage = () => {
       />
 
       {dataError && (
-        <CardBox className="p-4 border-error/40 bg-lighterror text-error text-xs flex items-center justify-between gap-3">
+        <CardBox className="p-4 border-error/40 bg-lighterror text-error text-xs flex flex-row flex-wrap items-center justify-between gap-3">
           <span>Gagal memuat data Supabase: {dataError}</span>
           <Button type="button" size="sm" variant="outlineerror" onClick={() => void reloadDashboard(false)}>
             Coba Lagi
           </Button>
         </CardBox>
       )}
-
-      {/* Last Data Bar (BIMA, KPRO, XPRO) */}
-      <CardBox className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[11.5px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
-            Last Data
-          </span>
-          <Badge variant="lightPrimary" className="font-mono text-[11px]">
-            BIMA: {fmtShortDate(lastSourceDates.BIMA)}
-          </Badge>
-          <Badge variant="lightSuccess" className="font-mono text-[11px]">
-            KPRO: {fmtShortDate(lastSourceDates.KPRO)}
-          </Badge>
-          <Badge variant="lightSecondary" className="font-mono text-[11px]">
-            XPRO: {fmtShortDate(lastSourceDates.XPRO)}
-          </Badge>
-        </div>
-        <span className="text-[11px] text-muted-foreground hidden sm:inline">
-          Sinkronisasi sumber BIMA, KPRO, dan XPRO
-        </span>
-      </CardBox>
 
       {/* 4 Interactive Summary Stat Cards */}
       <MonitoringSummaryCards
@@ -1032,9 +1011,28 @@ const MonitoringOrderPage = () => {
         onApplyCardFilter={handleApplyCardFilter}
       />
 
-      {/* Main Data Card: Tabs + Filters + Toolbar + Sticky 12-Col Table + Pagination */}
+      {/* Main Data Card: Header (Daftar Order + Last Update) + Tabs + Filters + Table */}
       <CardBox className="p-0 overflow-hidden">
-        <div className="p-5 space-y-4 border-b border-border">
+        {/* Card Header: Primary Title (Left) + Last Update Metadata Badges (Right) */}
+        <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+          <h3 className="card-title">Daftar Order</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              Last Update
+            </span>
+            <Badge variant="lightPrimary" className="font-mono text-[11px] font-medium tabular-nums">
+              BIMA: {fmtShortDate(lastSourceDates.BIMA)}
+            </Badge>
+            <Badge variant="lightSuccess" className="font-mono text-[11px] font-medium tabular-nums">
+              KPRO: {fmtShortDate(lastSourceDates.KPRO)}
+            </Badge>
+            <Badge variant="lightSecondary" className="font-mono text-[11px] font-medium tabular-nums">
+              XPRO: {fmtShortDate(lastSourceDates.XPRO)}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="px-5 py-4 space-y-3.5 border-b border-border">
           {/* 7 Transaction Category Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-border">
             <div className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-muted border border-border">
@@ -1281,14 +1279,11 @@ const MonitoringOrderPage = () => {
           </div>
         </div>
 
-        {/* Table Header Bar: Title + Search + Export Excel */}
-        <div className="px-5 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="card-title">Daftar Order</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Sinkronisasi BIMA, KPRO, dan XPRO
-            </p>
-          </div>
+        {/* Table Action Bar: Filtered Count + Search + Export Excel */}
+        <div className="px-5 py-3 border-b border-border bg-muted/20 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            <strong className="font-semibold text-foreground">{filteredOrders.length}</strong> order
+          </span>
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <div className="relative flex-1 sm:flex-none sm:w-72">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-3 pointer-events-none" />
