@@ -519,6 +519,12 @@ const HelpdeskTicketDrawer = ({
                         <div className="font-semibold text-foreground">{act.jenis_order || '-'}</div>
                       </div>
                       <div>
+                        <div className="text-[10px] text-muted-foreground">ODP SISTEM</div>
+                        <div className="font-mono text-muted-foreground">
+                          {order?.odp_system || '-'}
+                        </div>
+                      </div>
+                      <div>
                         <div className="text-[10px] text-muted-foreground">ODP REAL / PORT / IDLE</div>
                         <div className="font-mono font-bold text-foreground">
                           {act.odp_real} • P{act.port_odp} (Idle {act.sisa_port_idle})
@@ -529,12 +535,12 @@ const HelpdeskTicketDrawer = ({
                         <div className="font-mono font-bold text-primary">{act.bc_dc}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-muted-foreground">SN ONT BARU</div>
-                        <div className="font-mono font-bold text-foreground">{act.sn_ont_baru}</div>
-                      </div>
-                      <div>
                         <div className="text-[10px] text-muted-foreground">SN ONT LAMA</div>
                         <div className="font-mono text-foreground">{act.sn_ont_lama || '-'}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-muted-foreground">SN ONT BARU</div>
+                        <div className="font-mono font-bold text-foreground">{act.sn_ont_baru}</div>
                       </div>
                       <div>
                         <div className="text-[10px] text-muted-foreground">TIM / MITRA</div>
@@ -583,7 +589,7 @@ const HelpdeskTicketDrawer = ({
                       </div>
                     )}
 
-                    {/* Optional Material Pills */}
+                    {/* Material Pills */}
                     {(() => {
                       const mats = [
                         ['DC', act.dc],
@@ -594,7 +600,7 @@ const HelpdeskTicketDrawer = ({
                         ['OTP', act.otp],
                         ['PREKSO', act.prekso],
                         ['T7', act.t7],
-                        ['ASS TIANG', act.ass_tiang],
+                        ['ACC TIANG', act.ass_tiang],
                       ].filter(([, v]) => Boolean(v));
                       if (mats.length === 0) return null;
                       return (

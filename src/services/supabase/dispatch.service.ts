@@ -358,15 +358,15 @@ export async function submitActivationWorkflow(input: ActivationSubmitInput): Pr
       stb_id: form.stb_id.trim() || null,
       ip_cam: form.ip_cam.trim() || null,
       wifi_ext: form.wifi_ext.trim() || null,
-      dc: form.dc.trim() || null,
-      soc: form.soc.trim() || null,
-      precon: form.precon.trim() || null,
-      sclam: form.sclam.trim() || null,
-      breket: form.breket.trim() || null,
-      otp: form.otp.trim() || null,
-      prekso: form.prekso.trim() || null,
-      t7: form.t7.trim() || null,
-      ass_tiang: form.ass_tiang.trim() || null,
+      dc: form.dc.trim() || '0',
+      soc: form.soc.trim() || '0',
+      precon: form.precon.trim() || '0',
+      sclam: form.sclam.trim() || '0',
+      breket: form.breket.trim() || '0',
+      otp: form.otp.trim() || '0',
+      prekso: form.prekso.trim() || '0',
+      t7: form.t7.trim() || '0',
+      ass_tiang: form.ass_tiang.trim() || '0',
       nomor_smooa: cleanSmooa,
       mitra: input.mitra,
       nama_tim: input.teamName,
@@ -1028,12 +1028,13 @@ export function formatActivationParamsCopyText(
     `Service Area: ${ticket.service_area}${order?.workzone ? ` (${order.workzone})` : ''}`,
     `ID VALINS: ${act.id_valins}`,
     `JENIS ORDER: ${act.jenis_order || '-'}`,
-    `ODP REAL: ${act.odp_real}`,
+    `ODP SISTEM: ${order?.odp_system || '-'}`,
+    `ODP REAL LAPANGAN: ${act.odp_real}`,
     `PORT ODP: ${act.port_odp} (Sisa Idle: ${act.sisa_port_idle})`,
     `BC DC: ${act.bc_dc}`,
+    ...(act.sn_ont_lama ? [`SN ONT LAMA: ${act.sn_ont_lama}`] : []),
     `SN ONT BARU: ${act.sn_ont_baru}`,
   ];
-  if (act.sn_ont_lama) lines.push(`SN ONT LAMA: ${act.sn_ont_lama}`);
   if (act.stb_id) lines.push(`STB ID: ${act.stb_id}`);
   if (act.ip_cam) lines.push(`IP CAM: ${act.ip_cam}`);
   if (act.wifi_ext) lines.push(`WIFI EXT: ${act.wifi_ext}`);
@@ -1048,7 +1049,7 @@ export function formatActivationParamsCopyText(
     act.otp ? `OTP:${act.otp}` : null,
     act.prekso ? `PREKSO:${act.prekso}` : null,
     act.t7 ? `T7:${act.t7}` : null,
-    act.ass_tiang ? `ASS TIANG:${act.ass_tiang}` : null,
+    act.ass_tiang ? `ACC TIANG:${act.ass_tiang}` : null,
   ].filter(Boolean);
   if (materials.length > 0) lines.push(`MATERIAL: ${materials.join(' | ')}`);
 

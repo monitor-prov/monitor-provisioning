@@ -90,7 +90,7 @@ interface ActivationFormState {
   alamat: string;
 }
 
-const DRAFT_PREFIX = 'kawal_act_draft_v1:';
+const DRAFT_PREFIX = 'kawal_act_draft_v2:';
 
 function parseCoordPair(raw: string): { lat: number; lng: number } | null {
   const m = String(raw || '')
@@ -104,10 +104,22 @@ function parseCoordPair(raw: string): { lat: number; lng: number } | null {
   return { lat, lng };
 }
 
-function defaultFormForOrder(order: OrderRecord | null): ActivationFormState {
+const MATERIAL_FIELDS = [
+  ['dc', 'DC (Meter)'],
+  ['soc', 'SOC'],
+  ['precon', 'PRECON'],
+  ['sclam', 'SCLAM'],
+  ['breket', 'BREKET'],
+  ['otp', 'OTP'],
+  ['prekso', 'PREKSO'],
+  ['t7', 'T7'],
+  ['ass_tiang', 'ACC TIANG'],
+] as const;
+
+function createEmptyActivationForm(): ActivationFormState {
   return {
     id_valins: '',
-    odp_real: order?.odp_display || order?.odp_manual || order?.odp_system || '',
+    odp_real: '',
     port_odp: '',
     sisa_port_idle: '',
     bc_dc: '',
@@ -145,9 +157,8 @@ const ActivationWizardSheet = ({
   onSubmitted,
 }: ActivationWizardSheetProps) => {
   const [step, setStep] = useState<1 | 2>(1);
-  const [form, setForm] = useState<ActivationFormState>(() => defaultFormForOrder(order));
+  const [form, setForm] = useState<ActivationFormState>(() => createEmptyActivationForm());
   const [showOptionalDevice, setShowOptionalDevice] = useState(false);
-  const [showOptionalMaterial, setShowOptionalMaterial] = useState(false);
 
   // BC DC real-time validation state
   const [bcChecking, setBcChecking] = useState(false);
@@ -177,6 +188,7 @@ const ActivationWizardSheet = ({
   const jenisOrder = order
     ? order.effective_crm_type || order.crm_order_type || getOrderCategory(order)
     : '-';
+  const odpSystemSource = order?.odp_system || order?.odp_display || '-';
 
   const tek1 = teamMembers[0] || null;
   const tek2 = teamMembers[1] || null;
@@ -190,7 +202,7 @@ const ActivationWizardSheet = ({
     setProgressPct(0);
     setProgressLabel('');
 
-    let initial = defaultFormForOrder(order);
+    let initial = createEmptyActivationForm();
     try {
       const raw = localStorage.getItem(`${DRAFT_PREFIX}${order.sc_normalized}`);
       if (raw) {
@@ -274,7 +286,7 @@ const ActivationWizardSheet = ({
       return;
     }
     if (!form.odp_real.trim()) {
-      toast.warning('ODP REAL wajib diisi.');
+      toast.warning('ODP REAL Lapangan wajib diisi.');
       return;
     }
     if (!form.port_odp.trim()) {
@@ -292,6 +304,12 @@ const ActivationWizardSheet = ({
     if (!form.sn_ont_baru.trim()) {
       toast.warning('SN ONT BARU wajib diisi.');
       return;
+    }
+    for (const [matKey, matLabel] of MATERIAL_FIELDS) {
+      if (!form[matKey].trim()) {
+        toast.warning(`Material ${matLabel} wajib diisi (isikan 0 jika tidak digunakan).`);
+        return;
+      }
     }
 
     const cleanBc = form.bc_dc.trim().toUpperCase();
@@ -598,32 +616,45 @@ const ActivationWizardSheet = ({
                   </div>
                 </div>
 
-                {/* Parameter Wajib */}
+                {/* Parameter Utama */}
                 <div className="space-y-3">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    Parameter Wajib
+                    Parameter Utama
                   </div>
 
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">
+                      ID VALINS <span className="text-error">*</span>
+                    </Label>
+                    <Input
+                      value={form.id_valins}
+                      onChange={(e) => setField('id_valins', e.target.value)}
+                      placeholder="Masukkan ID Valins"
+                      className="h-10 text-xs font-mono"
+                    />
+                  </div>
+
+                  {/* 2 Kolom ODP: ODP Inputan/Sistem (Read-Only) vs ODP REAL Lapangan (Wajib Input Manual) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label className="text-xs font-semibold">
-                        ID VALINS <span className="text-error">*</span>
+                      <Label className="text-xs font-semibold text-muted-foreground">
+                        ODP Sistem (BIMA/KPRO/XPRO)
                       </Label>
                       <Input
-                        value={form.id_valins}
-                        onChange={(e) => setField('id_valins', e.target.value)}
-                        placeholder="Masukkan ID Valins"
-                        className="h-10 text-xs font-mono"
+                        value={odpSystemSource}
+                        readOnly
+                        disabled
+                        className="h-10 text-xs font-mono bg-muted/70 text-muted-foreground cursor-not-allowed"
                       />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs font-semibold">
-                        ODP REAL <span className="text-error">*</span>
+                        ODP REAL Lapangan <span className="text-error">*</span>
                       </Label>
                       <Input
                         value={form.odp_real}
                         onChange={(e) => setField('odp_real', e.target.value.toUpperCase())}
-                        placeholder="ODP-TEG-XXX/01"
+                        placeholder="Ketik ODP aktual lapangan"
                         className="h-10 text-xs font-mono"
                       />
                     </div>
@@ -702,6 +733,22 @@ const ActivationWizardSheet = ({
                     )}
                   </div>
 
+                  {/* SN ONT LAMA di bagian utama, tepat di atas SN ONT BARU (untuk order MO / ganti ONT) */}
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">
+                      SN ONT LAMA{' '}
+                      <span className="text-[10.5px] font-normal text-muted-foreground">
+                        (Opsional — khusus order MO / ganti ONT)
+                      </span>
+                    </Label>
+                    <Input
+                      value={form.sn_ont_lama}
+                      onChange={(e) => setField('sn_ont_lama', e.target.value.toUpperCase())}
+                      placeholder="Masukkan SN ONT lama jika ada"
+                      className="h-10 text-xs font-mono"
+                    />
+                  </div>
+
                   <div className="space-y-1">
                     <Label className="text-xs font-semibold">
                       SN ONT BARU <span className="text-error">*</span>
@@ -715,7 +762,52 @@ const ActivationWizardSheet = ({
                   </div>
                 </div>
 
-                {/* Opsional: Perangkat & Tambahan */}
+                {/* Wajib: Material NTE & Instalasi */}
+                <div className="rounded-xl border border-border p-4 space-y-3 bg-muted/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                        Material NTE &amp; Instalasi <span className="text-error">*</span>
+                      </div>
+                      <div className="text-[10.5px] text-muted-foreground">
+                        Wajib diisi semua — isikan <strong>0</strong> jika tidak digunakan
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => {
+                          const next = { ...prev };
+                          for (const [matKey] of MATERIAL_FIELDS) {
+                            if (!next[matKey].trim()) next[matKey] = '0';
+                          }
+                          return next;
+                        })
+                      }
+                      className="text-[11px] font-semibold text-primary hover:underline shrink-0"
+                    >
+                      Isi 0 yg Kosong
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {MATERIAL_FIELDS.map(([fieldKey, label]) => (
+                      <div key={fieldKey} className="space-y-1">
+                        <Label className="text-[11px] font-semibold">
+                          {label} <span className="text-error">*</span>
+                        </Label>
+                        <Input
+                          value={form[fieldKey]}
+                          onChange={(e) => setField(fieldKey, e.target.value)}
+                          placeholder="Isi 0 jika tdk pakai"
+                          className="h-9 text-xs font-mono bg-card"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Opsional: Perangkat Tambahan & Nomor SMOOA */}
                 <div className="rounded-xl border border-border overflow-hidden">
                   <button
                     type="button"
@@ -729,16 +821,7 @@ const ActivationWizardSheet = ({
                   </button>
                   {showOptionalDevice && (
                     <div className="p-4 space-y-3 bg-card">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs">SN ONT LAMA</Label>
-                          <Input
-                            value={form.sn_ont_lama}
-                            onChange={(e) => setField('sn_ont_lama', e.target.value.toUpperCase())}
-                            placeholder="Opsional"
-                            className="h-9 text-xs font-mono"
-                          />
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="space-y-1">
                           <Label className="text-xs">STB ID</Label>
                           <Input
@@ -808,47 +891,6 @@ const ActivationWizardSheet = ({
                           </div>
                         ))}
                       </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Opsional: Material */}
-                <div className="rounded-xl border border-border overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setShowOptionalMaterial((p) => !p)}
-                    className="w-full px-4 py-3 bg-muted/50 flex items-center justify-between text-xs font-semibold text-foreground"
-                  >
-                    <span>Material NTE &amp; Instalasi (Opsional)</span>
-                    <ChevronDown
-                      className={`h-4 w-4 transition-transform ${showOptionalMaterial ? 'rotate-180' : ''}`}
-                    />
-                  </button>
-                  {showOptionalMaterial && (
-                    <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 bg-card">
-                      {(
-                        [
-                          ['dc', 'DC (Meter)'],
-                          ['soc', 'SOC'],
-                          ['precon', 'PRECON'],
-                          ['sclam', 'SCLAM'],
-                          ['breket', 'BREKET'],
-                          ['otp', 'OTP'],
-                          ['prekso', 'PREKSO'],
-                          ['t7', 'T7'],
-                          ['ass_tiang', 'ASS TIANG'],
-                        ] as const
-                      ).map(([fieldKey, label]) => (
-                        <div key={fieldKey} className="space-y-1">
-                          <Label className="text-[11px]">{label}</Label>
-                          <Input
-                            value={form[fieldKey]}
-                            onChange={(e) => setField(fieldKey, e.target.value)}
-                            placeholder="0 / kode"
-                            className="h-9 text-xs font-mono"
-                          />
-                        </div>
-                      ))}
                     </div>
                   )}
                 </div>
