@@ -207,3 +207,25 @@ export function suggestTechnicianLoginId(nik?: string | null, nama?: string | nu
     .replace(/[^a-z0-9]+/g, '.')
     .replace(/^\.+|\.+$/g, '');
 }
+
+/**
+ * Deskripsi cakupan Service Area & hak akses untuk halaman Account Setting (8 Role).
+ */
+export function getRoleScopeDescription(
+  role?: UserRole | string | null,
+  serviceArea?: string | null,
+): string {
+  const r = normalizeUserRole(role);
+  if (r === 'admin') return 'Seluruh 4 Service Area (Full Access)';
+  if (r === 'service_area') return serviceArea || 'Service Area Terdaftar';
+  if (r === 'teknisi') {
+    return serviceArea
+      ? `${serviceArea} (Operasional Lapangan)`
+      : 'Service Area Terdaftar (Operasional Lapangan)';
+  }
+  if (r === 'helpdesk') return 'Semua 4 Service Area (Aktivasi & Helpdesk)';
+  if (r === 'oc3') return 'Semua 4 Service Area (Review Eskalasi OC3)';
+  if (r === 'tif') return 'Semua 4 Service Area (Review Eskalasi TIF)';
+  if (r === 'tsel') return 'Semua 4 Service Area (Monitoring & Eskalasi TSEL)';
+  return 'Read-Only (Semua Area)';
+}

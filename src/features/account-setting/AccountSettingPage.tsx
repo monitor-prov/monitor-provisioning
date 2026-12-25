@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { Icon } from '@iconify/react';
-import { Check, Circle, Eye, EyeOff, Loader2, LogOut, RotateCcw, Upload } from 'lucide-react';
+import { ArrowLeft, Check, Circle, Eye, EyeOff, Loader2, LogOut, RotateCcw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import BreadcrumbComp from 'src/layouts/full/shared/breadcrumb/BreadcrumbComp';
 import CardBox from 'src/components/shared/CardBox';
@@ -19,20 +20,22 @@ import {
   useUserAvatar,
 } from 'src/lib/avatars';
 import { evaluatePasswordStrength } from 'src/lib/kawal-logic';
-import { formatLoginDisplay, getRoleDisplayLabel } from 'src/lib/roles';
+import { formatLoginDisplay, getRoleDisplayLabel, getRoleScopeDescription } from 'src/lib/roles';
 import { sbClient } from 'src/services/supabase/client';
 import { adminUpdateUserProfile } from 'src/services/supabase/users.service';
 
 const MAX_AVATAR_BYTES = 800 * 1024; // 800KB sesuai keterangan template
 
 const AccountSettingPage = () => {
-  const { session, profile, isAdmin, isServiceArea, userServiceArea, logout } = useAuth();
+  const { session, profile, isAdmin, isTeknisi, userServiceArea, homePath, logout } = useAuth();
+  const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const userId = session?.user?.id || '';
   const userEmail = profile?.email || session?.user?.email || '';
   const roleLabel = getRoleDisplayLabel(profile?.role, userServiceArea);
+  const scopeLabel = getRoleScopeDescription(profile?.role, userServiceArea);
 
   const currentAvatar = useUserAvatar({
     id: userId,
@@ -179,10 +182,30 @@ const AccountSettingPage = () => {
 
   return (
     <div className="space-y-6">
-      <BreadcrumbComp
-        title="Account Setting"
-        items={[{ title: 'Home', to: '/' }, { title: 'Account Setting' }]}
-      />
+      {isTeknisi ? (
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/teknisi-tasks')}
+            className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-xl border-border bg-card hover:bg-lightprimary hover:text-primary"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Kembali ke Tugas</span>
+          </Button>
+          {userServiceArea && (
+            <Badge variant="lightPrimary" className="text-[10.5px] font-bold uppercase">
+              {userServiceArea}
+            </Badge>
+          )}
+        </div>
+      ) : (
+        <BreadcrumbComp
+          title="Account Setting"
+          items={[{ title: 'Home', to: homePath }, { title: 'Account Setting' }]}
+        />
+      )}
 
       <CardBox className="p-0 overflow-hidden">
         <Tabs defaultValue="account" className="w-full">
@@ -479,11 +502,7 @@ const AccountSettingPage = () => {
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold">Cakupan Service Area</Label>
                   <div className="h-10 px-3 rounded-lg border border-border bg-muted/60 flex items-center text-xs font-semibold text-foreground">
-                    {isAdmin
-                      ? 'Seluruh 4 Service Area (Full Access)'
-                      : isServiceArea
-                        ? userServiceArea
-                        : 'Read-Only (Semua Area)'}
+                    {scopeLabel}
                   </div>
                 </div>
 

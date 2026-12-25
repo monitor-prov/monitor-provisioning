@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Icon } from '@iconify/react';
 import {
   AlertTriangle,
@@ -31,6 +32,7 @@ import {
   getOrderTeam,
 } from 'src/lib/team-helpers';
 import { formatLoginDisplay } from 'src/lib/roles';
+import { setTeknisiDockCounts } from 'src/lib/teknisi-dock-store';
 import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
 import { fetchTicketsByScList } from 'src/services/supabase/dispatch.service';
 import ActivationWizardSheet from './ActivationWizardSheet';
@@ -39,12 +41,6 @@ import TechnicianTicketDetailSheet from './TechnicianTicketDetailSheet';
 import type { DispatchTicketRecord, OrderRecord } from 'src/types/kawal';
 
 type MobileTab = 'tugas' | 'tiket' | 'riwayat';
-
-const DOCK_ITEMS: { key: MobileTab; label: string; icon: string }[] = [
-  { key: 'tugas', label: 'Tugas', icon: 'line-md:clipboard-list' },
-  { key: 'tiket', label: 'Tiket Aktif', icon: 'line-md:telegram' },
-  { key: 'riwayat', label: 'Riwayat', icon: 'line-md:confirm-circle' },
-];
 
 const TeknisiWorkspacePage = () => {
   const { session, profile, userTeknisiId, userServiceArea } = useAuth();
@@ -61,8 +57,9 @@ const TeknisiWorkspacePage = () => {
     patchLocalOrder,
   } = useKawalData();
 
-  const [tab, setTab] = useState<MobileTab>('tugas');
-  const [tabAnimRev, setTabAnimRev] = useState(0);
+  const [searchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const tab: MobileTab = rawTab === 'tiket' || rawTab === 'riwayat' ? rawTab : 'tugas';
   const [searchText, setSearchText] = useState('');
   const [ticketsBySc, setTicketsBySc] = useState<Record<string, DispatchTicketRecord>>({});
   const [refreshing, setRefreshing] = useState(false);
@@ -191,11 +188,6 @@ const TeknisiWorkspacePage = () => {
     }
   };
 
-  const handleSelectTab = (nextTab: MobileTab) => {
-    setTab(nextTab);
-    setTabAnimRev((n) => n + 1);
-  };
-
   // Hitung kategori kartu & return dari SA
   const { tugasList, tiketList, riwayatList, returnedCount } = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -258,15 +250,15 @@ const TeknisiWorkspacePage = () => {
   }, [teamOrders, ticketsBySc, searchText]);
 
   const activeList = tab === 'tugas' ? tugasList : tab === 'tiket' ? tiketList : riwayatList;
-  const activeDockIdx = Math.max(
-    0,
-    DOCK_ITEMS.findIndex((d) => d.key === tab),
-  );
-  const dockCounts: Record<MobileTab, number> = {
-    tugas: tugasList.length,
-    tiket: tiketList.length,
-    riwayat: riwayatList.length,
-  };
+
+  useEffect(() => {
+    setTeknisiDockCounts({
+      tugas: tugasList.length,
+      tiket: tiketList.length,
+      riwayat: riwayatList.length,
+      returned: returnedCount,
+    });
+  }, [tugasList.length, tiketList.length, riwayatList.length, returnedCount]);
 
   const handleAfterSubmit = (res: { ticket: DispatchTicketRecord; nextOrder: OrderRecord }) => {
     const histEntry = buildTodayHistoryEntry(res.nextOrder, lookups, todayRoster);
@@ -283,7 +275,7 @@ const TeknisiWorkspacePage = () => {
   };
 
   return (
-    <div className="space-y-4 pb-28">
+    <div className="space-y-4 pb-2">
       {/* Compact Mobile Team Header */}
       <CardBox className="p-4 bg-lightprimary/60 border-primary/20">
         <div className="flex items-start justify-between gap-3">
@@ -569,72 +561,6 @@ const TeknisiWorkspacePage = () => {
             );
           })
         )}
-      </div>
-
-      {/* Animated Floating Glassmorphic Mobile Dock with Iconify line-md Icons */}
-      <div className="fixed bottom-3 inset-x-3 z-30 pointer-events-none">
-        <nav
-          aria-label="Navigasi Teknisi"
-          className="pointer-events-auto max-w-md mx-auto p-1.5 rounded-2xl bg-card/90 backdrop-blur-xl border border-border/90 ta-dock-shell"
-        >
-          <div className="relative grid grid-cols-3">
-            {/* Sliding Spring Active Pill */}
-            <span
-              aria-hidden="true"
-              className="ta-dock-pill absolute inset-y-0 left-0 w-1/3 rounded-xl bg-lightprimary border border-primary/20 shadow-xs"
-              style={{ transform: `translate3d(${activeDockIdx * 100}%, 0, 0)` }}
-            />
-
-            {DOCK_ITEMS.map((item) => {
-              const active = tab === item.key;
-              const count = dockCounts[item.key];
-              const hasReturnPulse = item.key === 'tugas' && returnedCount > 0;
-
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleSelectTab(item.key)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 py-2 px-2 rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-200 active:scale-95 ${
-                    active
-                      ? 'text-primary font-bold'
-                      : 'text-muted-foreground hover:text-foreground font-medium'
-                  }`}
-                >
-                  <div className={`relative ${active ? 'ta-dock-icon-active' : ''}`}>
-                    <Icon
-                      key={active ? `${item.key}-${tabAnimRev}` : `${item.key}-idle`}
-                      icon={item.icon}
-                      width={22}
-                      height={22}
-                    />
-                    {count > 0 && (
-                      <span
-                        className={`absolute -top-1.5 -right-3.5 min-w-[17px] h-[17px] px-1 rounded-full text-[9.5px] font-bold flex items-center justify-center tabular-nums ring-2 ring-card transition-colors ${
-                          hasReturnPulse
-                            ? 'bg-error text-white animate-pulse'
-                            : active
-                              ? 'bg-primary text-white'
-                              : 'bg-muted text-foreground'
-                        }`}
-                      >
-                        {count > 99 ? '99+' : count}
-                      </span>
-                    )}
-                  </div>
-                  <span className="leading-none tracking-tight">{item.label}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`h-1 rounded-full transition-all duration-300 ${
-                      active ? 'w-4 bg-primary opacity-100' : 'w-0 bg-transparent opacity-0'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </nav>
       </div>
 
       {/* 2-Step Activation Wizard */}
