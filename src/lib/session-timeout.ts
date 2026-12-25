@@ -1,10 +1,10 @@
-export const IDLE_TIMEOUT_MS = 12 * 60 * 60 * 1000; // 12 jam
+export const IDLE_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6 jam
 export const IDLE_WARNING_MS = 5 * 60 * 1000; // Peringatan 5 menit terakhir
 export const LAST_ACTIVITY_KEY = 'kawal_last_activity_at';
 export const IDLE_EXPIRED_KEY = 'kawal_idle_expired_notice';
 
 export const IDLE_EXPIRED_MESSAGE =
-  'Sesi Anda berakhir otomatis karena tidak ada aktivitas selama 12 jam. Silakan login kembali.';
+  'Sesi Anda berakhir otomatis karena tidak ada aktivitas selama 6 jam. Silakan login kembali.';
 
 export function getLastActivityTimestamp(): number | null {
   try {

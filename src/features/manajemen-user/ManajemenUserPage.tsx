@@ -51,6 +51,7 @@ import {
   adminSetUserActive,
   adminUpdateUserProfile,
 } from 'src/services/supabase/users.service';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { ManagedUser, UserRole } from 'src/types/kawal';
 
 const ManajemenUserPage = () => {
@@ -60,8 +61,17 @@ const ManajemenUserPage = () => {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [searchText, setSearchText] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
+  const [savedUsers] = useState(() =>
+    loadSessionFilter<{ searchText: string; roleFilter: 'ALL' | UserRole }>('manajemen_user'),
+  );
+  const [searchText, setSearchText] = useState(() => savedUsers?.searchText ?? '');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>(
+    () => savedUsers?.roleFilter ?? 'ALL',
+  );
+
+  useEffect(() => {
+    saveSessionFilter('manajemen_user', { searchText, roleFilter });
+  }, [searchText, roleFilter]);
 
   // Add / Edit User Modal
   const [userModalOpen, setUserModalOpen] = useState(false);

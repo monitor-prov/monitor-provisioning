@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import BreadcrumbComp from 'src/layouts/full/shared/breadcrumb/BreadcrumbComp';
@@ -42,13 +42,19 @@ import {
   deleteTechnician,
   updateTechnician,
 } from 'src/services/supabase/technicians.service';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { TechnicianRecord } from 'src/types/kawal';
 
 const MasterTeknisiPage = () => {
   const { teknisi, teamMembers, lookups, reloadDashboard, markLocalWrite } = useKawalData();
   const { canManage, isServiceArea, userServiceArea } = useAuth();
 
-  const [searchText, setSearchText] = useState('');
+  const [savedTek] = useState(() => loadSessionFilter<{ searchText: string }>('master_teknisi'));
+  const [searchText, setSearchText] = useState(() => savedTek?.searchText ?? '');
+
+  useEffect(() => {
+    saveSessionFilter('master_teknisi', { searchText });
+  }, [searchText]);
 
   // Form Dialog State
   const [dialogOpen, setDialogOpen] = useState(false);

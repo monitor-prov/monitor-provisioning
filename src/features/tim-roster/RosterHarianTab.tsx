@@ -23,6 +23,7 @@ import {
   insertRosterAssignmentHistory,
   upsertRosterRows,
 } from 'src/services/supabase/roster.service';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { RosterRecord, RosterStatus, TeamRosterCode } from 'src/types/kawal';
 
 export interface RosterDraftEntry {
@@ -96,10 +97,24 @@ const RosterHarianTab = ({
     Record<string, Record<string, TeamChangeEntry>>
   >({});
 
-  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
-    isServiceArea && userServiceArea ? [userServiceArea] : [],
+  const [savedRosterTab] = useState(() =>
+    loadSessionFilter<{ selectedSAs: string[]; searchText: string }>('roster_harian'),
   );
-  const [searchText, setSearchText] = useState('');
+  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
+    isServiceArea && userServiceArea
+      ? [userServiceArea]
+      : Array.isArray(savedRosterTab?.selectedSAs)
+        ? savedRosterTab.selectedSAs
+        : [],
+  );
+  const [searchText, setSearchText] = useState(() => savedRosterTab?.searchText ?? '');
+
+  useEffect(() => {
+    saveSessionFilter('roster_harian', {
+      selectedSAs: isServiceArea ? [] : selectedSAs,
+      searchText,
+    });
+  }, [isServiceArea, selectedSAs, searchText]);
   const [loadingDate, setLoadingDate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copying, setCopying] = useState(false);

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import * as XLSX from 'xlsx';
 import type { DateRange } from 'react-day-picker';
 import {
@@ -71,6 +71,13 @@ import {
   getOrderTeamName,
 } from 'src/lib/team-helpers';
 import { getOrderTeamAnalysisEntries } from 'src/lib/team-analysis-logic';
+import {
+  deserializeDateRange,
+  loadSessionFilter,
+  saveSessionFilter,
+  serializeDateRange,
+  type SerializedDateRange,
+} from 'src/lib/filter-session';
 import { updateOrderManual } from 'src/services/supabase/orders.service';
 import MonitoringSummaryCards, {
   formatMonthYear,
@@ -123,31 +130,90 @@ const MonitoringOrderPage = () => {
   } = useKawalData();
   const { profile, isAdmin, isServiceArea, canManage, canDownload, userServiceArea } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  type MonitoringSessionState = {
+    currentCategory: OrderCategoryTab;
+    dateField: DateFieldMode;
+    selectedYears: string[];
+    selectedMonths: string[];
+    dateRange: SerializedDateRange | null;
+    selectedSAs: string[];
+    selectedWzs: string[];
+    selectedTims: string[];
+    selectedStatuses: string[];
+    selectedSlas: string[];
+    selectedKendalas: string[];
+    selectedProducts: string[];
+    searchText: string;
+    filterAtensiOnly: boolean;
+    activeCardFilter: ActiveCardFilter;
+    psCardMode: 'aktual' | 'prognosa';
+    currentPage: number;
+  };
+
+  const [savedFilter] = useState(() => loadSessionFilter<MonitoringSessionState>('monitoring'));
+
   const now = new Date();
-  const [currentCategory, setCurrentCategory] = useState<OrderCategoryTab>('PSB');
-  const [dateField, setDateField] = useState<DateFieldMode>('auto');
-  const [selectedYears, setSelectedYears] = useState<string[]>([String(now.getFullYear())]);
-  const [selectedMonths, setSelectedMonths] = useState<string[]>([String(now.getMonth() + 1)]);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const [currentCategory, setCurrentCategory] = useState<OrderCategoryTab>(
+    () => savedFilter?.currentCategory ?? 'PSB',
+  );
+  const [dateField, setDateField] = useState<DateFieldMode>(() => savedFilter?.dateField ?? 'auto');
+  const [selectedYears, setSelectedYears] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedYears) ? savedFilter.selectedYears : [String(now.getFullYear())],
+  );
+  const [selectedMonths, setSelectedMonths] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedMonths)
+      ? savedFilter.selectedMonths
+      : [String(now.getMonth() + 1)],
+  );
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(() =>
+    deserializeDateRange(savedFilter?.dateRange),
+  );
 
   const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
-    isServiceArea && userServiceArea ? [userServiceArea] : [],
+    isServiceArea && userServiceArea
+      ? [userServiceArea]
+      : Array.isArray(savedFilter?.selectedSAs)
+        ? savedFilter.selectedSAs
+        : [],
   );
-  const [selectedWzs, setSelectedWzs] = useState<string[]>([]);
-  const [selectedTims, setSelectedTims] = useState<string[]>([]);
-  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
-  const [selectedSlas, setSelectedSlas] = useState<string[]>([]);
-  const [selectedKendalas, setSelectedKendalas] = useState<string[]>([]);
-  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [selectedWzs, setSelectedWzs] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedWzs) ? savedFilter.selectedWzs : [],
+  );
+  const [selectedTims, setSelectedTims] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedTims) ? savedFilter.selectedTims : [],
+  );
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedStatuses) ? savedFilter.selectedStatuses : [],
+  );
+  const [selectedSlas, setSelectedSlas] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedSlas) ? savedFilter.selectedSlas : [],
+  );
+  const [selectedKendalas, setSelectedKendalas] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedKendalas) ? savedFilter.selectedKendalas : [],
+  );
+  const [selectedProducts, setSelectedProducts] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedProducts) ? savedFilter.selectedProducts : [],
+  );
 
-  const [searchText, setSearchText] = useState('');
-  const [filterAtensiOnly, setFilterAtensiOnly] = useState(false);
-  const [activeCardFilter, setActiveCardFilter] = useState<ActiveCardFilter>(null);
-  const [psCardMode, setPsCardMode] = useState<'aktual' | 'prognosa'>('aktual');
+  const [searchText, setSearchText] = useState(() => savedFilter?.searchText ?? '');
+  const [filterAtensiOnly, setFilterAtensiOnly] = useState(
+    () => Boolean(savedFilter?.filterAtensiOnly),
+  );
+  const [activeCardFilter, setActiveCardFilter] = useState<ActiveCardFilter>(
+    () => savedFilter?.activeCardFilter ?? null,
+  );
+  const [psCardMode, setPsCardMode] = useState<'aktual' | 'prognosa'>(
+    () => savedFilter?.psCardMode ?? 'aktual',
+  );
 
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(() =>
+    typeof savedFilter?.currentPage === 'number' && savedFilter.currentPage >= 1
+      ? savedFilter.currentPage
+      : 1,
+  );
   const [expandedWoScs, setExpandedWoScs] = useState<Record<string, boolean>>({});
   const [pendingOgpScs, setPendingOgpScs] = useState<Record<string, boolean>>({});
   const [editOrderSc, setEditOrderSc] = useState<string | null>(null);
@@ -158,6 +224,48 @@ const MonitoringOrderPage = () => {
       setSelectedSAs([userServiceArea]);
     }
   }, [isServiceArea, userServiceArea]);
+
+  // Persist filter state per sesi tab (otomatis terhapus saat logout atau tab ditutup)
+  useEffect(() => {
+    saveSessionFilter<MonitoringSessionState>('monitoring', {
+      currentCategory,
+      dateField,
+      selectedYears,
+      selectedMonths,
+      dateRange: serializeDateRange(dateRange),
+      selectedSAs: isServiceArea ? [] : selectedSAs,
+      selectedWzs,
+      selectedTims,
+      selectedStatuses,
+      selectedSlas,
+      selectedKendalas,
+      selectedProducts,
+      searchText,
+      filterAtensiOnly,
+      activeCardFilter,
+      psCardMode,
+      currentPage,
+    });
+  }, [
+    currentCategory,
+    dateField,
+    selectedYears,
+    selectedMonths,
+    dateRange,
+    isServiceArea,
+    selectedSAs,
+    selectedWzs,
+    selectedTims,
+    selectedStatuses,
+    selectedSlas,
+    selectedKendalas,
+    selectedProducts,
+    searchText,
+    filterAtensiOnly,
+    activeCardFilter,
+    psCardMode,
+    currentPage,
+  ]);
 
   // Accept drilldown navigation from Analisa Tim (Tahap 5C)
   useEffect(() => {
@@ -186,7 +294,8 @@ const MonitoringOrderPage = () => {
       periodLabel: d.periodLabel || '',
     });
     setCurrentPage(1);
-  }, [location.state, isServiceArea]);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, isServiceArea, navigate]);
 
   // Keyboard shortcut '/' to focus Search
   useEffect(() => {
@@ -1125,15 +1234,41 @@ const MonitoringOrderPage = () => {
               }}
             />
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleResetFilters}
-              className="h-[38px] text-xs gap-1.5 border-input text-foreground hover:bg-lightprimary hover:text-primary hover:border-primary/40"
-            >
-              <FilterX className="h-3.5 w-3.5" />
-              <span>Reset Filter</span>
-            </Button>
+            {(() => {
+              const activeFilterCount =
+                (dateField !== 'auto' ? 1 : 0) +
+                (dateRange?.from ? 1 : 0) +
+                (!isServiceArea && selectedSAs.length > 0 ? 1 : 0) +
+                (selectedWzs.length > 0 ? 1 : 0) +
+                (selectedTims.length > 0 ? 1 : 0) +
+                (selectedStatuses.length > 0 ? 1 : 0) +
+                (selectedSlas.length > 0 ? 1 : 0) +
+                (selectedKendalas.length > 0 ? 1 : 0) +
+                (selectedProducts.length > 0 ? 1 : 0) +
+                (searchText.trim() ? 1 : 0) +
+                (filterAtensiOnly ? 1 : 0) +
+                (activeCardFilter ? 1 : 0);
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleResetFilters}
+                  className={`h-[38px] text-xs gap-1.5 transition-colors ${
+                    activeFilterCount > 0
+                      ? 'border-primary/45 bg-lightprimary/65 text-primary hover:bg-primary hover:text-white'
+                      : 'border-input text-foreground hover:bg-lightprimary hover:text-primary hover:border-primary/40'
+                  }`}
+                >
+                  <FilterX className="h-3.5 w-3.5" />
+                  <span>Reset Filter</span>
+                  {activeFilterCount > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-primary text-white text-[10px] font-bold tabular-nums leading-tight">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </Button>
+              );
+            })()}
           </div>
 
           {/* Filter Row 2: SA, Workzone, Tim, Status, SLA, Sub-Kendala, Produk */}

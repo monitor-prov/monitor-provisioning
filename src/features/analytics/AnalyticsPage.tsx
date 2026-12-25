@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
 import { Icon } from '@iconify/react';
@@ -41,6 +41,7 @@ import SaSummaryMatrixCard from './SaSummaryMatrixCard';
 import KpiProvisioningCard from './KpiProvisioningCard';
 import PsReDailyCard from './PsReDailyCard';
 import ParetoKendalaSection from './ParetoKendalaSection';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import FfgUploadModal from './FfgUploadModal';
 
 const AnalyticsPage = () => {
@@ -49,8 +50,23 @@ const AnalyticsPage = () => {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
-  const [selYear, setSelYear] = useState<number>(now.getFullYear());
-  const [selMonth, setSelMonth] = useState<number>(now.getMonth() + 1);
+  const [savedAnalytics] = useState(() =>
+    loadSessionFilter<{ selYear: number; selMonth: number }>('analytics'),
+  );
+  const [selYear, setSelYear] = useState<number>(() =>
+    typeof savedAnalytics?.selYear === 'number' ? savedAnalytics.selYear : now.getFullYear(),
+  );
+  const [selMonth, setSelMonth] = useState<number>(() =>
+    typeof savedAnalytics?.selMonth === 'number' &&
+    savedAnalytics.selMonth >= 1 &&
+    savedAnalytics.selMonth <= 12
+      ? savedAnalytics.selMonth
+      : now.getMonth() + 1,
+  );
+
+  useEffect(() => {
+    saveSessionFilter('analytics', { selYear, selMonth });
+  }, [selYear, selMonth]);
   const [ffgModalOpen, setFfgModalOpen] = useState(false);
 
   const availableYears = useMemo(() => {

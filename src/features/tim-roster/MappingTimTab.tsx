@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import CardBox from 'src/components/shared/CardBox';
@@ -46,16 +46,31 @@ import {
   saveTeamMembers,
   updateTeam,
 } from 'src/services/supabase/teams.service';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { TeamRecord } from 'src/types/kawal';
 
 const MappingTimTab = () => {
   const { teams, teknisi, lookups, reloadDashboard, markLocalWrite } = useKawalData();
   const { canManage, isServiceArea, userServiceArea } = useAuth();
 
-  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
-    isServiceArea && userServiceArea ? [userServiceArea] : [],
+  const [savedMapping] = useState(() =>
+    loadSessionFilter<{ selectedSAs: string[]; searchText: string }>('mapping_tim'),
   );
-  const [searchText, setSearchText] = useState('');
+  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
+    isServiceArea && userServiceArea
+      ? [userServiceArea]
+      : Array.isArray(savedMapping?.selectedSAs)
+        ? savedMapping.selectedSAs
+        : [],
+  );
+  const [searchText, setSearchText] = useState(() => savedMapping?.searchText ?? '');
+
+  useEffect(() => {
+    saveSessionFilter('mapping_tim', {
+      selectedSAs: isServiceArea ? [] : selectedSAs,
+      searchText,
+    });
+  }, [isServiceArea, selectedSAs, searchText]);
 
   // Add/Edit Dialog State
   const [dialogOpen, setDialogOpen] = useState(false);

@@ -1,14 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import WelcomeHeroCard from 'src/components/shared/WelcomeHeroCard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'src/components/ui/tabs';
 import { Badge } from 'src/components/ui/badge';
 import { getTodayYMD } from 'src/lib/kawal-logic';
+import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import RosterHarianTab, { type RosterSummaryCounts } from './RosterHarianTab';
 import MappingTimTab from './MappingTimTab';
 
 const TimRosterPage = () => {
-  const [activeTab, setActiveTab] = useState<'roster' | 'mapping'>('roster');
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayYMD());
+  const [savedRosterPage] = useState(() =>
+    loadSessionFilter<{ activeTab: 'roster' | 'mapping'; selectedDate: string }>('tim_roster'),
+  );
+  const [activeTab, setActiveTab] = useState<'roster' | 'mapping'>(
+    () => savedRosterPage?.activeTab ?? 'roster',
+  );
+  const [selectedDate, setSelectedDate] = useState<string>(
+    () => savedRosterPage?.selectedDate || getTodayYMD(),
+  );
+
+  useEffect(() => {
+    saveSessionFilter('tim_roster', { activeTab, selectedDate });
+  }, [activeTab, selectedDate]);
   const [summary, setSummary] = useState<RosterSummaryCounts>({
     hadir: 0,
     backup: 0,

@@ -16,6 +16,7 @@ import {
   setIdleExpiredNotice,
   touchLastActivity,
 } from 'src/lib/session-timeout';
+import { clearAllFilterSessions } from 'src/lib/filter-session';
 import type { UserProfile } from 'src/types/kawal';
 
 interface AuthContextValue {
@@ -66,6 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIdleExpiredNotice();
         setIdleExpiredMessage(IDLE_EXPIRED_MESSAGE);
         clearLastActivity();
+        clearAllFilterSessions();
         await signOutUser();
         setSession(null);
         setProfile(null);
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (userProfile.is_active === false) {
         await signOutUser();
         clearLastActivity();
+        clearAllFilterSessions();
         setSession(null);
         setProfile(null);
         setLastPasswordAttempt('');
@@ -158,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async (reason: 'manual' | 'idle' = 'manual') => {
     setLastPasswordAttempt('');
     clearLastActivity();
+    clearAllFilterSessions();
     if (reason === 'idle') {
       setIdleExpiredNotice();
       setIdleExpiredMessage(IDLE_EXPIRED_MESSAGE);

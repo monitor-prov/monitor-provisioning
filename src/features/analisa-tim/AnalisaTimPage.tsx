@@ -4,10 +4,11 @@ import Chart from 'react-apexcharts';
 import type { ApexOptions } from 'apexcharts';
 import type { DateRange } from 'react-day-picker';
 import { Icon } from '@iconify/react';
-import { ArrowUpDown, Search, X } from 'lucide-react';
+import { ArrowUpDown, FilterX, Search, X } from 'lucide-react';
 import BreadcrumbComp from 'src/layouts/full/shared/breadcrumb/BreadcrumbComp';
 import CardBox from 'src/components/shared/CardBox';
 import { Badge } from 'src/components/ui/badge';
+import { Button } from 'src/components/ui/button';
 import { Input } from 'src/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from 'src/components/ui/tabs';
 import {
@@ -33,6 +34,13 @@ import {
   type TaPeriodMode,
   type TeamAnalysisRow,
 } from 'src/lib/team-analysis-logic';
+import {
+  deserializeDateRange,
+  loadSessionFilter,
+  saveSessionFilter,
+  serializeDateRange,
+  type SerializedDateRange,
+} from 'src/lib/filter-session';
 import type { OrderCategoryTab, TeamRosterCode } from 'src/types/kawal';
 
 const TA_CAT_TABS: { key: OrderCategoryTab; label: string }[] = [
@@ -95,20 +103,99 @@ const AnalisaTimPage = () => {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
-  const [viewMode, setViewMode] = useState<'team' | 'teknisi'>('team');
-  const [taCategory, setTaCategory] = useState<OrderCategoryTab>('ALL');
-  const [periodMode, setPeriodMode] = useState<TaPeriodMode>('month');
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
-  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
-    isServiceArea && userServiceArea ? [userServiceArea] : [],
-  );
-  const [selectedRoster, setSelectedRoster] = useState<string[]>([]);
-  const [searchText, setSearchText] = useState('');
+  type AnalisaTimSessionState = {
+    viewMode: 'team' | 'teknisi';
+    taCategory: OrderCategoryTab;
+    periodMode: TaPeriodMode;
+    dateRange: SerializedDateRange | null;
+    selectedSAs: string[];
+    selectedRoster: string[];
+    searchText: string;
+    teamSortCol: string;
+    teamSortDir: 'asc' | 'desc';
+    tekSortCol: string;
+    tekSortDir: 'asc' | 'desc';
+  };
 
-  const [teamSortCol, setTeamSortCol] = useState('bobot');
-  const [teamSortDir, setTeamSortDir] = useState<'asc' | 'desc'>('desc');
-  const [tekSortCol, setTekSortCol] = useState('bobot');
-  const [tekSortDir, setTekSortDir] = useState<'asc' | 'desc'>('desc');
+  const [savedFilter] = useState(() => loadSessionFilter<AnalisaTimSessionState>('analisa_tim'));
+
+  const [viewMode, setViewMode] = useState<'team' | 'teknisi'>(
+    () => savedFilter?.viewMode ?? 'team',
+  );
+  const [taCategory, setTaCategory] = useState<OrderCategoryTab>(
+    () => savedFilter?.taCategory ?? 'ALL',
+  );
+  const [periodMode, setPeriodMode] = useState<TaPeriodMode>(
+    () => savedFilter?.periodMode ?? 'month',
+  );
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(() =>
+    deserializeDateRange(savedFilter?.dateRange),
+  );
+  const [selectedSAs, setSelectedSAs] = useState<string[]>(() =>
+    isServiceArea && userServiceArea
+      ? [userServiceArea]
+      : Array.isArray(savedFilter?.selectedSAs)
+        ? savedFilter.selectedSAs
+        : [],
+  );
+  const [selectedRoster, setSelectedRoster] = useState<string[]>(() =>
+    Array.isArray(savedFilter?.selectedRoster) ? savedFilter.selectedRoster : [],
+  );
+  const [searchText, setSearchText] = useState(() => savedFilter?.searchText ?? '');
+
+  const [teamSortCol, setTeamSortCol] = useState(() => savedFilter?.teamSortCol ?? 'bobot');
+  const [teamSortDir, setTeamSortDir] = useState<'asc' | 'desc'>(
+    () => savedFilter?.teamSortDir ?? 'desc',
+  );
+  const [tekSortCol, setTekSortCol] = useState(() => savedFilter?.tekSortCol ?? 'bobot');
+  const [tekSortDir, setTekSortDir] = useState<'asc' | 'desc'>(
+    () => savedFilter?.tekSortDir ?? 'desc',
+  );
+
+  useEffect(() => {
+    saveSessionFilter<AnalisaTimSessionState>('analisa_tim', {
+      viewMode,
+      taCategory,
+      periodMode,
+      dateRange: serializeDateRange(dateRange),
+      selectedSAs: isServiceArea ? [] : selectedSAs,
+      selectedRoster,
+      searchText,
+      teamSortCol,
+      teamSortDir,
+      tekSortCol,
+      tekSortDir,
+    });
+  }, [
+    viewMode,
+    taCategory,
+    periodMode,
+    dateRange,
+    isServiceArea,
+    selectedSAs,
+    selectedRoster,
+    searchText,
+    teamSortCol,
+    teamSortDir,
+    tekSortCol,
+    tekSortDir,
+  ]);
+
+  const taActiveFilterCount =
+    (taCategory !== 'ALL' ? 1 : 0) +
+    (periodMode !== 'month' ? 1 : 0) +
+    (!isServiceArea && selectedSAs.length > 0 ? 1 : 0) +
+    (viewMode === 'team' && selectedRoster.length > 0 ? 1 : 0) +
+    (searchText.trim() ? 1 : 0);
+
+  const handleResetTaFilters = () => {
+    setTaCategory('ALL');
+    setPeriodMode('month');
+    setDateRange(undefined);
+    if (!isServiceArea) setSelectedSAs([]);
+    setSelectedRoster([]);
+    setSearchText('');
+  };
 
   useEffect(() => {
     if (isServiceArea && userServiceArea) setSelectedSAs([userServiceArea]);
@@ -612,7 +699,7 @@ const AnalisaTimPage = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
             <Select
               value={periodMode}
               onValueChange={(v) => setPeriodMode(v as TaPeriodMode)}
@@ -649,6 +736,25 @@ const AnalisaTimPage = () => {
                 placeholder="Roster"
               />
             )}
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleResetTaFilters}
+              className={`h-[38px] text-xs gap-1.5 transition-colors ${
+                taActiveFilterCount > 0
+                  ? 'border-primary/45 bg-lightprimary/65 text-primary hover:bg-primary hover:text-white'
+                  : 'border-input text-foreground hover:bg-lightprimary hover:text-primary hover:border-primary/40'
+              }`}
+            >
+              <FilterX className="h-3.5 w-3.5" />
+              <span>Reset Filter</span>
+              {taActiveFilterCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-primary text-white text-[10px] font-bold tabular-nums leading-tight">
+                  {taActiveFilterCount}
+                </span>
+              )}
+            </Button>
           </div>
         </div>
 

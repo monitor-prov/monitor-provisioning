@@ -139,7 +139,7 @@ const IdleSessionGuard = () => {
             Sesi Akan Segera Berakhir
           </DialogTitle>
           <DialogDescription className="text-xs sm:text-[13px] text-muted-foreground text-center leading-relaxed">
-            Tidak terdeteksi aktivitas selama hampir 12 jam. Demi keamanan akun, sesi Anda akan
+            Tidak terdeteksi aktivitas selama hampir 6 jam. Demi keamanan akun, sesi Anda akan
             keluar otomatis dalam:
           </DialogDescription>
           <div className="px-4 py-2 rounded-xl bg-lightwarning text-warningemphasis dark:text-warning font-mono text-2xl font-extrabold tabular-nums">
