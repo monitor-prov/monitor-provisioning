@@ -67,9 +67,17 @@ export async function testSendTelegramGroupMessage(group: TelegramGroupRecord): 
     },
   });
   if (error) {
-    throw new Error(
-      'Edge Function telegram-dispatch belum aktif di Supabase (akan dipasang pada Fase 2). Konfigurasi ID Group sudah tersimpan aman di database.',
-    );
+    let detail = error.message;
+    try {
+      const ctx = (error as unknown as { context?: Response }).context;
+      if (ctx) {
+        const json = (await ctx.json()) as { error?: string };
+        if (json?.error) detail = json.error;
+      }
+    } catch {
+      // ignore
+    }
+    throw new Error(detail);
   }
   if (data && typeof data === 'object' && 'error' in data && data.error) {
     throw new Error(String(data.error));

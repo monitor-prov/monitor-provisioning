@@ -340,3 +340,38 @@ export interface DashboardBundle {
   rosterHistory: RosterRecord[];
   timHistory: OrderTimHistoryRecord[];
 }
+
+export interface TicketEvidenceRecord {
+  id: string;
+  ticket_id: string;
+  sc_normalized: string;
+  evidence_key: string;
+  evidence_label: string;
+  media_type: 'image' | 'video';
+  drive_file_id?: string | null;
+  drive_url?: string | null;
+  preview_url?: string | null;
+  mime_type?: string | null;
+  file_size_bytes?: number | null;
+  uploaded_by?: string | null;
+  created_at?: string | null;
+}
+
+export interface TicketLogRecord {
+  id: string;
+  ticket_id: string;
+  sc_normalized: string;
+  action_type: string;
+  from_stage?: string | null;
+  to_stage?: string | null;
+  actor_user_id?: string | null;
+  actor_name: string;
+  actor_role: string;
+  source_channel: 'WEB' | 'TELEGRAM' | 'SYSTEM';
+  message?: string | null;
+  metadata?: Record<string, unknown>;
+  telegram_chat_id?: string | null;
+  telegram_message_id?: number | null;
+  telegram_reply_to_id?: number | null;
+  created_at: string;
+}

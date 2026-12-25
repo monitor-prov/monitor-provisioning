@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { Loader2, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { HardDrive, Link2, Loader2, Pencil, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import BreadcrumbComp from 'src/layouts/full/shared/breadcrumb/BreadcrumbComp';
 import CardBox from 'src/components/shared/CardBox';
@@ -44,6 +44,12 @@ import {
   testSendTelegramGroupMessage,
   updateTelegramGroup,
 } from 'src/services/supabase/telegram-groups.service';
+import {
+  getBotBridgeStatus,
+  setupTelegramWebhook,
+  testGoogleDriveBridge,
+  type BotBridgeStatus,
+} from 'src/services/supabase/dispatch-bridge.service';
 import type { TelegramGroupRecord, TelegramGroupType } from 'src/types/kawal';
 
 const TelegramGroupsPage = () => {
@@ -67,10 +73,57 @@ const TelegramGroupsPage = () => {
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Bot, Webhook & Google Drive Bridge Diagnostics
+  const [bridgeStatus, setBridgeStatus] = useState<BotBridgeStatus | null>(null);
+  const [checkingBridge, setCheckingBridge] = useState(false);
+  const [settingWebhook, setSettingWebhook] = useState(false);
+  const [testingDrive, setTestingDrive] = useState(false);
+  const [driveStatusLabel, setDriveStatusLabel] = useState<string | null>(null);
+
   // Testing & Deleting
   const [testingId, setTestingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TelegramGroupRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const handleCheckBridge = async () => {
+    setCheckingBridge(true);
+    try {
+      const info = await getBotBridgeStatus();
+      setBridgeStatus(info);
+      toast.success(`Bot @${info.bot.username} terhubung.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengecek status Bot.');
+    } finally {
+      setCheckingBridge(false);
+    }
+  };
+
+  const handleSetupWebhook = async () => {
+    setSettingWebhook(true);
+    try {
+      await setupTelegramWebhook();
+      const info = await getBotBridgeStatus();
+      setBridgeStatus(info);
+      toast.success('Webhook 2 arah Telegram berhasil diaktifkan.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengaktifkan Webhook.');
+    } finally {
+      setSettingWebhook(false);
+    }
+  };
+
+  const handleTestDrive = async () => {
+    setTestingDrive(true);
+    try {
+      const res = await testGoogleDriveBridge();
+      setDriveStatusLabel(res.folder_name);
+      toast.success(`Google Drive terhubung ke folder "${res.folder_name}".`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menguji koneksi Google Drive.');
+    } finally {
+      setTestingDrive(false);
+    }
+  };
 
   const loadGroups = useCallback(async () => {
     if (!isAdmin) return;
@@ -189,7 +242,7 @@ const TelegramGroupsPage = () => {
       await testSendTelegramGroupMessage(g);
       toast.success(`Pesan tes berhasil dikirim ke ${g.group_name}.`);
     } catch (err) {
-      toast.info(err instanceof Error ? err.message : 'Gagal mengirim pesan tes.');
+      toast.error(err instanceof Error ? err.message : 'Gagal mengirim pesan tes.');
     } finally {
       setTestingId(null);
     }
@@ -217,6 +270,89 @@ const TelegramGroupsPage = () => {
         subtitle="Atur tujuan Group Aktivasi dan Group Kendala per Service Area untuk pengiriman otomatis Bot KAWAL."
         items={[{ title: 'Home', to: '/' }, { title: 'Bot & Group Telegram' }]}
       />
+
+      {/* Integration Status Bar: Bot Telegram, Webhook 2 Arah & Google Drive Bridge */}
+      <CardBox className="px-5 py-4 flex flex-row flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+            Integrasi
+          </span>
+          <Badge variant={bridgeStatus ? 'lightSuccess' : 'gray'} className="font-mono text-[11px]">
+            Bot: {bridgeStatus ? `@${bridgeStatus.bot.username}` : 'Belum dicek'}
+          </Badge>
+          <Badge
+            variant={
+              bridgeStatus?.webhook.is_connected
+                ? 'lightSuccess'
+                : bridgeStatus
+                  ? 'lightWarning'
+                  : 'gray'
+            }
+            className="text-[11px]"
+          >
+            Webhook:{' '}
+            {bridgeStatus
+              ? bridgeStatus.webhook.is_connected
+                ? 'Aktif (2 Arah)'
+                : 'Belum Aktif'
+              : '—'}
+          </Badge>
+          <Badge
+            variant={driveStatusLabel || bridgeStatus?.drive_configured ? 'lightPrimary' : 'gray'}
+            className="text-[11px]"
+          >
+            Drive: {driveStatusLabel || (bridgeStatus?.drive_configured ? 'Terkonfigurasi' : '—')}
+          </Badge>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={checkingBridge}
+            onClick={() => void handleCheckBridge()}
+            className="h-8 text-xs gap-1.5 border-input"
+          >
+            {checkingBridge ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span>Cek Bot</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={settingWebhook}
+            onClick={() => void handleSetupWebhook()}
+            className="h-8 text-xs gap-1.5 border-input hover:bg-lightprimary hover:text-primary"
+          >
+            {settingWebhook ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Link2 className="h-3.5 w-3.5" />
+            )}
+            <span>Aktifkan Webhook</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={testingDrive}
+            onClick={() => void handleTestDrive()}
+            className="h-8 text-xs gap-1.5 border-input hover:bg-lightsuccess hover:text-successemphasis"
+          >
+            {testingDrive ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <HardDrive className="h-3.5 w-3.5" />
+            )}
+            <span>Tes Drive</span>
+          </Button>
+        </div>
+      </CardBox>
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
