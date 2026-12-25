@@ -57,12 +57,11 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
   const quickNavLinks = useMemo(() => {
     const links: { label: string; to: string }[] = [];
     if (canViewMonitoring) links.push({ label: 'Monitoring', to: '/' });
-    if (isTeknisi) links.push({ label: 'Tugas Saya', to: '/teknisi-tasks' });
     if (canViewAnalisaTim) links.push({ label: 'Analisa Tim', to: '/analisa-tim' });
     if (canViewAnalytics) links.push({ label: 'Analytics', to: '/analytics' });
     if (canViewTimRoster) links.push({ label: 'Tim & Roster', to: '/tim-roster' });
     return links;
-  }, [canViewMonitoring, isTeknisi, canViewAnalisaTim, canViewAnalytics, canViewTimRoster]);
+  }, [canViewMonitoring, canViewAnalisaTim, canViewAnalytics, canViewTimRoster]);
 
   const allPages = useMemo(
     () =>
@@ -82,6 +81,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
       if (window.innerWidth >= 1280) onMobileOpenChange(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isTeknisi) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
@@ -95,7 +95,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [onMobileOpenChange]);
+  }, [onMobileOpenChange, isTeknisi]);
 
   const toggleMode = () => {
     setTheme(resolvedTheme === 'light' ? 'dark' : 'light');
@@ -103,8 +103,104 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
 
   const roleMeta = getRoleMeta(role);
   const roleBadgeLabel = getRoleDisplayLabel(role, userServiceArea);
-  // Placeholder count = 0 di Fase 1; terhubung ke dispatch_tickets real-time pada Fase 3–5
   const unreadNotifCount = 0;
+
+  // Header ringkas khusus Role Teknisi: Logo + Lonceng + Tema + Profil (tanpa navbar/sidebar)
+  if (isTeknisi) {
+    return (
+      <header
+        className={`sticky top-0 z-20 h-[64px] transition-all duration-200 backdrop-blur-md border-b border-border/60 ${
+          isSticky
+            ? 'bg-background/95 shadow-[0_4px_20px_-4px_rgba(16,24,40,0.08)] dark:shadow-[0_4px_20px_-4px_rgba(0,0,0,0.4)]'
+            : 'bg-background/90'
+        }`}
+      >
+        <nav className="h-full max-w-xl mx-auto px-3.5 sm:px-5 flex items-center justify-between gap-3">
+          <Link to="/teknisi-tasks" className="inline-flex items-center shrink-0">
+            <FullLogo />
+          </Link>
+
+          <div className="flex items-center gap-1.5">
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Notifikasi Tugas & Tiket"
+                  title="Notifikasi"
+                  className="ta-icon-halo relative shrink-0"
+                >
+                  <Icon
+                    icon={unreadNotifCount > 0 ? 'line-md:bell-alert-loop' : 'line-md:bell-loop'}
+                    width={20}
+                    height={20}
+                    className={unreadNotifCount > 0 ? 'text-primary' : undefined}
+                  />
+                  {unreadNotifCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-error text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-background tabular-nums">
+                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={8}
+                className="w-72 p-0 overflow-hidden rounded-xl border-border shadow-lg"
+              >
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                  <span className="text-xs font-bold text-foreground">Notifikasi Lapangan</span>
+                  <Badge variant="gray" className="text-[10px] tabular-nums">
+                    {unreadNotifCount} Baru
+                  </Badge>
+                </div>
+                <div className="px-4 py-6 text-center space-y-1.5">
+                  <Icon
+                    icon="line-md:bell"
+                    width={24}
+                    height={24}
+                    className="mx-auto text-muted-foreground/60"
+                  />
+                  <div className="text-xs font-semibold text-foreground">
+                    Belum ada notifikasi baru
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Penugasan baru, balasan Helpdesk, dan return SA akan tampil di sini.
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <button
+              type="button"
+              onClick={toggleMode}
+              aria-label="Ubah tema"
+              title="Ubah Tema"
+              className="ta-icon-halo shrink-0"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Icon
+                  key="sun-anim-tek"
+                  icon="line-md:moon-alt-to-sunny-outline-loop-transition"
+                  width={21}
+                  height={21}
+                  className="text-warning"
+                />
+              ) : (
+                <Icon
+                  key="moon-anim-tek"
+                  icon="line-md:sunny-outline-to-moon-alt-loop-transition"
+                  width={20}
+                  height={20}
+                />
+              )}
+            </button>
+
+            <Profile />
+          </div>
+        </nav>
+      </header>
+    );
+  }
 
   return (
     <>
@@ -174,7 +270,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
               <span>{todayLabel}</span>
             </div>
 
-            {/* Notification Bell (Iconify) — siap menerima alert tiket aktivasi & eskalasi */}
+            {/* Notification Bell (Iconify) */}
             <Popover>
               <PopoverTrigger asChild>
                 <button

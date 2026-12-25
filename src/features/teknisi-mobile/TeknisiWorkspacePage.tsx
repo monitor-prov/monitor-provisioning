@@ -3,7 +3,6 @@ import { Icon } from '@iconify/react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ClipboardCheck,
   MessageSquare,
   RefreshCw,
   Search,
@@ -14,6 +13,7 @@ import CardBox from 'src/components/shared/CardBox';
 import { Badge } from 'src/components/ui/badge';
 import { Button } from 'src/components/ui/button';
 import { Input } from 'src/components/ui/input';
+import { Skeleton } from 'src/components/ui/skeleton';
 import { StatusBadge } from 'src/components/shared/StatusBadge';
 import { useAuth } from 'src/context/AuthContext';
 import { useKawalData } from 'src/context/KawalDataContext';
@@ -30,6 +30,7 @@ import {
   getEffectiveTeamMembersList,
   getOrderTeam,
 } from 'src/lib/team-helpers';
+import { formatLoginDisplay } from 'src/lib/roles';
 import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
 import { fetchTicketsByScList } from 'src/services/supabase/dispatch.service';
 import ActivationWizardSheet from './ActivationWizardSheet';
@@ -39,19 +40,29 @@ import type { DispatchTicketRecord, OrderRecord } from 'src/types/kawal';
 
 type MobileTab = 'tugas' | 'tiket' | 'riwayat';
 
+const DOCK_ITEMS: { key: MobileTab; label: string; icon: string }[] = [
+  { key: 'tugas', label: 'Tugas', icon: 'line-md:clipboard-list' },
+  { key: 'tiket', label: 'Tiket Aktif', icon: 'line-md:telegram' },
+  { key: 'riwayat', label: 'Riwayat', icon: 'line-md:confirm-circle' },
+];
+
 const TeknisiWorkspacePage = () => {
   const { session, profile, userTeknisiId, userServiceArea } = useAuth();
   const {
     orders,
     teknisi,
+    teams,
+    teamMembers,
     todayRoster,
     lookups,
     isLoadingData,
-    runDeltaSync,
+    dataError,
+    reloadDashboard,
     patchLocalOrder,
   } = useKawalData();
 
   const [tab, setTab] = useState<MobileTab>('tugas');
+  const [tabAnimRev, setTabAnimRev] = useState(0);
   const [searchText, setSearchText] = useState('');
   const [ticketsBySc, setTicketsBySc] = useState<Record<string, DispatchTicketRecord>>({});
   const [refreshing, setRefreshing] = useState(false);
@@ -63,24 +74,58 @@ const TeknisiWorkspacePage = () => {
 
   const actorUserId = session?.user?.id || '';
 
-  const linkedTeknisi = useMemo(
-    () =>
-      userTeknisiId
-        ? teknisi.find((t) => String(t.id) === String(userTeknisiId)) || null
-        : null,
-    [teknisi, userTeknisiId],
-  );
+  // Resolusi identitas teknisi tahan banting: teknisi_id -> cocok NIK -> cocok Nama Lengkap
+  const linkedTeknisi = useMemo(() => {
+    if (userTeknisiId) {
+      const byId = teknisi.find((t) => String(t.id) === String(userTeknisiId));
+      if (byId) return byId;
+    }
+    const loginLocal = formatLoginDisplay(profile?.email).trim().toLowerCase();
+    if (loginLocal && loginLocal !== '-') {
+      const byNik = teknisi.find(
+        (t) => String(t.nik || '').trim().toLowerCase() === loginLocal,
+      );
+      if (byNik) return byNik;
+    }
+    const normName = String(profile?.full_name || '').trim().toUpperCase();
+    if (normName) {
+      const byName = teknisi.find(
+        (t) => String(t.nama || '').trim().toUpperCase() === normName,
+      );
+      if (byName) return byName;
+    }
+    return null;
+  }, [teknisi, userTeknisiId, profile?.email, profile?.full_name]);
+
+  const effectiveTeknisiId = linkedTeknisi
+    ? String(linkedTeknisi.id)
+    : userTeknisiId
+      ? String(userTeknisiId)
+      : null;
+
   const actorName = linkedTeknisi?.nama || profile?.full_name || 'Teknisi';
 
-  // Tim aktif hari ini (prioritas roster_harian hari ini -> fallback tim_anggota)
+  // Tim aktif hari ini (prioritas roster_harian hari ini -> fallback tim_anggota -> fallback lookups)
   const activeTeam = useMemo(() => {
-    if (!userTeknisiId) return null;
-    const todayRec = todayRoster.find((r) => String(r.teknisi_id) === String(userTeknisiId));
+    if (!effectiveTeknisiId) return null;
+    const todayRec = todayRoster.find((r) => String(r.teknisi_id) === effectiveTeknisiId);
     if (todayRec?.tim_id) {
-      return lookups.teamById.get(todayRec.tim_id) || null;
+      const byRoster =
+        lookups.teamById.get(String(todayRec.tim_id)) ||
+        teams.find((t) => String(t.id) === String(todayRec.tim_id)) ||
+        null;
+      if (byRoster) return byRoster;
     }
-    return lookups.teamByTeknisi.get(String(userTeknisiId)) || null;
-  }, [userTeknisiId, todayRoster, lookups]);
+    const mem = teamMembers.find((m) => String(m.teknisi_id) === effectiveTeknisiId);
+    if (mem?.tim_id) {
+      const byMember =
+        lookups.teamById.get(String(mem.tim_id)) ||
+        teams.find((t) => String(t.id) === String(mem.tim_id)) ||
+        null;
+      if (byMember) return byMember;
+    }
+    return lookups.teamByTeknisi.get(effectiveTeknisiId) || null;
+  }, [effectiveTeknisiId, todayRoster, teamMembers, teams, lookups]);
 
   const activeTeamMembers = useMemo(() => {
     if (!activeTeam) return [];
@@ -91,12 +136,19 @@ const TeknisiWorkspacePage = () => {
   }, [activeTeam, teknisi, lookups, todayRoster]);
 
   const teamOrders = useMemo(() => {
-    if (!activeTeam) return [];
+    if (!activeTeam && !effectiveTeknisiId) return [];
+    const activeTeamNameUp = String(activeTeam?.nama_tim || '').trim().toUpperCase();
     return orders.filter((o) => {
+      if (effectiveTeknisiId && String(o.teknisi_id || '') === effectiveTeknisiId) return true;
+      if (!activeTeam) return false;
       const ordTeam = getOrderTeam(o, lookups, todayRoster);
-      return ordTeam?.id === activeTeam.id;
+      if (ordTeam && String(ordTeam.id) === String(activeTeam.id)) return true;
+      if (activeTeamNameUp && String(o.tim_nama || '').trim().toUpperCase() === activeTeamNameUp) {
+        return true;
+      }
+      return false;
     });
-  }, [orders, activeTeam, lookups, todayRoster]);
+  }, [orders, activeTeam, effectiveTeknisiId, lookups, todayRoster]);
 
   const loadTickets = useCallback(async (scs: string[]) => {
     if (scs.length === 0) {
@@ -128,14 +180,20 @@ const TeknisiWorkspacePage = () => {
     void loadTickets(teamScKey.split(','));
   }, [teamScKey, loadTickets]);
 
+  // Refresh penuh agar perubahan Mapping Tim / Roster Harian langsung terbaca
   const handleManualRefresh = async () => {
     setRefreshing(true);
     try {
-      await runDeltaSync();
+      await reloadDashboard(false);
       if (teamScKey) await loadTickets(teamScKey.split(','));
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleSelectTab = (nextTab: MobileTab) => {
+    setTab(nextTab);
+    setTabAnimRev((n) => n + 1);
   };
 
   // Hitung kategori kartu & return dari SA
@@ -181,11 +239,9 @@ const TeknisiWorkspacePage = () => {
         return;
       }
 
-      // Masuk tab Tugas: OPEN / OGP / KENDALA / RETURNED_TO_TECH yang siap dikerjakan teknisi
       tugas.push(o);
     });
 
-    // Prioritaskan RETURNED_TO_TECH di paling atas tab Tugas
     tugas.sort((a, b) => {
       const aRet = ticketsBySc[a.sc_normalized]?.workflow_stage === 'RETURNED_TO_TECH' ? 0 : 1;
       const bRet = ticketsBySc[b.sc_normalized]?.workflow_stage === 'RETURNED_TO_TECH' ? 0 : 1;
@@ -202,6 +258,15 @@ const TeknisiWorkspacePage = () => {
   }, [teamOrders, ticketsBySc, searchText]);
 
   const activeList = tab === 'tugas' ? tugasList : tab === 'tiket' ? tiketList : riwayatList;
+  const activeDockIdx = Math.max(
+    0,
+    DOCK_ITEMS.findIndex((d) => d.key === tab),
+  );
+  const dockCounts: Record<MobileTab, number> = {
+    tugas: tugasList.length,
+    tiket: tiketList.length,
+    riwayat: riwayatList.length,
+  };
 
   const handleAfterSubmit = (res: { ticket: DispatchTicketRecord; nextOrder: OrderRecord }) => {
     const histEntry = buildTodayHistoryEntry(res.nextOrder, lookups, todayRoster);
@@ -218,7 +283,7 @@ const TeknisiWorkspacePage = () => {
   };
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 pb-24">
+    <div className="space-y-4 pb-28">
       {/* Compact Mobile Team Header */}
       <CardBox className="p-4 bg-lightprimary/60 border-primary/20">
         <div className="flex items-start justify-between gap-3">
@@ -230,12 +295,16 @@ const TeknisiWorkspacePage = () => {
               {actorName}
             </h2>
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-              {userServiceArea && (
+              {(userServiceArea || linkedTeknisi?.service_area) && (
                 <Badge variant="lightPrimary" className="text-[10px] font-semibold">
-                  {userServiceArea}
+                  {userServiceArea || linkedTeknisi?.service_area}
                 </Badge>
               )}
-              {activeTeam ? (
+              {isLoadingData ? (
+                <Badge variant="gray" className="text-[10px] font-semibold">
+                  Memuat tim...
+                </Badge>
+              ) : activeTeam ? (
                 <Badge variant="lightSuccess" className="text-[10px] font-semibold">
                   {activeTeam.nama_tim}
                   {activeTeam.mitra ? ` • ${activeTeam.mitra}` : ''}
@@ -256,14 +325,30 @@ const TeknisiWorkspacePage = () => {
             type="button"
             disabled={refreshing || isLoadingData}
             onClick={() => void handleManualRefresh()}
-            aria-label="Sinkronkan tugas"
-            title="Refresh Tugas"
+            aria-label="Sinkronkan tugas & tim"
+            title="Refresh Tugas & Tim"
             className="w-10 h-10 rounded-xl bg-card border border-border text-primary hover:bg-primary hover:text-white flex items-center justify-center shrink-0 transition-colors"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing || isLoadingData ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </CardBox>
+
+      {/* Supabase Error Alert (never fail silently) */}
+      {dataError && (
+        <CardBox className="p-3.5 border-error/40 bg-lighterror text-error text-xs flex flex-row flex-wrap items-center justify-between gap-2">
+          <span>Gagal memuat data: {dataError}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outlineerror"
+            onClick={() => void handleManualRefresh()}
+            className="h-8 text-xs"
+          >
+            Coba Lagi
+          </Button>
+        </CardBox>
+      )}
 
       {/* Alert Banner when SA returns a Kendala ticket to Technician */}
       {returnedCount > 0 && (
@@ -297,20 +382,42 @@ const TeknisiWorkspacePage = () => {
 
       {/* Order Task Cards */}
       <div className="space-y-3">
-        {!activeTeam ? (
-          <CardBox className="p-7 text-center space-y-1.5">
+        {isLoadingData ? (
+          Array.from({ length: 3 }).map((_, idx) => (
+            <CardBox key={idx} className="p-4 space-y-2.5">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-3.5 w-60" />
+              <Skeleton className="h-9 w-full rounded-lg" />
+            </CardBox>
+          ))
+        ) : !activeTeam ? (
+          <CardBox className="p-7 text-center space-y-2">
             <Icon
               icon="line-md:account-alert"
-              width={32}
-              height={32}
+              width={34}
+              height={34}
               className="mx-auto text-warning"
             />
             <div className="text-sm font-semibold text-foreground">
               Akun belum terhubung ke Tim
             </div>
-            <div className="text-xs text-muted-foreground">
-              Minta Admin menautkan akun Anda ke Master Teknisi dan pastikan Service Area sudah
-              memasukkan Anda di Mapping Tim / Roster Harian.
+            <div className="text-xs text-muted-foreground leading-relaxed">
+              {teams.length === 0
+                ? 'Data tim belum terbaca dari server. Pastikan SQL perbaikan RLS 8 Role sudah dijalankan di Supabase lalu tekan Refresh.'
+                : 'Pastikan Service Area sudah memasukkan Anda pada menu Tim & Roster (Mapping Tim / Roster Harian), lalu tekan tombol Refresh di kanan atas.'}
+            </div>
+            <div className="pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={refreshing}
+                onClick={() => void handleManualRefresh()}
+                className="h-8 text-xs gap-1.5"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>Muat Ulang Data Tim</span>
+              </Button>
             </div>
           </CardBox>
         ) : activeList.length === 0 ? (
@@ -464,52 +571,71 @@ const TeknisiWorkspacePage = () => {
         )}
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Navigasi Teknisi"
-        className="fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur-md border-t border-border px-3 py-2"
-      >
-        <div className="max-w-xl mx-auto grid grid-cols-3 gap-1.5">
-          {(
-            [
-              { key: 'tugas', label: 'Tugas', count: tugasList.length, icon: ClipboardCheck },
-              { key: 'tiket', label: 'Tiket Aktif', count: tiketList.length, icon: MessageSquare },
-              { key: 'riwayat', label: 'Riwayat', count: riwayatList.length, icon: CheckCircle2 },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key;
-            const IconComp = item.icon;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setTab(item.key)}
-                className={`py-2 px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-all ${
-                  active
-                    ? 'bg-lightprimary text-primary'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <div className="relative">
-                  <IconComp className="h-4 w-4" />
-                  {item.count > 0 && (
-                    <span
-                      className={`absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold flex items-center justify-center tabular-nums ${
-                        active
-                          ? 'bg-primary text-white'
-                          : 'bg-muted text-foreground border border-border'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </div>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Animated Floating Glassmorphic Mobile Dock with Iconify line-md Icons */}
+      <div className="fixed bottom-3 inset-x-3 z-30 pointer-events-none">
+        <nav
+          aria-label="Navigasi Teknisi"
+          className="pointer-events-auto max-w-md mx-auto p-1.5 rounded-2xl bg-card/90 backdrop-blur-xl border border-border/90 ta-dock-shell"
+        >
+          <div className="relative grid grid-cols-3">
+            {/* Sliding Spring Active Pill */}
+            <span
+              aria-hidden="true"
+              className="ta-dock-pill absolute inset-y-0 left-0 w-1/3 rounded-xl bg-lightprimary border border-primary/20 shadow-xs"
+              style={{ transform: `translate3d(${activeDockIdx * 100}%, 0, 0)` }}
+            />
+
+            {DOCK_ITEMS.map((item) => {
+              const active = tab === item.key;
+              const count = dockCounts[item.key];
+              const hasReturnPulse = item.key === 'tugas' && returnedCount > 0;
+
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSelectTab(item.key)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative z-10 py-2 px-2 rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-200 active:scale-95 ${
+                    active
+                      ? 'text-primary font-bold'
+                      : 'text-muted-foreground hover:text-foreground font-medium'
+                  }`}
+                >
+                  <div className={`relative ${active ? 'ta-dock-icon-active' : ''}`}>
+                    <Icon
+                      key={active ? `${item.key}-${tabAnimRev}` : `${item.key}-idle`}
+                      icon={item.icon}
+                      width={22}
+                      height={22}
+                    />
+                    {count > 0 && (
+                      <span
+                        className={`absolute -top-1.5 -right-3.5 min-w-[17px] h-[17px] px-1 rounded-full text-[9.5px] font-bold flex items-center justify-center tabular-nums ring-2 ring-card transition-colors ${
+                          hasReturnPulse
+                            ? 'bg-error text-white animate-pulse'
+                            : active
+                              ? 'bg-primary text-white'
+                              : 'bg-muted text-foreground'
+                        }`}
+                      >
+                        {count > 99 ? '99+' : count}
+                      </span>
+                    )}
+                  </div>
+                  <span className="leading-none tracking-tight">{item.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`h-1 rounded-full transition-all duration-300 ${
+                      active ? 'w-4 bg-primary opacity-100' : 'w-0 bg-transparent opacity-0'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
 
       {/* 2-Step Activation Wizard */}
       <ActivationWizardSheet

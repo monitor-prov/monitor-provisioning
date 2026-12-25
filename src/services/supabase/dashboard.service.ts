@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { sbClient } from './client';
 import { fetchUserProfile } from './auth.service';
+import { formatLoginDisplay } from 'src/lib/roles';
 import {
   getTodayYMD,
   isValidOperationalDate,
@@ -128,6 +129,8 @@ export async function fetchOrdersRawSlim(options?: {
   workzones?: string[] | null;
   excludeWorkzones?: string[] | null;
   timId?: string | null;
+  timNama?: string | null;
+  teknisiId?: string | null;
   updatedSince?: string | null;
 }): Promise<Omit<OrderRecord, 'workorders'>[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -140,7 +143,17 @@ export async function fetchOrdersRawSlim(options?: {
       next = next.not('workzone', 'in', `(${options.excludeWorkzones.join(',')})`);
     }
     if (options?.timId) {
-      next = next.eq('tim_id', options.timId);
+      const orParts: string[] = [`tim_id.eq.${options.timId}`];
+      if (options.timNama) {
+        const safeName = options.timNama.replace(/[(),]/g, '');
+        if (safeName) orParts.push(`tim_nama.ilike.${safeName}`);
+      }
+      if (options.teknisiId) {
+        orParts.push(`teknisi_id.eq.${options.teknisiId}`);
+      }
+      next = orParts.length > 1 ? next.or(orParts.join(',')) : next.eq('tim_id', options.timId);
+    } else if (options?.teknisiId) {
+      next = next.eq('teknisi_id', options.teknisiId);
     }
     if (options?.updatedSince) {
       next = next.gte('updated_at', options.updatedSince);
@@ -245,6 +258,8 @@ export interface InitialDashboardResult {
   isScopedOrders: boolean;
   scopedWorkzones: string[] | null;
   scopedTimId: string | null;
+  scopedTimNama: string | null;
+  scopedTeknisiId: string | null;
   syncedAt: string;
 }
 
@@ -279,6 +294,8 @@ export async function fetchInitialDashboardBundle(
   // Tentukan scope query server berdasarkan role
   let scopedWorkzones: string[] | null = null;
   let scopedTimId: string | null = null;
+  let scopedTimNama: string | null = null;
+  let scopedTeknisiId: string | null = null;
   let isScopedOrders = false;
 
   if (profile.role === 'service_area' && profile.service_area) {
@@ -286,14 +303,35 @@ export async function fetchInitialDashboardBundle(
     isScopedOrders = Boolean(scopedWorkzones && scopedWorkzones.length > 0);
   } else if (profile.role === 'teknisi') {
     isScopedOrders = true;
-    const tekId = profile.teknisi_id ? String(profile.teknisi_id) : null;
+    const loginLocal = formatLoginDisplay(profile.email).trim().toLowerCase();
+    const normFullName = String(profile.full_name || '').trim().toUpperCase();
+
+    const matchedTek =
+      (profile.teknisi_id
+        ? teknisi.find((t) => String(t.id) === String(profile.teknisi_id))
+        : null) ||
+      (loginLocal
+        ? teknisi.find((t) => String(t.nik || '').trim().toLowerCase() === loginLocal)
+        : null) ||
+      (normFullName
+        ? teknisi.find((t) => String(t.nama || '').trim().toUpperCase() === normFullName)
+        : null) ||
+      null;
+
+    const tekId = matchedTek ? String(matchedTek.id) : profile.teknisi_id ? String(profile.teknisi_id) : null;
+    scopedTeknisiId = tekId;
+
     if (tekId) {
       const todayRec = todayRoster.find((r) => String(r.teknisi_id) === tekId);
       if (todayRec?.tim_id) {
-        scopedTimId = todayRec.tim_id;
+        scopedTimId = String(todayRec.tim_id);
       } else {
         const mem = teamMembers.find((m) => String(m.teknisi_id) === tekId);
-        scopedTimId = mem?.tim_id || null;
+        scopedTimId = mem?.tim_id ? String(mem.tim_id) : null;
+      }
+      if (scopedTimId) {
+        const matchedTeam = teams.find((t) => String(t.id) === scopedTimId);
+        scopedTimNama = matchedTeam?.nama_tim || null;
       }
     }
     if (!scopedTimId && profile.service_area) {
@@ -305,13 +343,15 @@ export async function fetchInitialDashboardBundle(
   let ordersRaw: Omit<OrderRecord, 'workorders'>[] = [];
   let wosRaw: Workorder[] = [];
 
-  if (profile.role === 'teknisi' && !scopedTimId && !scopedWorkzones) {
+  if (profile.role === 'teknisi' && !scopedTimId && !scopedTeknisiId && !scopedWorkzones) {
     ordersRaw = [];
     wosRaw = [];
   } else if (isScopedOrders) {
     ordersRaw = await fetchOrdersRawSlim({
       workzones: scopedTimId ? null : scopedWorkzones,
       timId: scopedTimId,
+      timNama: scopedTimNama,
+      teknisiId: scopedTeknisiId,
     });
     wosRaw = await fetchWorkordersForScs(ordersRaw.map((o) => o.sc_normalized));
   } else {
@@ -337,6 +377,8 @@ export async function fetchInitialDashboardBundle(
     isScopedOrders,
     scopedWorkzones,
     scopedTimId,
+    scopedTimNama,
+    scopedTeknisiId,
     syncedAt,
   };
 }
@@ -361,6 +403,8 @@ export async function fetchDeltaOrdersSince(options: {
   sinceIso: string;
   workzones?: string[] | null;
   timId?: string | null;
+  timNama?: string | null;
+  teknisiId?: string | null;
 }): Promise<{ changedOrders: OrderRecord[]; syncMeta: Record<string, string | null>; syncedAt: string }> {
   const syncedAt = new Date().toISOString();
   // Beri overlap aman 5 detik untuk clock skew antar server
@@ -371,6 +415,8 @@ export async function fetchDeltaOrdersSince(options: {
     fetchOrdersRawSlim({
       workzones: options.timId ? null : options.workzones,
       timId: options.timId,
+      timNama: options.timNama,
+      teknisiId: options.teknisiId,
       updatedSince: safeSince,
     }),
     fetchSyncMetadataOnly(),

@@ -126,6 +126,8 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   // Scope & lazy-load tracking refs
   const scopedWorkzonesRef = useRef<string[] | null>(null);
   const scopedTimIdRef = useRef<string | null>(null);
+  const scopedTimNamaRef = useRef<string | null>(null);
+  const scopedTeknisiIdRef = useRef<string | null>(null);
   const ordersExpandedAllRef = useRef(false);
   const timHistoryLoadedRef = useRef(false);
   const timHistoryLoadingRef = useRef(false);
@@ -291,6 +293,8 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         sinceIso: lastSyncedAtRef.current,
         workzones: ordersExpandedAllRef.current ? null : scopedWorkzonesRef.current,
         timId: ordersExpandedAllRef.current ? null : scopedTimIdRef.current,
+        timNama: ordersExpandedAllRef.current ? null : scopedTimNamaRef.current,
+        teknisiId: ordersExpandedAllRef.current ? null : scopedTeknisiIdRef.current,
       });
 
       lastSyncedAtRef.current = syncedAt;
@@ -340,6 +344,8 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         const bundle = await fetchInitialDashboardBundle(session, profile);
         scopedWorkzonesRef.current = bundle.scopedWorkzones;
         scopedTimIdRef.current = bundle.scopedTimId;
+        scopedTimNamaRef.current = bundle.scopedTimNama;
+        scopedTeknisiIdRef.current = bundle.scopedTeknisiId;
         ordersExpandedAllRef.current = !bundle.isScopedOrders;
         lastSyncedAtRef.current = bundle.syncedAt;
         loadedDetailScsRef.current = new Set();
@@ -504,6 +510,8 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       lastSyncedAtRef.current = null;
       scopedWorkzonesRef.current = null;
       scopedTimIdRef.current = null;
+      scopedTimNamaRef.current = null;
+      scopedTeknisiIdRef.current = null;
       ordersExpandedAllRef.current = false;
       timHistoryLoadedRef.current = false;
       rosterHistoryLoadedRef.current = false;
