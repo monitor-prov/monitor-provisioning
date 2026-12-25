@@ -98,7 +98,22 @@ function CategoryChips({ byCat }: { byCat: CatCounts }) {
 
 const AnalisaTimPage = () => {
   const navigate = useNavigate();
-  const { orders, teams, teknisi, teamMembers, todayRoster, rosterHistory, lookups } = useKawalData();
+  const {
+    orders,
+    teams,
+    teknisi,
+    teamMembers,
+    todayRoster,
+    rosterHistory,
+    lookups,
+    ensureTimHistoryLoaded,
+    ensureRosterHistoryLoaded,
+  } = useKawalData();
+
+  useEffect(() => {
+    void ensureTimHistoryLoaded();
+    void ensureRosterHistoryLoaded();
+  }, [ensureTimHistoryLoaded, ensureRosterHistoryLoaded]);
   const { isServiceArea, userServiceArea } = useAuth();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';

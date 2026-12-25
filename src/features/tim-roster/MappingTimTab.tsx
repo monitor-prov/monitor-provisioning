@@ -50,7 +50,7 @@ import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { TeamRecord } from 'src/types/kawal';
 
 const MappingTimTab = () => {
-  const { teams, teknisi, lookups, reloadDashboard, markLocalWrite } = useKawalData();
+  const { teams, teknisi, lookups, reloadMasterData, markLocalWrite } = useKawalData();
   const { canManage, isServiceArea, userServiceArea } = useAuth();
 
   const [savedMapping] = useState(() =>
@@ -188,7 +188,7 @@ const MappingTimTab = () => {
       }
 
       setDialogOpen(false);
-      await reloadDashboard(true);
+      await reloadMasterData('teams', true);
       toast.success(`Tim ${cleanName} berhasil disimpan.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menyimpan tim.');
@@ -205,7 +205,7 @@ const MappingTimTab = () => {
       await deleteTeam(deleteTarget.id);
       const deletedName = deleteTarget.nama_tim;
       setDeleteTarget(null);
-      await reloadDashboard(true);
+      await reloadMasterData('teams', true);
       toast.success(`Tim ${deletedName} dihapus dari database.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menghapus tim.');

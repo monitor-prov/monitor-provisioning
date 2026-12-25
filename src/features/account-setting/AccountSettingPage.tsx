@@ -19,6 +19,7 @@ import {
   useUserAvatar,
 } from 'src/lib/avatars';
 import { evaluatePasswordStrength } from 'src/lib/kawal-logic';
+import { formatLoginDisplay, getRoleDisplayLabel } from 'src/lib/roles';
 import { sbClient } from 'src/services/supabase/client';
 import { adminUpdateUserProfile } from 'src/services/supabase/users.service';
 
@@ -31,9 +32,7 @@ const AccountSettingPage = () => {
 
   const userId = session?.user?.id || '';
   const userEmail = profile?.email || session?.user?.email || '';
-  const roleLabel = isServiceArea
-    ? userServiceArea
-    : String(profile?.role || 'viewer').toUpperCase();
+  const roleLabel = getRoleDisplayLabel(profile?.role, userServiceArea);
 
   const currentAvatar = useUserAvatar({
     id: userId,
@@ -460,9 +459,9 @@ const AccountSettingPage = () => {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="accEmail" className="text-xs font-semibold">
-                    Email Terdaftar
+                    NIK / Username / Email
                   </Label>
-                  <Input id="accEmail" value={userEmail} disabled className="h-10 text-sm bg-muted" />
+                  <Input id="accEmail" value={formatLoginDisplay(userEmail)} disabled className="h-10 text-sm bg-muted font-mono" />
                 </div>
 
                 <div className="space-y-1.5">

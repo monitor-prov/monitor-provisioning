@@ -6,15 +6,16 @@ import { Input } from 'src/components/ui/input';
 import { Label } from 'src/components/ui/label';
 import { Alert, AlertDescription } from 'src/components/ui/alert';
 import { useAuth } from 'src/context/AuthContext';
+import { formatLoginDisplay } from 'src/lib/roles';
 
 const REMEMBER_EMAIL_KEY = 'kawal_remember_email';
 
 const AuthLoginForm = () => {
   const { login, idleExpiredMessage, clearIdleExpiredMessage } = useAuth();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberEmail, setRememberEmail] = useState(false);
+  const [rememberAccount, setRememberAccount] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -23,8 +24,8 @@ const AuthLoginForm = () => {
     try {
       const saved = localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
       if (saved) {
-        setEmail(saved);
-        setRememberEmail(true);
+        setIdentifier(formatLoginDisplay(saved));
+        setRememberAccount(true);
       }
     } catch {
       // ignore storage error
@@ -40,21 +41,21 @@ const AuthLoginForm = () => {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMsg(null);
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !password) {
-      setErrorMsg('Email dan password wajib diisi.');
+    const cleanId = identifier.trim();
+    if (!cleanId || !password) {
+      setErrorMsg('NIK/Username/Email dan password wajib diisi.');
       return;
     }
 
     try {
-      if (rememberEmail) localStorage.setItem(REMEMBER_EMAIL_KEY, cleanEmail);
+      if (rememberAccount) localStorage.setItem(REMEMBER_EMAIL_KEY, cleanId);
       else localStorage.removeItem(REMEMBER_EMAIL_KEY);
     } catch {
       // ignore
     }
 
     setSubmitting(true);
-    const res = await login(cleanEmail, password);
+    const res = await login(cleanId, password);
     setSubmitting(false);
 
     if (res.error) {
@@ -82,18 +83,20 @@ const AuthLoginForm = () => {
 
       <div className="space-y-2">
         <Label htmlFor="loginEmail" className="text-[13px] font-semibold text-foreground">
-          Email
+          NIK / Username / Email
         </Label>
         <Input
           id="loginEmail"
-          type="email"
+          type="text"
           required
           autoComplete="username"
-          placeholder="Masukkan email Anda"
-          value={email}
+          autoCapitalize="none"
+          autoCorrect="off"
+          placeholder="Contoh: 950123 atau nama@prov.com"
+          value={identifier}
           disabled={submitting}
           onChange={(e) => {
-            setEmail(e.target.value);
+            setIdentifier(e.target.value);
             if (errorMsg) setErrorMsg(null);
             if (idleExpiredMessage) clearIdleExpiredMessage();
           }}
@@ -143,14 +146,14 @@ const AuthLoginForm = () => {
         <div className="flex items-center gap-2.5">
           <Checkbox
             id="rememberEmail"
-            checked={rememberEmail}
-            onCheckedChange={(checked) => setRememberEmail(checked === true)}
+            checked={rememberAccount}
+            onCheckedChange={(checked) => setRememberAccount(checked === true)}
           />
           <Label
             htmlFor="rememberEmail"
             className="text-[13.5px] font-medium text-foreground/90 cursor-pointer"
           >
-            Ingat email saya
+            Ingat akun saya
           </Label>
         </div>
       </div>

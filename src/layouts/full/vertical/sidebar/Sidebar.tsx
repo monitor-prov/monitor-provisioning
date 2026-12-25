@@ -7,6 +7,7 @@ import FullLogo from '../../shared/logo/FullLogo';
 import { KAWAL_SIDEBAR_ITEMS } from './sidebaritems';
 import { useAuth } from 'src/context/AuthContext';
 import { useUserAvatar } from 'src/lib/avatars';
+import { getRoleDisplayLabel } from 'src/lib/roles';
 
 interface SidebarLayoutProps {
   collapsed?: boolean;
@@ -16,16 +17,26 @@ interface SidebarLayoutProps {
 const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
   const location = useLocation();
   const pathname = location.pathname;
-  const { session, profile, isAdmin, isServiceArea, userServiceArea, logout } = useAuth();
+  const { session, profile, role, userServiceArea, homePath, logout } = useAuth();
   const [isHovered, setIsHovered] = useState(false);
   const [hoverItemId, setHoverItemId] = useState<string | null>(null);
 
   const isMiniVisual = collapsed && !isHovered;
   const isHoverExpanded = collapsed && isHovered;
 
-  const visibleSections = KAWAL_SIDEBAR_ITEMS.filter((sec) => !sec.adminOnly || isAdmin);
+  const visibleSections = KAWAL_SIDEBAR_ITEMS.filter(
+    (sec) => !sec.allowedRoles || sec.allowedRoles.includes(role),
+  )
+    .map((sec) => ({
+      ...sec,
+      children: sec.children.filter(
+        (item) => !item.allowedRoles || item.allowedRoles.includes(role),
+      ),
+    }))
+    .filter((sec) => sec.children.length > 0);
+
   const fullName = profile?.full_name || 'User';
-  const roleLabel = isServiceArea ? userServiceArea : profile?.role || 'viewer';
+  const roleLabel = getRoleDisplayLabel(role, userServiceArea);
   const avatarSrc = useUserAvatar({
     id: session?.user?.id,
     email: profile?.email,
@@ -53,7 +64,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
           isMiniVisual ? 'justify-center px-0' : 'px-6'
         }`}
       >
-        <Link to="/" onClick={onClose} className="inline-flex items-center overflow-hidden">
+        <Link to={homePath} onClick={onClose} className="inline-flex items-center overflow-hidden">
           <FullLogo compact={isMiniVisual} />
         </Link>
       </div>
@@ -74,42 +85,40 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
               )}
 
               <div className="space-y-1.5">
-                {section.children
-                  .filter((item) => !item.adminOnly || isAdmin)
-                  .map((item) => {
-                    const isSelected = pathname === item.url;
-                    const iconKey =
-                      hoverItemId === item.id ? `${item.id}-hover` : `${item.id}-idle`;
-                    return (
-                      <Link
-                        key={item.id}
-                        to={item.url}
-                        onClick={onClose}
-                        onMouseEnter={() => setHoverItemId(item.id)}
-                        onMouseLeave={() => setHoverItemId(null)}
-                        aria-current={isSelected ? 'page' : undefined}
-                        title={isMiniVisual ? item.name : undefined}
-                        className={`ta-sidebar-item ${
-                          isSelected ? 'ta-sidebar-item-active' : 'ta-sidebar-item-idle'
-                        } ${
-                          isMiniVisual
-                            ? 'w-[42px] h-[42px] mx-auto justify-center px-0'
-                            : 'w-full gap-3 px-3.5 py-2.5'
-                        }`}
-                      >
-                        <Icon
-                          key={iconKey}
-                          icon={item.icon}
-                          width={21}
-                          height={21}
-                          className="ta-sidebar-icon shrink-0"
-                        />
-                        {!isMiniVisual && (
-                          <span className="ta-sidebar-label truncate flex-1">{item.name}</span>
-                        )}
-                      </Link>
-                    );
-                  })}
+                {section.children.map((item) => {
+                  const isSelected = pathname === item.url;
+                  const iconKey =
+                    hoverItemId === item.id ? `${item.id}-hover` : `${item.id}-idle`;
+                  return (
+                    <Link
+                      key={item.id}
+                      to={item.url}
+                      onClick={onClose}
+                      onMouseEnter={() => setHoverItemId(item.id)}
+                      onMouseLeave={() => setHoverItemId(null)}
+                      aria-current={isSelected ? 'page' : undefined}
+                      title={isMiniVisual ? item.name : undefined}
+                      className={`ta-sidebar-item ${
+                        isSelected ? 'ta-sidebar-item-active' : 'ta-sidebar-item-idle'
+                      } ${
+                        isMiniVisual
+                          ? 'w-[42px] h-[42px] mx-auto justify-center px-0'
+                          : 'w-full gap-3 px-3.5 py-2.5'
+                      }`}
+                    >
+                      <Icon
+                        key={iconKey}
+                        icon={item.icon}
+                        width={21}
+                        height={21}
+                        className="ta-sidebar-icon shrink-0"
+                      />
+                      {!isMiniVisual && (
+                        <span className="ta-sidebar-label truncate flex-1">{item.name}</span>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -140,7 +149,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
                 <div className="text-[14px] font-bold text-foreground truncate leading-tight">
                   {fullName}
                 </div>
-                <div className="text-[11.5px] font-medium text-muted-foreground uppercase truncate mt-0.5">
+                <div className="text-[11px] font-medium text-muted-foreground uppercase truncate mt-0.5">
                   {roleLabel}
                 </div>
               </div>

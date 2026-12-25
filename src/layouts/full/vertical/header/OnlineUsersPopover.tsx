@@ -3,6 +3,7 @@ import { Badge } from 'src/components/ui/badge';
 import { useKawalData } from 'src/context/KawalDataContext';
 import { useAuth } from 'src/context/AuthContext';
 import { getUserAvatarImage } from 'src/lib/avatars';
+import { formatLoginDisplay, getRoleDisplayLabel } from 'src/lib/roles';
 
 const OnlineUsersPopover = () => {
   const { onlineUsers } = useKawalData();
@@ -30,10 +31,7 @@ const OnlineUsersPopover = () => {
                 role: u.role,
                 serviceArea: u.service_area,
               });
-              const roleTxt =
-                u.role === 'service_area' && u.service_area
-                  ? u.service_area
-                  : String(u.role || 'viewer').toUpperCase();
+              const roleTxt = getRoleDisplayLabel(u.role, u.service_area);
               const tip = `${u.full_name}${u.id === selfId ? ' (Anda)' : ''} • ${roleTxt}`;
               return (
                 <span
@@ -83,10 +81,7 @@ const OnlineUsersPopover = () => {
                 serviceArea: u.service_area,
               });
               const isSelf = u.id === selfId;
-              const roleTxt =
-                u.role === 'service_area' && u.service_area
-                  ? u.service_area
-                  : String(u.role || 'viewer').toUpperCase();
+              const roleTxt = getRoleDisplayLabel(u.role, u.service_area);
               return (
                 <div key={u.id} className="px-4 py-2.5 flex items-center gap-3 hover:bg-muted/60">
                   <span className="relative inline-block w-9 h-9 rounded-full shrink-0">
@@ -107,7 +102,7 @@ const OnlineUsersPopover = () => {
                       )}
                     </div>
                     <div className="text-[10.5px] text-muted-foreground truncate">
-                      {roleTxt} • {u.email}
+                      {roleTxt} • {formatLoginDisplay(u.email)}
                     </div>
                   </div>
                 </div>

@@ -46,7 +46,7 @@ import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import type { TechnicianRecord } from 'src/types/kawal';
 
 const MasterTeknisiPage = () => {
-  const { teknisi, teamMembers, lookups, reloadDashboard, markLocalWrite } = useKawalData();
+  const { teknisi, teamMembers, lookups, reloadMasterData, markLocalWrite } = useKawalData();
   const { canManage, isServiceArea, userServiceArea } = useAuth();
 
   const [savedTek] = useState(() => loadSessionFilter<{ searchText: string }>('master_teknisi'));
@@ -125,7 +125,7 @@ const MasterTeknisiPage = () => {
         await createTechnician(payload);
       }
       setDialogOpen(false);
-      await reloadDashboard(true);
+      await reloadMasterData('teknisi', true);
       toast.success(`Data teknisi ${cleanName} tersimpan.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menyimpan teknisi.');
@@ -142,7 +142,7 @@ const MasterTeknisiPage = () => {
       await deleteTechnician(deleteTarget.id);
       const deletedName = deleteTarget.nama;
       setDeleteTarget(null);
-      await reloadDashboard(true);
+      await reloadMasterData('teknisi', true);
       toast.success(`Teknisi ${deletedName} dihapus.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menghapus teknisi.');

@@ -10,11 +10,23 @@ import {
 import { Button } from 'src/components/ui/button';
 import { useAuth } from 'src/context/AuthContext';
 import { useUserAvatar } from 'src/lib/avatars';
+import { formatLoginDisplay, getRoleDisplayLabel } from 'src/lib/roles';
 
 const Profile = () => {
-  const { session, profile, isAdmin, isServiceArea, userServiceArea, logout } = useAuth();
+  const {
+    session,
+    profile,
+    role,
+    isAdmin,
+    isTeknisi,
+    canViewMonitoring,
+    canViewTimRoster,
+    userServiceArea,
+    logout,
+  } = useAuth();
   const fullName = profile?.full_name || 'User';
-  const roleTxt = isServiceArea ? userServiceArea : String(profile?.role || 'viewer').toUpperCase();
+  const roleTxt = getRoleDisplayLabel(role, userServiceArea);
+  const loginDisp = formatLoginDisplay(profile?.email);
   const avatarSrc = useUserAvatar({
     id: session?.user?.id,
     email: profile?.email,
@@ -29,25 +41,49 @@ const Profile = () => {
       icon: 'line-md:account',
       url: '/account-setting',
     },
-    {
-      title: 'Monitoring Order',
-      subtitle: 'Daftar order & status aktif',
-      icon: 'line-md:clipboard-list',
-      url: '/',
-    },
-    {
-      title: 'Tim & Roster',
-      subtitle: 'Kehadiran & mapping tim',
-      icon: 'line-md:calendar',
-      url: '/tim-roster',
-    },
+    ...(canViewMonitoring
+      ? [
+          {
+            title: 'Monitoring Order',
+            subtitle: 'Daftar order & status aktif',
+            icon: 'line-md:clipboard-list',
+            url: '/',
+          },
+        ]
+      : []),
+    ...(isTeknisi
+      ? [
+          {
+            title: 'Tugas Teknisi',
+            subtitle: 'Daftar order yang di-assign',
+            icon: 'line-md:confirm-circle',
+            url: '/teknisi-tasks',
+          },
+        ]
+      : []),
+    ...(canViewTimRoster
+      ? [
+          {
+            title: 'Tim & Roster',
+            subtitle: 'Kehadiran & mapping tim',
+            icon: 'line-md:calendar',
+            url: '/tim-roster',
+          },
+        ]
+      : []),
     ...(isAdmin
       ? [
           {
             title: 'Manajemen User',
-            subtitle: 'Kelola akun & hak akses',
+            subtitle: 'Kelola akun & 8 role akses',
             icon: 'line-md:security',
             url: '/manajemen-user',
+          },
+          {
+            title: 'Bot & Group Telegram',
+            subtitle: 'Kelola ID group Aktivasi & Kendala',
+            icon: 'line-md:telegram',
+            url: '/pengaturan-bot',
           },
         ]
       : []),
@@ -88,8 +124,8 @@ const Profile = () => {
               {roleTxt}
             </div>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1.5">
-              <Icon icon="line-md:email" width={14} height={14} className="shrink-0" />
-              <span className="truncate">{profile?.email || '-'}</span>
+              <Icon icon="line-md:account" width={14} height={14} className="shrink-0" />
+              <span className="truncate font-mono">{loginDisp}</span>
             </div>
           </div>
         </div>

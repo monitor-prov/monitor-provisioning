@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 import { createHashRouter, Navigate } from 'react-router';
 import Loadable from 'src/layouts/full/shared/loadable/Loadable';
-import { RequireAdmin, RequireAuth, RequireGuest } from './RouteGuards';
+import { RequireAdmin, RequireAuth, RequireGuest, RequireRoles } from './RouteGuards';
 
 const FullLayout = Loadable(lazy(() => import('src/layouts/full/FullLayout')));
 const BlankLayout = Loadable(lazy(() => import('src/layouts/blank/BlankLayout')));
@@ -17,6 +17,12 @@ const MasterTeknisiPage = Loadable(
 );
 const ManajemenUserPage = Loadable(
   lazy(() => import('src/features/manajemen-user/ManajemenUserPage')),
+);
+const TelegramGroupsPage = Loadable(
+  lazy(() => import('src/features/bot-telegram/TelegramGroupsPage')),
+);
+const TeknisiWorkspacePage = Loadable(
+  lazy(() => import('src/features/teknisi-mobile/TeknisiWorkspacePage')),
 );
 const AccountSettingPage = Loadable(
   lazy(() => import('src/features/account-setting/AccountSettingPage')),
@@ -41,15 +47,39 @@ const router = createHashRouter([
         path: '/',
         element: <FullLayout />,
         children: [
-          { index: true, element: <MonitoringOrderPage /> },
-          { path: 'analisa-tim', element: <AnalisaTimPage /> },
-          { path: 'analytics', element: <AnalyticsPage /> },
-          { path: 'tim-roster', element: <TimRosterPage /> },
-          { path: 'teknisi', element: <MasterTeknisiPage /> },
+          {
+            element: (
+              <RequireRoles
+                allowed={['admin', 'service_area', 'helpdesk', 'oc3', 'tif', 'tsel', 'viewer']}
+              />
+            ),
+            children: [{ index: true, element: <MonitoringOrderPage /> }],
+          },
+          {
+            // TSEL & Teknisi diblokir dari Evaluasi Tim, Analytics, Roster, dan Master Teknisi
+            element: (
+              <RequireRoles
+                allowed={['admin', 'service_area', 'helpdesk', 'oc3', 'tif', 'viewer']}
+              />
+            ),
+            children: [
+              { path: 'analisa-tim', element: <AnalisaTimPage /> },
+              { path: 'analytics', element: <AnalyticsPage /> },
+              { path: 'tim-roster', element: <TimRosterPage /> },
+              { path: 'teknisi', element: <MasterTeknisiPage /> },
+            ],
+          },
+          {
+            element: <RequireRoles allowed={['admin', 'teknisi']} />,
+            children: [{ path: 'teknisi-tasks', element: <TeknisiWorkspacePage /> }],
+          },
           { path: 'account-setting', element: <AccountSettingPage /> },
           {
             element: <RequireAdmin />,
-            children: [{ path: 'manajemen-user', element: <ManajemenUserPage /> }],
+            children: [
+              { path: 'manajemen-user', element: <ManajemenUserPage /> },
+              { path: 'pengaturan-bot', element: <TelegramGroupsPage /> },
+            ],
           },
         ],
       },

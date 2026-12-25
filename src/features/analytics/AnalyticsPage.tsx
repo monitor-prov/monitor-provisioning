@@ -46,7 +46,18 @@ import FfgUploadModal from './FfgUploadModal';
 
 const AnalyticsPage = () => {
   const now = new Date();
-  const { orders, ffgRows, ffgncRows, lastSourceDates, reloadDashboard } = useKawalData();
+  const {
+    orders,
+    ffgRows,
+    ffgncRows,
+    lastSourceDates,
+    ensureAnalyticsLoaded,
+    reloadMasterData,
+  } = useKawalData();
+
+  useEffect(() => {
+    void ensureAnalyticsLoaded();
+  }, [ensureAnalyticsLoaded]);
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
@@ -585,7 +596,7 @@ const AnalyticsPage = () => {
       <FfgUploadModal
         open={ffgModalOpen}
         onOpenChange={setFfgModalOpen}
-        onSuccess={() => reloadDashboard(true)}
+        onSuccess={() => reloadMasterData('ffg', true)}
       />
     </div>
   );

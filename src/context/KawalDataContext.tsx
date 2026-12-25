@@ -1,14 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { useAuth } from './AuthContext';
 import {
   fetchAnalyticsExtras,
-  fetchDashboardBundle,
+  fetchDeltaOrdersSince,
+  fetchInitialDashboardBundle,
+  fetchMasterTeamsOnly,
+  fetchMasterTeknisiOnly,
+  fetchRemainingOrdersOutsideWorkzones,
+  fetchRosterHistoryAll,
+  fetchSingleOrderDetail,
+  fetchTimHistoryAll,
 } from 'src/services/supabase/dashboard.service';
 import {
   removeRealtimeChannel,
-  subscribeDashboardRealtime,
+  subscribeKawalSyncBus,
   subscribeOnlinePresence,
+  type KawalSyncBusHandle,
+  type MasterChangeScope,
 } from 'src/services/supabase/realtime.service';
 import { resolveLastSourceDates } from 'src/lib/kpi-logic';
 import { getTodayYMD } from 'src/lib/kawal-logic';
@@ -40,18 +48,53 @@ interface KawalDataContextValue {
   lastSourceDates: { BIMA: string | null; KPRO: string | null; XPRO: string | null };
   onlineUsers: OnlineUser[];
   isLoadingData: boolean;
+  isLoadingAnalytics: boolean;
+  isLoadingTimHistory: boolean;
   dataError: string | null;
   reloadDashboard: (silent?: boolean) => Promise<void>;
+  runDeltaSync: () => Promise<void>;
+  reloadMasterData: (scope: MasterChangeScope, broadcast?: boolean) => Promise<void>;
+  ensureTimHistoryLoaded: () => Promise<void>;
+  ensureRosterHistoryLoaded: () => Promise<void>;
+  ensureAnalyticsLoaded: () => Promise<void>;
+  loadOrderDetailOnDemand: (scNormalized: string) => Promise<void>;
   markLocalWrite: () => void;
   patchLocalOrder: (
     scNormalized: string,
     nextOrder: OrderRecord,
     historyEntry?: OrderTimHistoryRecord | null,
+    broadcast?: boolean,
   ) => void;
-  upsertLocalRosterForDate: (dateStr: string, rows: RosterRecord[]) => void;
+  upsertLocalRosterForDate: (dateStr: string, rows: RosterRecord[], broadcast?: boolean) => void;
 }
 
 const KawalDataContext = createContext<KawalDataContextValue | undefined>(undefined);
+
+function mergeOrderHistoryRows(
+  prev: OrderTimHistoryRecord[],
+  incoming: OrderTimHistoryRecord[],
+  replaceSc?: string,
+): OrderTimHistoryRecord[] {
+  const base = replaceSc ? prev.filter((x) => x.sc_normalized !== replaceSc) : [...prev];
+  const keyIndex = new Map<string, number>();
+  base.forEach((item, idx) => {
+    keyIndex.set(`${item.sc_normalized}::${String(item.tanggal || '').slice(0, 10)}`, idx);
+  });
+  incoming.forEach((row) => {
+    if (!row?.sc_normalized || !row?.tanggal) return;
+    const tgl = String(row.tanggal).slice(0, 10);
+    const key = `${row.sc_normalized}::${tgl}`;
+    const clean: OrderTimHistoryRecord = { ...row, tanggal: tgl };
+    const idx = keyIndex.get(key);
+    if (idx !== undefined) {
+      base[idx] = { ...base[idx], ...clean };
+    } else {
+      keyIndex.set(key, base.length);
+      base.push(clean);
+    }
+  });
+  return base;
+}
 
 export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const { session, profile, mustChangePassword } = useAuth();
@@ -68,25 +111,58 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const [ffgncRows, setFfgncRows] = useState<KpiFfgncRow[]>([]);
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
+  const [isLoadingTimHistory, setIsLoadingTimHistory] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
+  const clientTabIdRef = useRef(`tab_${Math.random().toString(36).slice(2, 10)}`);
+  const syncBusRef = useRef<KawalSyncBusHandle | null>(null);
   const isLoadingRef = useRef(false);
-  const suppressRealtimeUntilRef = useRef(0);
-  const debounceTimerRef = useRef<number | null>(null);
+  const isDeltaSyncingRef = useRef(false);
+  const lastSyncedAtRef = useRef<string | null>(null);
+  const pendingDeltaRef = useRef(false);
+  const pendingFfgRefreshRef = useRef(false);
+
+  // Scope & lazy-load tracking refs
+  const scopedWorkzonesRef = useRef<string[] | null>(null);
+  const scopedTimIdRef = useRef<string | null>(null);
+  const ordersExpandedAllRef = useRef(false);
+  const timHistoryLoadedRef = useRef(false);
+  const timHistoryLoadingRef = useRef(false);
+  const rosterHistoryLoadedRef = useRef(false);
+  const rosterHistoryLoadingRef = useRef(false);
+  const analyticsLoadedRef = useRef(false);
+  const analyticsLoadingRef = useRef(false);
+  const loadedDetailScsRef = useRef<Set<string>>(new Set());
+
+  const sessionUserId = session?.user?.id || '';
+  const sessionEmail = session?.user?.email || '';
+  const profileName = profile?.full_name || '';
+  const profileRole = profile?.role || 'viewer';
+  const profileSa = profile?.service_area || null;
+  const profileTekId = profile?.teknisi_id || null;
 
   const markLocalWrite = useCallback(() => {
-    suppressRealtimeUntilRef.current = Date.now() + 4500;
+    // Disiapkan untuk kompatibilitas pemanggil lama; broadcast sudah membawa senderId
   }, []);
 
-  const patchLocalOrder = useCallback(
+  const applyLocalOrderPatch = useCallback(
     (
       scNormalized: string,
       nextOrder: OrderRecord,
       historyEntry?: OrderTimHistoryRecord | null,
     ) => {
-      setOrders((prev) =>
-        prev.map((o) => (o.sc_normalized === scNormalized ? nextOrder : o)),
-      );
+      setOrders((prev) => {
+        const idx = prev.findIndex((o) => o.sc_normalized === scNormalized);
+        if (idx === -1) return prev;
+        const next = [...prev];
+        next[idx] = {
+          ...prev[idx],
+          ...nextOrder,
+          workorders: nextOrder.workorders || prev[idx].workorders,
+        };
+        return next;
+      });
 
       if (historyEntry && historyEntry.tanggal) {
         const sc = String(historyEntry.sc_normalized);
@@ -121,8 +197,27 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const patchLocalOrder = useCallback(
+    (
+      scNormalized: string,
+      nextOrder: OrderRecord,
+      historyEntry?: OrderTimHistoryRecord | null,
+      broadcast = false,
+    ) => {
+      applyLocalOrderPatch(scNormalized, nextOrder, historyEntry);
+      if (broadcast && syncBusRef.current) {
+        syncBusRef.current.sendOrderPatch({
+          senderId: clientTabIdRef.current,
+          scNormalized,
+          order: nextOrder,
+          historyEntry: historyEntry ?? null,
+        });
+      }
+    },
+    [applyLocalOrderPatch],
+  );
 
-  const upsertLocalRosterForDate = useCallback((dateStr: string, rows: RosterRecord[]) => {
+  const applyLocalRosterPatch = useCallback((dateStr: string, rows: RosterRecord[]) => {
     if (!dateStr) return;
     const tgl = String(dateStr).slice(0, 10);
     const normalized = rows
@@ -138,7 +233,102 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const reloadDashboard = useCallback(
+  const upsertLocalRosterForDate = useCallback(
+    (dateStr: string, rows: RosterRecord[], broadcast = false) => {
+      applyLocalRosterPatch(dateStr, rows);
+      if (broadcast && syncBusRef.current) {
+        syncBusRef.current.sendRosterPatch({
+          senderId: clientTabIdRef.current,
+          dateStr,
+          rows,
+        });
+      }
+    },
+    [applyLocalRosterPatch],
+  );
+
+  const reloadMasterData = useCallback(
+    async (scope: MasterChangeScope, broadcast = false) => {
+      if (!sessionUserId || mustChangePassword) return;
+      try {
+        if (scope === 'teknisi') {
+          const list = await fetchMasterTeknisiOnly();
+          setTeknisi(list);
+        } else if (scope === 'teams') {
+          const { teams: nextTeams, teamMembers: nextMembers } = await fetchMasterTeamsOnly();
+          setTeams(nextTeams);
+          setTeamMembers(nextMembers);
+        } else if (scope === 'ffg') {
+          const extras = await fetchAnalyticsExtras();
+          setSyncMeta(extras.syncMeta);
+          setFfgRows(extras.ffgRows);
+          setFfgncRows(extras.ffgncRows);
+          analyticsLoadedRef.current = true;
+        }
+        if (broadcast && syncBusRef.current) {
+          syncBusRef.current.sendMasterChanged({
+            senderId: clientTabIdRef.current,
+            scope,
+          });
+        }
+      } catch {
+        // biarkan state lama tetap tampil jika jaringan sedang terputus
+      }
+    },
+    [sessionUserId, mustChangePassword],
+  );
+
+  const runDeltaSync = useCallback(async () => {
+    if (!sessionUserId || mustChangePassword || isLoadingRef.current || isDeltaSyncingRef.current) {
+      return;
+    }
+    if (!lastSyncedAtRef.current) return;
+
+    isDeltaSyncingRef.current = true;
+    pendingDeltaRef.current = false;
+    try {
+      const { changedOrders, syncMeta: nextMeta, syncedAt } = await fetchDeltaOrdersSince({
+        sinceIso: lastSyncedAtRef.current,
+        workzones: ordersExpandedAllRef.current ? null : scopedWorkzonesRef.current,
+        timId: ordersExpandedAllRef.current ? null : scopedTimIdRef.current,
+      });
+
+      lastSyncedAtRef.current = syncedAt;
+      setSyncMeta(nextMeta);
+
+      if (changedOrders.length > 0) {
+        setOrders((prev) => {
+          const map = new Map(prev.map((o) => [o.sc_normalized, o]));
+          changedOrders.forEach((fresh) => {
+            const existing = map.get(fresh.sc_normalized);
+            map.set(fresh.sc_normalized, {
+              ...fresh,
+              // Pertahankan memo penuh bila sudah pernah dibuka di drawer
+              engineer_memo_full: fresh.engineer_memo_full ?? existing?.engineer_memo_full ?? null,
+              xpro_memo: fresh.xpro_memo ?? existing?.xpro_memo ?? null,
+              xpro_comment: fresh.xpro_comment ?? existing?.xpro_comment ?? null,
+            });
+          });
+          return Array.from(map.values()).sort((a, b) =>
+            String(b.date_created || '').localeCompare(String(a.date_created || '')),
+          );
+        });
+      }
+
+      if (pendingFfgRefreshRef.current && analyticsLoadedRef.current) {
+        pendingFfgRefreshRef.current = false;
+        const extras = await fetchAnalyticsExtras();
+        setFfgRows(extras.ffgRows);
+        setFfgncRows(extras.ffgncRows);
+      }
+    } catch {
+      // Abaikan gangguan jaringan sementara saat silent delta sync
+    } finally {
+      isDeltaSyncingRef.current = false;
+    }
+  }, [sessionUserId, mustChangePassword]);
+
+  const loadInitial = useCallback(
     async (silent = false) => {
       if (!session || mustChangePassword || isLoadingRef.current) return;
       isLoadingRef.current = true;
@@ -147,20 +337,23 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         setDataError(null);
       }
       try {
-        const [bundle, extras] = await Promise.all([
-          fetchDashboardBundle(session),
-          fetchAnalyticsExtras(),
-        ]);
+        const bundle = await fetchInitialDashboardBundle(session, profile);
+        scopedWorkzonesRef.current = bundle.scopedWorkzones;
+        scopedTimIdRef.current = bundle.scopedTimId;
+        ordersExpandedAllRef.current = !bundle.isScopedOrders;
+        lastSyncedAtRef.current = bundle.syncedAt;
+        loadedDetailScsRef.current = new Set();
+
         setOrders(bundle.orders);
         setTeknisi(bundle.teknisi);
         setTeams(bundle.teams);
         setTeamMembers(bundle.teamMembers);
         setTodayRoster(bundle.todayRoster);
-        setRosterHistory(bundle.rosterHistory);
-        setTimHistory(bundle.timHistory);
-        setSyncMeta(extras.syncMeta);
-        setFfgRows(extras.ffgRows);
-        setFfgncRows(extras.ffgncRows);
+        // Seed rosterHistory dengan roster hari ini sampai 180 hari diload saat dibutuhkan
+        if (!rosterHistoryLoadedRef.current) {
+          setRosterHistory(bundle.todayRoster);
+        }
+        setSyncMeta(bundle.syncMeta);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Gagal memuat data Supabase.';
         if (!silent) setDataError(msg);
@@ -169,11 +362,135 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         if (!silent) setIsLoadingData(false);
       }
     },
-    [session, mustChangePassword],
+    [session, profile, mustChangePassword],
   );
 
+  // reloadDashboard(true) kini menggunakan Delta Sync ringan bila data awal sudah terisi
+  const reloadDashboard = useCallback(
+    async (silent = false) => {
+      if (silent && lastSyncedAtRef.current) {
+        await runDeltaSync();
+        return;
+      }
+      await loadInitial(silent);
+    },
+    [loadInitial, runDeltaSync],
+  );
+
+  const ensureTimHistoryLoaded = useCallback(async () => {
+    if (!sessionUserId || mustChangePassword) return;
+    if (timHistoryLoadedRef.current || timHistoryLoadingRef.current) return;
+    timHistoryLoadingRef.current = true;
+    setIsLoadingTimHistory(true);
+    try {
+      const rows = await fetchTimHistoryAll(90);
+      setTimHistory((prev) => mergeOrderHistoryRows(prev, rows));
+      timHistoryLoadedRef.current = true;
+    } catch {
+      // Abaikan error sementara
+    } finally {
+      timHistoryLoadingRef.current = false;
+      setIsLoadingTimHistory(false);
+    }
+  }, [sessionUserId, mustChangePassword]);
+
+  const ensureRosterHistoryLoaded = useCallback(async () => {
+    if (!sessionUserId || mustChangePassword) return;
+    if (rosterHistoryLoadedRef.current || rosterHistoryLoadingRef.current) return;
+    rosterHistoryLoadingRef.current = true;
+    try {
+      const rows = await fetchRosterHistoryAll(180);
+      setRosterHistory(rows);
+      const todayStr = getTodayYMD();
+      setTodayRoster(rows.filter((r) => String(r.tanggal || '').slice(0, 10) === todayStr));
+      rosterHistoryLoadedRef.current = true;
+    } catch {
+      // Abaikan error sementara
+    } finally {
+      rosterHistoryLoadingRef.current = false;
+    }
+  }, [sessionUserId, mustChangePassword]);
+
+  const ensureAnalyticsLoaded = useCallback(async () => {
+    if (!sessionUserId || mustChangePassword) return;
+    if (analyticsLoadedRef.current && ordersExpandedAllRef.current) return;
+    if (analyticsLoadingRef.current) return;
+
+    analyticsLoadingRef.current = true;
+    setIsLoadingAnalytics(true);
+    try {
+      const tasks: Promise<void>[] = [];
+
+      if (!analyticsLoadedRef.current) {
+        tasks.push(
+          fetchAnalyticsExtras().then((extras) => {
+            setSyncMeta(extras.syncMeta);
+            setFfgRows(extras.ffgRows);
+            setFfgncRows(extras.ffgncRows);
+            analyticsLoadedRef.current = true;
+          }),
+        );
+      }
+
+      // Bila akun Service Area baru memuat 1 SA, perluas 3 SA sisanya agar KPI Branch di Analytics 100% akurat
+      if (!ordersExpandedAllRef.current && scopedWorkzonesRef.current?.length) {
+        const loadedStos = scopedWorkzonesRef.current;
+        tasks.push(
+          fetchRemainingOrdersOutsideWorkzones(loadedStos).then((restOrders) => {
+            ordersExpandedAllRef.current = true;
+            if (restOrders.length > 0) {
+              setOrders((prev) => {
+                const map = new Map(prev.map((o) => [o.sc_normalized, o]));
+                restOrders.forEach((o) => {
+                  if (!map.has(o.sc_normalized)) map.set(o.sc_normalized, o);
+                });
+                return Array.from(map.values()).sort((a, b) =>
+                  String(b.date_created || '').localeCompare(String(a.date_created || '')),
+                );
+              });
+            }
+          }),
+        );
+      }
+
+      await Promise.all(tasks);
+    } catch {
+      // Abaikan error sementara
+    } finally {
+      analyticsLoadingRef.current = false;
+      setIsLoadingAnalytics(false);
+    }
+  }, [sessionUserId, mustChangePassword]);
+
+  const loadOrderDetailOnDemand = useCallback(
+    async (scNormalized: string) => {
+      if (!scNormalized || !sessionUserId || mustChangePassword) return;
+      if (loadedDetailScsRef.current.has(scNormalized)) return;
+      const needHistory = !timHistoryLoadedRef.current;
+      loadedDetailScsRef.current.add(scNormalized);
+
+      try {
+        const { memoPatch, historyRows } = await fetchSingleOrderDetail(scNormalized, needHistory);
+
+        if (memoPatch) {
+          setOrders((prev) =>
+            prev.map((o) => (o.sc_normalized === scNormalized ? { ...o, ...memoPatch } : o)),
+          );
+        }
+        if (historyRows) {
+          setTimHistory((prev) => mergeOrderHistoryRows(prev, historyRows, scNormalized));
+        }
+      } catch {
+        // Izinkan coba ulang jika gagal karena jaringan
+        loadedDetailScsRef.current.delete(scNormalized);
+      }
+    },
+    [sessionUserId, mustChangePassword],
+  );
+
+  // Initial Load + Single Lightweight Sync Bus + Visibility-Aware Delta Sync
   useEffect(() => {
-    if (!session || mustChangePassword) {
+    if (!sessionUserId || mustChangePassword) {
       setOrders([]);
       setTeknisi([]);
       setTeams([]);
@@ -181,41 +498,90 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       setTodayRoster([]);
       setRosterHistory([]);
       setTimHistory([]);
+      setFfgRows([]);
+      setFfgncRows([]);
       setOnlineUsers([]);
+      lastSyncedAtRef.current = null;
+      scopedWorkzonesRef.current = null;
+      scopedTimIdRef.current = null;
+      ordersExpandedAllRef.current = false;
+      timHistoryLoadedRef.current = false;
+      rosterHistoryLoadedRef.current = false;
+      analyticsLoadedRef.current = false;
+      loadedDetailScsRef.current = new Set();
       return;
     }
 
-    void reloadDashboard(false);
+    // Tunggu sampai profile tersedia agar role scoping tepat sejak fetch pertama
+    if (!profile) return;
 
-    const scheduleRefresh = () => {
-      if (Date.now() < suppressRealtimeUntilRef.current) return;
-      if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = window.setTimeout(() => {
-        if (Date.now() < suppressRealtimeUntilRef.current) return;
-        void reloadDashboard(true);
-      }, 1500);
+    void loadInitial(false);
+
+    let deltaTimer: number | null = null;
+    const scheduleDelta = (source?: string) => {
+      if (source === 'FFG' || source === 'FFGNC') {
+        pendingFfgRefreshRef.current = true;
+      }
+      if (document.visibilityState === 'hidden') {
+        pendingDeltaRef.current = true;
+        return;
+      }
+      if (deltaTimer) window.clearTimeout(deltaTimer);
+      deltaTimer = window.setTimeout(() => {
+        void runDeltaSync();
+      }, 1200);
     };
 
-    const rtChannel: RealtimeChannel = subscribeDashboardRealtime(scheduleRefresh);
+    const bus = subscribeKawalSyncBus({
+      onSyncMetadataChanged: (source) => {
+        scheduleDelta(source);
+      },
+      onOrderPatchBroadcast: (payload) => {
+        if (payload.senderId === clientTabIdRef.current) return;
+        applyLocalOrderPatch(payload.scNormalized, payload.order, payload.historyEntry);
+      },
+      onRosterPatchBroadcast: (payload) => {
+        if (payload.senderId === clientTabIdRef.current) return;
+        applyLocalRosterPatch(payload.dateStr, payload.rows);
+      },
+      onMasterChangedBroadcast: (payload) => {
+        if (payload.senderId === clientTabIdRef.current) return;
+        if (payload.scope === 'ffg' && !analyticsLoadedRef.current) return;
+        void reloadMasterData(payload.scope, false);
+      },
+    });
+    syncBusRef.current = bus;
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && pendingDeltaRef.current) {
+        void runDeltaSync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
-      void removeRealtimeChannel(rtChannel);
+      if (deltaTimer) window.clearTimeout(deltaTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      syncBusRef.current = null;
+      void removeRealtimeChannel(bus.channel);
     };
-  }, [session, mustChangePassword, reloadDashboard]);
+    // Sengaja diikat ke identitas primitif user/role agar refresh JWT tidak memicu full reload
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUserId, profileRole, profileSa, profileTekId, mustChangePassword]);
 
+  // Online Presence (diikat ke primitif agar token refresh tidak memicu re-track berulang)
   useEffect(() => {
-    if (!session?.user?.id || !profile || mustChangePassword) {
+    if (!sessionUserId || !profileName || mustChangePassword) {
       setOnlineUsers([]);
       return;
     }
 
     const selfPayload: OnlineUser = {
-      id: session.user.id,
-      email: session.user.email || '',
-      full_name: profile.full_name || session.user.email?.split('@')[0] || 'User',
-      role: profile.role || 'viewer',
-      service_area: profile.role === 'service_area' ? profile.service_area : null,
+      id: sessionUserId,
+      email: sessionEmail,
+      full_name: profileName || sessionEmail.split('@')[0] || 'User',
+      role: profileRole,
+      service_area: profileRole === 'service_area' || profileRole === 'teknisi' ? profileSa : null,
       online_at: new Date().toISOString(),
     };
 
@@ -225,7 +591,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       void channel.untrack().catch(() => {});
       void removeRealtimeChannel(channel);
     };
-  }, [session, profile, mustChangePassword]);
+  }, [sessionUserId, sessionEmail, profileName, profileRole, profileSa, mustChangePassword]);
 
   const lookups = useMemo(
     () => buildMasterLookups(teams, teknisi, teamMembers, todayRoster, timHistory),
@@ -254,8 +620,16 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         lastSourceDates,
         onlineUsers,
         isLoadingData,
+        isLoadingAnalytics,
+        isLoadingTimHistory,
         dataError,
         reloadDashboard,
+        runDeltaSync,
+        reloadMasterData,
+        ensureTimHistoryLoaded,
+        ensureRosterHistoryLoaded,
+        ensureAnalyticsLoaded,
+        loadOrderDetailOnDemand,
         markLocalWrite,
         patchLocalOrder,
         upsertLocalRosterForDate,

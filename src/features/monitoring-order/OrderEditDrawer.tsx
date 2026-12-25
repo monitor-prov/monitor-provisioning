@@ -86,7 +86,7 @@ export function WoStatusPill({ rawStatus }: { rawStatus: string }) {
 }
 
 const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) => {
-  const { teams, teknisi, todayRoster, lookups, markLocalWrite, patchLocalOrder } = useKawalData();
+  const { teams, teknisi, todayRoster, lookups, markLocalWrite, patchLocalOrder, loadOrderDetailOnDemand } = useKawalData();
   const { isAdmin, isServiceArea, userServiceArea } = useAuth();
 
   const [statusManual, setStatusManual] = useState('');
@@ -126,6 +126,12 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
         }),
     [teknisi, isServiceArea, userServiceArea, lookups],
   );
+
+  // Load memo panjang & riwayat tim 1 SC secara on-demand saat drawer dibuka
+  useEffect(() => {
+    if (!order?.sc_normalized || !open) return;
+    void loadOrderDetailOnDemand(order.sc_normalized);
+  }, [order?.sc_normalized, open, loadOrderDetailOnDemand]);
 
   // Sync drawer form values whenever a different order is opened
   useEffect(() => {
@@ -274,7 +280,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
     try {
       markLocalWrite();
       await updateOrderManual(order.sc_normalized, payload, histEntry);
-      patchLocalOrder(order.sc_normalized, mergedOrder, histEntry);
+      patchLocalOrder(order.sc_normalized, mergedOrder, histEntry, true);
       toast.success(`Order ${order.sc_normalized} berhasil disimpan.`);
       onOpenChange(false);
     } catch (err) {

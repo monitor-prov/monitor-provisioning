@@ -36,12 +36,21 @@ import {
   AlertDialogTitle,
 } from 'src/components/ui/alert-dialog';
 import { useAuth } from 'src/context/AuthContext';
+import { useKawalData } from 'src/context/KawalDataContext';
 import {
   evaluatePasswordStrength,
   fmtShortDate,
   generateStrongPassword,
   SA_ANALYTICS_ORDER,
 } from 'src/lib/kawal-logic';
+import { getTeknisiSA } from 'src/lib/team-helpers';
+import {
+  ALL_ROLES,
+  formatLoginDisplay,
+  getRoleMeta,
+  INTERNAL_EMAIL_DOMAIN,
+  normalizeLoginIdentifier,
+} from 'src/lib/roles';
 import { getUserAvatarImage } from 'src/lib/avatars';
 import {
   adminCreateUser,
@@ -56,6 +65,7 @@ import type { ManagedUser, UserRole } from 'src/types/kawal';
 
 const ManajemenUserPage = () => {
   const { session, isAdmin } = useAuth();
+  const { teknisi, lookups } = useKawalData();
   const selfId = session?.user?.id || '';
 
   const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -76,10 +86,11 @@ const ManajemenUserPage = () => {
   // Add / Edit User Modal
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<ManagedUser | null>(null);
-  const [email, setEmail] = useState('');
+  const [loginInput, setLoginInput] = useState('');
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<UserRole>('service_area');
   const [serviceArea, setServiceArea] = useState<string>('SA PEKALONGAN');
+  const [teknisiId, setTeknisiId] = useState<string>('__NONE__');
   const [password, setPassword] = useState('');
   const [savingUser, setSavingUser] = useState(false);
 
@@ -88,14 +99,15 @@ const ManajemenUserPage = () => {
   const [customResetPwd, setCustomResetPwd] = useState('');
   const [resetting, setResetting] = useState(false);
 
-  // Credential Display Dialog (after Create or Reset)
+  // Credential Display Dialog
   const [credModal, setCredModal] = useState<{
     open: boolean;
     title: string;
+    loginId: string;
     email: string;
     password: string;
     note: string;
-  }>({ open: false, title: '', email: '', password: '', note: '' });
+  }>({ open: false, title: '', loginId: '', email: '', password: '', note: '' });
 
   // Toggle Active / Delete AlertDialog
   const [toggleTarget, setToggleTarget] = useState<{ user: ManagedUser; nextActive: boolean } | null>(
@@ -122,6 +134,20 @@ const ManajemenUserPage = () => {
     void loadUsers();
   }, [loadUsers]);
 
+  const teknisiById = useMemo(
+    () => new Map(teknisi.map((t) => [String(t.id), t])),
+    [teknisi],
+  );
+
+  const filteredTeknisiForSa = useMemo(
+    () =>
+      teknisi
+        .filter((t) => t.is_active !== false)
+        .filter((t) => getTeknisiSA(t, lookups) === serviceArea)
+        .sort((a, b) => a.nama.localeCompare(b.nama)),
+    [teknisi, lookups, serviceArea],
+  );
+
   const kpi = useMemo(() => {
     const total = users.length;
     const active = users.filter((u) => u.is_active).length;
@@ -135,33 +161,50 @@ const ManajemenUserPage = () => {
     return users.filter((u) => {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (!q) return true;
-      return `${u.email || ''} ${u.full_name || ''} ${u.role || ''} ${u.service_area || ''}`
+      const linkedTek = u.teknisi_id ? teknisiById.get(String(u.teknisi_id)) : null;
+      return `${u.email || ''} ${formatLoginDisplay(u.email)} ${u.full_name || ''} ${u.role || ''} ${u.service_area || ''} ${linkedTek?.nama || ''} ${linkedTek?.nik || ''}`
         .toLowerCase()
         .includes(q);
     });
-  }, [users, searchText, roleFilter]);
+  }, [users, searchText, roleFilter, teknisiById]);
 
   const pwdStrength = evaluatePasswordStrength(password);
   const resetPwdStrength = evaluatePasswordStrength(customResetPwd);
+  const selectedRoleMeta = getRoleMeta(role);
+  const normalizedPreviewEmail = normalizeLoginIdentifier(loginInput);
 
   const openUserModal = (target: ManagedUser | null) => {
     setEditTarget(target);
-    setEmail(target?.email || '');
+    setLoginInput(target ? formatLoginDisplay(target.email) : '');
     setFullName(target?.full_name || '');
     setRole(target?.role || 'service_area');
     setServiceArea(target?.service_area || 'SA PEKALONGAN');
+    setTeknisiId(target?.teknisi_id ? String(target.teknisi_id) : '__NONE__');
     setPassword(target ? '' : generateStrongPassword(14));
     setUserModalOpen(true);
   };
 
+  const handleSelectLinkedTeknisi = (val: string) => {
+    setTeknisiId(val);
+    if (val === '__NONE__') return;
+    const tek = teknisiById.get(val);
+    if (!tek) return;
+    if (!fullName.trim()) setFullName(tek.nama);
+    if (!editTarget && !loginInput.trim() && tek.nik) {
+      setLoginInput(String(tek.nik).trim());
+    }
+  };
+
   const handleSaveUser = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
+    const resolvedEmail = normalizeLoginIdentifier(loginInput);
     const cleanName = fullName.trim();
-    const effSa = role === 'service_area' ? serviceArea : null;
+    const effSa = selectedRoleMeta.needsServiceArea ? serviceArea : null;
+    const effTekId =
+      selectedRoleMeta.needsTeknisiLink && teknisiId !== '__NONE__' ? teknisiId : null;
 
-    if (!cleanName || (!editTarget && !cleanEmail)) {
-      toast.warning('Email dan nama lengkap wajib diisi.');
+    if (!cleanName || (!editTarget && !resolvedEmail)) {
+      toast.warning('NIK/Username/Email dan nama lengkap wajib diisi.');
       return;
     }
     if (!editTarget && !pwdStrength.isValid) {
@@ -179,24 +222,27 @@ const ManajemenUserPage = () => {
           fullName: cleanName,
           role,
           serviceArea: effSa,
+          teknisiId: effTekId,
         });
         setUserModalOpen(false);
         await loadUsers();
-        toast.success(`Profil ${editTarget.email} diperbarui.`);
+        toast.success(`Profil ${formatLoginDisplay(editTarget.email)} diperbarui.`);
       } else {
         await adminCreateUser({
-          email: cleanEmail,
+          email: resolvedEmail,
           password,
           fullName: cleanName,
           role,
           serviceArea: effSa,
+          teknisiId: effTekId,
         });
         setUserModalOpen(false);
         await loadUsers();
         setCredModal({
           open: true,
           title: 'User Berhasil Dibuat',
-          email: cleanEmail,
+          loginId: formatLoginDisplay(resolvedEmail),
+          email: resolvedEmail,
           password,
           note: 'User wajib mengganti password saat login pertama.',
         });
@@ -230,6 +276,7 @@ const ManajemenUserPage = () => {
       setCredModal({
         open: true,
         title: 'Password Berhasil Direset',
+        loginId: formatLoginDisplay(targetEmail),
         email: targetEmail,
         password: newPwd,
         note: 'Sesi aktif user telah diputus dan status wajib ganti password diaktifkan.',
@@ -248,8 +295,8 @@ const ManajemenUserPage = () => {
       await adminSetUserActive(toggleTarget.user.id, toggleTarget.nextActive);
       toast.success(
         toggleTarget.nextActive
-          ? `${toggleTarget.user.email} diaktifkan.`
-          : `${toggleTarget.user.email} dinonaktifkan.`,
+          ? `${formatLoginDisplay(toggleTarget.user.email)} diaktifkan.`
+          : `${formatLoginDisplay(toggleTarget.user.email)} dinonaktifkan.`,
       );
       setToggleTarget(null);
       await loadUsers();
@@ -265,7 +312,7 @@ const ManajemenUserPage = () => {
     setBusyAction(true);
     try {
       await adminDeleteUser(deleteTarget.id);
-      toast.success(`User ${deleteTarget.email} dihapus permanen.`);
+      toast.success(`User ${formatLoginDisplay(deleteTarget.email)} dihapus permanen.`);
       setDeleteTarget(null);
       await loadUsers();
     } catch (err) {
@@ -276,7 +323,7 @@ const ManajemenUserPage = () => {
   };
 
   const copyCredentialText = async () => {
-    const txt = `Email: ${credModal.email}
+    const txt = `Login: ${credModal.loginId}
 Password: ${credModal.password}`;
     try {
       await navigator.clipboard.writeText(txt);
@@ -290,11 +337,11 @@ Password: ${credModal.password}`;
     <div className="space-y-6">
       <BreadcrumbComp
         title="Manajemen User"
-        subtitle="Kelola akun pengguna, role akses, batas Service Area, dan keamanan password."
+        subtitle="Kelola akun login NIK/Username (@prov.com), 8 role akses, tautan teknisi, dan keamanan password."
         items={[{ title: 'Home', to: '/' }, { title: 'Manajemen User' }]}
       />
 
-      {/* 4 Pastel KPI Cards with Animated Iconify line-md Icons */}
+      {/* 4 Pastel KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="ta-top-card bg-lightprimary p-5 flex items-start justify-between gap-3">
           <div>
@@ -362,7 +409,7 @@ Password: ${credModal.password}`;
               <Input
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Cari email, nama, SA..."
+                placeholder="Cari NIK, username, nama, SA..."
                 className="h-[38px] pl-8 pr-8 text-xs"
               />
               {searchText && (
@@ -381,14 +428,16 @@ Password: ${credModal.password}`;
               value={roleFilter}
               onValueChange={(v) => setRoleFilter(v as 'ALL' | UserRole)}
             >
-              <SelectTrigger className="w-40 h-[38px] text-xs">
+              <SelectTrigger className="w-44 h-[38px] text-xs">
                 <SelectValue placeholder="Semua Role" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Semua Role</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="service_area">Service Area</SelectItem>
-                <SelectItem value="viewer">Viewer</SelectItem>
+                {ALL_ROLES.map((r) => (
+                  <SelectItem key={r.value} value={r.value}>
+                    {r.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -409,12 +458,12 @@ Password: ${credModal.password}`;
             <thead className="bg-muted/70 border-b border-border text-muted-foreground font-bold uppercase text-[11px] tracking-wider">
               <tr>
                 <th className="py-3.5 px-4 w-10 text-center">No</th>
-                <th className="py-3.5 px-4 min-w-[230px]">Email &amp; Nama</th>
-                <th className="py-3.5 px-4 min-w-[120px]">Role</th>
-                <th className="py-3.5 px-4 min-w-[130px]">Service Area</th>
+                <th className="py-3.5 px-4 min-w-[230px]">Login ID &amp; Nama</th>
+                <th className="py-3.5 px-4 min-w-[125px]">Role</th>
+                <th className="py-3.5 px-4 min-w-[155px]">Scope / Teknisi</th>
                 <th className="py-3.5 px-4 min-w-[95px]">Status</th>
-                <th className="py-3.5 px-4 min-w-[130px]">Keamanan Password</th>
-                <th className="py-3.5 px-4 min-w-[130px]">Login Terakhir</th>
+                <th className="py-3.5 px-4 min-w-[125px]">Password</th>
+                <th className="py-3.5 px-4 min-w-[125px]">Login Terakhir</th>
                 <th className="py-3.5 px-4 text-right min-w-[230px]">Aksi</th>
               </tr>
             </thead>
@@ -447,6 +496,9 @@ Password: ${credModal.password}`;
               ) : (
                 filteredUsers.map((u, idx) => {
                   const isSelf = u.id === selfId;
+                  const meta = getRoleMeta(u.role);
+                  const loginDisp = formatLoginDisplay(u.email);
+                  const linkedTek = u.teknisi_id ? teknisiById.get(String(u.teknisi_id)) : null;
                   const avatarSrc = getUserAvatarImage({
                     id: u.id,
                     email: u.email,
@@ -463,12 +515,12 @@ Password: ${credModal.password}`;
                         <div className="flex items-center gap-3">
                           <img
                             src={avatarSrc}
-                            alt={u.full_name || u.email}
+                            alt={u.full_name || loginDisp}
                             className="w-9 h-9 rounded-full object-cover shrink-0 ring-1 ring-border"
                           />
                           <div className="min-w-0">
                             <div className="font-semibold text-foreground flex items-center gap-1.5">
-                              <span className="truncate">{u.email}</span>
+                              <span className="truncate font-mono">{loginDisp}</span>
                               {isSelf && (
                                 <Badge variant="lightPrimary" className="text-[9.5px] px-1.5 py-0">
                                   Anda
@@ -482,21 +534,19 @@ Password: ${credModal.password}`;
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <Badge
-                          variant={
-                            u.role === 'admin'
-                              ? 'lightPrimary'
-                              : u.role === 'service_area'
-                                ? 'lightSuccess'
-                                : 'gray'
-                          }
-                          className="text-[10px] font-bold uppercase"
-                        >
-                          {u.role === 'service_area' ? 'Service Area' : u.role}
+                        <Badge variant={meta.badgeVariant} className="text-[10px] font-bold uppercase">
+                          {meta.label}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4 font-medium text-foreground">
-                        {u.service_area || '—'}
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-foreground">{u.service_area || 'Semua SA'}</div>
+                        {u.role === 'teknisi' && (
+                          <div className="text-[10.5px] text-muted-foreground truncate max-w-[180px]">
+                            {linkedTek
+                              ? `${linkedTek.nama}${linkedTek.nik ? ` (${linkedTek.nik})` : ''}`
+                              : 'Belum ditautkan ke Master Teknisi'}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <Badge
@@ -568,7 +618,7 @@ Password: ${credModal.password}`;
                               </Button>
                               <button
                                 type="button"
-                                aria-label={`Hapus ${u.email}`}
+                                aria-label={`Hapus ${loginDisp}`}
                                 onClick={() => setDeleteTarget(u)}
                                 className="w-7 h-7 rounded-lg border border-border bg-muted text-error hover:bg-error hover:border-error hover:text-white inline-flex items-center justify-center transition-colors"
                               >
@@ -594,26 +644,104 @@ Password: ${credModal.password}`;
             <DialogTitle>{editTarget ? 'Edit User' : 'Tambah User'}</DialogTitle>
             <DialogDescription className="text-xs">
               {editTarget
-                ? 'Perbarui nama tampilan, role, dan batas Service Area.'
-                : 'Buat akun baru dengan password default kuat (wajib diganti saat login pertama).'}
+                ? 'Perbarui nama tampilan, role akses, batas Service Area, atau tautan teknisi.'
+                : `Masukkan NIK/Username (otomatis menjadi @${INTERNAL_EMAIL_DOMAIN}) atau email lengkap.`}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSaveUser} className="space-y-4 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Role</Label>
+                <Select
+                  value={role}
+                  onValueChange={(v) => {
+                    const nextRole = v as UserRole;
+                    setRole(nextRole);
+                    if (nextRole !== 'teknisi') setTeknisiId('__NONE__');
+                  }}
+                >
+                  <SelectTrigger className="w-full h-10 text-xs">
+                    <SelectValue placeholder="Pilih Role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ALL_ROLES.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {selectedRoleMeta.needsServiceArea && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Service Area</Label>
+                  <Select
+                    value={serviceArea}
+                    onValueChange={(v) => {
+                      setServiceArea(v);
+                      setTeknisiId('__NONE__');
+                    }}
+                  >
+                    <SelectTrigger className="w-full h-10 text-xs">
+                      <SelectValue placeholder="Service Area" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SA_ANALYTICS_ORDER.map((sa) => (
+                        <SelectItem key={sa} value={sa}>
+                          {sa}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+
+            {selectedRoleMeta.needsTeknisiLink && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">
+                  Tautkan ke Master Teknisi ({serviceArea})
+                </Label>
+                <Select value={teknisiId} onValueChange={handleSelectLinkedTeknisi}>
+                  <SelectTrigger className="w-full h-10 text-xs">
+                    <SelectValue placeholder="Pilih teknisi dari Master Teknisi" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__NONE__">— Pilih nanti —</SelectItem>
+                    {filteredTeknisiForSa.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.nama} {t.nik ? `(${t.nik})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[10.5px] text-muted-foreground">
+                  Memilih teknisi otomatis mengisi Nama Lengkap &amp; NIK untuk login.
+                </p>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="umEmail" className="text-xs font-semibold">
-                Email
+                NIK / Username / Email
               </Label>
               <Input
                 id="umEmail"
-                type="email"
+                type="text"
                 required
                 disabled={Boolean(editTarget)}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="user@prov.com"
-                className="h-10 text-xs"
+                value={loginInput}
+                onChange={(e) => setLoginInput(e.target.value)}
+                placeholder="Contoh: 950123 atau budi.tegal"
+                className="h-10 text-xs font-mono"
               />
+              {!editTarget && normalizedPreviewEmail && (
+                <p className="text-[10.5px] text-muted-foreground font-mono">
+                  Disimpan di Auth: <span className="text-foreground">{normalizedPreviewEmail}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -628,40 +756,6 @@ Password: ${credModal.password}`;
                 placeholder="Nama tampilan user"
                 className="h-10 text-xs"
               />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Role</Label>
-                <Select value={role} onValueChange={(v) => setRole(v as UserRole)}>
-                  <SelectTrigger className="w-full h-10 text-xs">
-                    <SelectValue placeholder="Pilih Role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="service_area">Service Area</SelectItem>
-                    <SelectItem value="viewer">Viewer</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {role === 'service_area' && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Service Area</Label>
-                  <Select value={serviceArea} onValueChange={setServiceArea}>
-                    <SelectTrigger className="w-full h-10 text-xs">
-                      <SelectValue placeholder="Service Area" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SA_ANALYTICS_ORDER.map((sa) => (
-                        <SelectItem key={sa} value={sa}>
-                          {sa}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
             </div>
 
             {!editTarget && (
@@ -724,7 +818,9 @@ Password: ${credModal.password}`;
       >
         <DialogContent className="sm:max-w-md rounded-xl">
           <DialogHeader>
-            <DialogTitle>Reset Password {resetTarget?.email}</DialogTitle>
+            <DialogTitle>
+              Reset Password {formatLoginDisplay(resetTarget?.email)}
+            </DialogTitle>
             <DialogDescription className="text-xs">
               Kosongkan kolom untuk mereset ke password default akun, atau masukkan password kuat
               kustom. Sesi login aktif user akan diputus.
@@ -791,8 +887,8 @@ Password: ${credModal.password}`;
           </DialogHeader>
           <div className="rounded-xl bg-muted border border-border p-4 space-y-2 text-xs">
             <div className="flex justify-between gap-2">
-              <span className="text-muted-foreground">Email</span>
-              <span className="font-mono font-bold text-foreground">{credModal.email}</span>
+              <span className="text-muted-foreground">NIK / Username</span>
+              <span className="font-mono font-bold text-foreground">{credModal.loginId}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground">Password</span>
@@ -821,7 +917,8 @@ Password: ${credModal.password}`;
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {toggleTarget?.nextActive ? 'Aktifkan' : 'Nonaktifkan'} {toggleTarget?.user.email}?
+              {toggleTarget?.nextActive ? 'Aktifkan' : 'Nonaktifkan'}{' '}
+              {formatLoginDisplay(toggleTarget?.user.email)}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {toggleTarget?.nextActive
@@ -854,7 +951,9 @@ Password: ${credModal.password}`;
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Hapus permanen {deleteTarget?.email}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Hapus permanen {formatLoginDisplay(deleteTarget?.email)}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               Akun akan dihapus permanen dari sistem autentikasi Supabase dan tidak dapat
               dikembalikan.
@@ -864,11 +963,11 @@ Password: ${credModal.password}`;
             <AlertDialogCancel disabled={busyAction}>Batal</AlertDialogCancel>
             <AlertDialogAction
               disabled={busyAction}
+              className="bg-error text-white hover:bg-erroremphasis"
               onClick={(e) => {
                 e.preventDefault();
                 void handleConfirmDelete();
               }}
-              className="bg-error hover:bg-erroremphasis text-white"
             >
               {busyAction && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Ya, Hapus Permanen</span>

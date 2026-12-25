@@ -13,6 +13,7 @@ export async function adminCreateUser(params: {
   fullName: string;
   role: UserRole;
   serviceArea: string | null;
+  teknisiId?: string | null;
 }): Promise<void> {
   const { error } = await sbClient.rpc('admin_create_user', {
     p_email: params.email,
@@ -20,6 +21,7 @@ export async function adminCreateUser(params: {
     p_full_name: params.fullName,
     p_role: params.role,
     p_service_area: params.serviceArea,
+    p_teknisi_id: params.teknisiId || null,
   });
   if (error) throw new Error(error.message);
 }
@@ -29,12 +31,14 @@ export async function adminUpdateUserProfile(params: {
   fullName: string;
   role: UserRole;
   serviceArea: string | null;
+  teknisiId?: string | null;
 }): Promise<void> {
   const { error } = await sbClient.rpc('admin_update_user_profile', {
     p_user_id: params.userId,
     p_full_name: params.fullName,
     p_role: params.role,
     p_service_area: params.serviceArea,
+    p_teknisi_id: params.teknisiId || null,
   });
   if (error) throw new Error(error.message);
 }

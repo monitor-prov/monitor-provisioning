@@ -1,4 +1,12 @@
-export type UserRole = 'admin' | 'service_area' | 'viewer';
+export type UserRole =
+  | 'admin'
+  | 'service_area'
+  | 'teknisi'
+  | 'helpdesk'
+  | 'oc3'
+  | 'tif'
+  | 'tsel'
+  | 'viewer';
 
 export type ServiceAreaName =
   | 'SA BREBES'
@@ -41,6 +49,7 @@ export interface UserProfile {
   full_name: string;
   role: UserRole;
   service_area: string | null;
+  teknisi_id?: string | null;
   is_active: boolean;
   must_change_password: boolean;
 }
@@ -51,9 +60,67 @@ export interface ManagedUser {
   full_name: string;
   role: UserRole;
   service_area: string | null;
+  teknisi_id?: string | null;
   is_active: boolean;
   must_change_password: boolean;
   last_sign_in_at: string | null;
+  created_at?: string | null;
+}
+
+export type TelegramGroupType = 'AKTIVASI' | 'KENDALA';
+
+export interface TelegramGroupRecord {
+  id: string;
+  service_area: string;
+  group_type: TelegramGroupType;
+  group_name: string;
+  chat_id: string;
+  message_thread_id?: number | null;
+  is_active: boolean;
+  notes?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export type WorkflowStage =
+  | 'ASSIGNED_TO_TECH'
+  | 'KENDALA_REVIEW_SA'
+  | 'RETURNED_TO_TECH'
+  | 'ESCALATED_OC3_TIF'
+  | 'ESCALATED_TSEL_CUST_IZIN'
+  | 'ESCALATED_TSEL_JT'
+  | 'ESCALATED_TSEL_CANCEL'
+  | 'RETURNED_TO_SA'
+  | 'CANCLWORK_RECOMMENDED'
+  | 'REQ_AKTIVASI'
+  | 'HD_IN_PROGRESS'
+  | 'PS_COMPLETED';
+
+export interface DispatchTicketRecord {
+  id: string;
+  ticket_no: string;
+  sc_normalized: string;
+  wo_number?: string | null;
+  service_area: string;
+  ticket_type: 'ASSIGNMENT' | 'AKTIVASI' | 'KENDALA';
+  workflow_stage: WorkflowStage;
+  tim_id?: string | null;
+  tim_nama?: string | null;
+  mitra?: string | null;
+  teknisi_1_id?: string | null;
+  teknisi_1_nama?: string | null;
+  teknisi_2_id?: string | null;
+  teknisi_2_nama?: string | null;
+  picked_by_hd?: string | null;
+  picked_by_hd_name?: string | null;
+  picked_at?: string | null;
+  ps_completed_at?: string | null;
+  ps_source?: 'MANUAL_HD' | 'BIMA' | 'KPRO' | 'XPRO' | null;
+  ps_notified_at?: string | null;
+  telegram_chat_id?: string | null;
+  telegram_message_id?: number | null;
+  unread_for_roles?: string[];
+  last_activity_at?: string | null;
   created_at?: string | null;
 }
 

@@ -348,7 +348,7 @@ const RosterHarianTab = ({
       }
       const refreshed = await fetchRosterByDate(selectedDate);
       seedDraftForDate(selectedDate, refreshed);
-      upsertLocalRosterForDate(selectedDate, refreshed);
+      upsertLocalRosterForDate(selectedDate, refreshed, true);
       toast.success(`Berhasil menyalin ${res.copied} data dari ${res.sourceDate}.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal menyalin roster H-1.');
@@ -402,6 +402,7 @@ const RosterHarianTab = ({
       upsertLocalRosterForDate(
         selectedDate,
         rowsToSave.map((r) => ({ ...r, tanggal: selectedDate })),
+        true,
       );
       toast.success(`Roster ${selectedDate} berhasil disimpan (${rowsToSave.length} teknisi).`);
     } catch (err) {

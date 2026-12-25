@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Icon } from '@iconify/react';
 import { Sheet, SheetContent, SheetTitle } from 'src/components/ui/sheet';
 import { Badge } from 'src/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from 'src/components/ui/popover';
 import {
   CommandDialog,
   CommandEmpty,
@@ -14,6 +15,7 @@ import {
 import { useTheme } from 'src/components/provider/theme-provider';
 import { useAuth } from 'src/context/AuthContext';
 import { useKawalData } from 'src/context/KawalDataContext';
+import { getRoleDisplayLabel, getRoleMeta } from 'src/lib/roles';
 import SidebarLayout from '../sidebar/Sidebar';
 import { KAWAL_SIDEBAR_ITEMS } from '../sidebar/sidebaritems';
 import FullLogo from '../../shared/logo/FullLogo';
@@ -28,7 +30,16 @@ interface HeaderProps {
 
 const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps) => {
   const { resolvedTheme, setTheme } = useTheme();
-  const { isAdmin, isServiceArea, isViewer, userServiceArea } = useAuth();
+  const {
+    role,
+    isAdmin,
+    isTeknisi,
+    canViewMonitoring,
+    canViewAnalisaTim,
+    canViewAnalytics,
+    canViewTimRoster,
+    userServiceArea,
+  } = useAuth();
   const { orders } = useKawalData();
   const location = useLocation();
   const navigate = useNavigate();
@@ -43,24 +54,26 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     year: 'numeric',
   });
 
-  const quickNavLinks = useMemo(
-    () => [
-      { label: 'Monitoring', to: '/' },
-      { label: 'Analisa Tim', to: '/analisa-tim' },
-      { label: 'Analytics', to: '/analytics' },
-      { label: 'Tim & Roster', to: '/tim-roster' },
-    ],
-    [],
-  );
+  const quickNavLinks = useMemo(() => {
+    const links: { label: string; to: string }[] = [];
+    if (canViewMonitoring) links.push({ label: 'Monitoring', to: '/' });
+    if (isTeknisi) links.push({ label: 'Tugas Saya', to: '/teknisi-tasks' });
+    if (canViewAnalisaTim) links.push({ label: 'Analisa Tim', to: '/analisa-tim' });
+    if (canViewAnalytics) links.push({ label: 'Analytics', to: '/analytics' });
+    if (canViewTimRoster) links.push({ label: 'Tim & Roster', to: '/tim-roster' });
+    return links;
+  }, [canViewMonitoring, isTeknisi, canViewAnalisaTim, canViewAnalytics, canViewTimRoster]);
 
   const allPages = useMemo(
     () =>
-      KAWAL_SIDEBAR_ITEMS.filter((s) => !s.adminOnly || isAdmin).flatMap((s) =>
+      KAWAL_SIDEBAR_ITEMS.filter(
+        (s) => !s.allowedRoles || s.allowedRoles.includes(role),
+      ).flatMap((s) =>
         s.children
-          .filter((c) => !c.adminOnly || isAdmin)
+          .filter((c) => !c.allowedRoles || c.allowedRoles.includes(role))
           .map((c) => ({ ...c, section: s.heading })),
       ),
-    [isAdmin],
+    [role],
   );
 
   useEffect(() => {
@@ -88,6 +101,11 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     setTheme(resolvedTheme === 'light' ? 'dark' : 'light');
   };
 
+  const roleMeta = getRoleMeta(role);
+  const roleBadgeLabel = getRoleDisplayLabel(role, userServiceArea);
+  // Placeholder count = 0 di Fase 1; terhubung ke dispatch_tickets real-time pada Fase 3–5
+  const unreadNotifCount = 0;
+
   return (
     <>
       <header
@@ -98,7 +116,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
         }`}
       >
         <nav className="h-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
-          {/* LEFT: Single Hamburger + Search + Quick Nav Links (Animated Iconify line-md:*) */}
+          {/* LEFT: Hamburger + Search + Quick Nav Links */}
           <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
@@ -140,22 +158,14 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
             </div>
           </div>
 
-          {/* RIGHT: Scope Pill + Date + Online Users Stack + Animated Theme Toggle + Avatar */}
+          {/* RIGHT: Role Pill + Date + Notification Bell + Online Users + Theme + Profile */}
           <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {isServiceArea && userServiceArea && (
+            {!isAdmin && (
               <Badge
-                variant="lightPrimary"
+                variant={roleMeta.badgeVariant}
                 className="hidden md:inline-flex text-[10.5px] uppercase tracking-wider"
               >
-                {userServiceArea}
-              </Badge>
-            )}
-            {isViewer && (
-              <Badge
-                variant="lightSecondary"
-                className="hidden md:inline-flex text-[10.5px] uppercase tracking-wider"
-              >
-                VIEWER
+                {roleBadgeLabel}
               </Badge>
             )}
 
@@ -163,6 +173,56 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
               <Icon icon="line-md:calendar" width={15} height={15} className="text-primary" />
               <span>{todayLabel}</span>
             </div>
+
+            {/* Notification Bell (Iconify) — siap menerima alert tiket aktivasi & eskalasi */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Notifikasi Aktivasi & Eskalasi"
+                  title="Notifikasi Dispatch"
+                  className="ta-icon-halo relative shrink-0"
+                >
+                  <Icon
+                    icon={unreadNotifCount > 0 ? 'line-md:bell-alert-loop' : 'line-md:bell-loop'}
+                    width={20}
+                    height={20}
+                    className={unreadNotifCount > 0 ? 'text-primary' : undefined}
+                  />
+                  {unreadNotifCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-error text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-background tabular-nums">
+                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                    </span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={8}
+                className="w-80 p-0 overflow-hidden rounded-xl border-border shadow-lg"
+              >
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
+                  <span className="text-xs font-bold text-foreground">Notifikasi Dispatch</span>
+                  <Badge variant="gray" className="text-[10px] tabular-nums">
+                    {unreadNotifCount} Baru
+                  </Badge>
+                </div>
+                <div className="px-4 py-7 text-center space-y-1.5">
+                  <Icon
+                    icon="line-md:bell"
+                    width={26}
+                    height={26}
+                    className="mx-auto text-muted-foreground/60"
+                  />
+                  <div className="text-xs font-semibold text-foreground">
+                    Belum ada notifikasi baru
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    Permintaan aktivasi, review kendala, dan balasan tiket akan muncul di sini.
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
 
             <OnlineUsersPopover />
 
@@ -220,7 +280,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
               </CommandItem>
             ))}
           </CommandGroup>
-          {orders.length > 0 && (
+          {canViewMonitoring && orders.length > 0 && (
             <CommandGroup heading="Order Terbaru">
               {orders.slice(0, 8).map((o) => (
                 <CommandItem

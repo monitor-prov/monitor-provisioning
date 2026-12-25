@@ -2,12 +2,17 @@ import { useEffect, useState } from 'react';
 import WelcomeHeroCard from 'src/components/shared/WelcomeHeroCard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from 'src/components/ui/tabs';
 import { Badge } from 'src/components/ui/badge';
+import { useKawalData } from 'src/context/KawalDataContext';
 import { getTodayYMD } from 'src/lib/kawal-logic';
 import { loadSessionFilter, saveSessionFilter } from 'src/lib/filter-session';
 import RosterHarianTab, { type RosterSummaryCounts } from './RosterHarianTab';
 import MappingTimTab from './MappingTimTab';
 
 const TimRosterPage = () => {
+  const { ensureRosterHistoryLoaded } = useKawalData();
+  useEffect(() => {
+    void ensureRosterHistoryLoaded();
+  }, [ensureRosterHistoryLoaded]);
   const [savedRosterPage] = useState(() =>
     loadSessionFilter<{ activeTab: 'roster' | 'mapping'; selectedDate: string }>('tim_roster'),
   );

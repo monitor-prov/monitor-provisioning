@@ -17,22 +17,19 @@ import {
   touchLastActivity,
 } from 'src/lib/session-timeout';
 import { clearAllFilterSessions } from 'src/lib/filter-session';
+import { getRolePermissions, type RolePermissions } from 'src/lib/roles';
 import type { UserProfile } from 'src/types/kawal';
 
-interface AuthContextValue {
+interface AuthContextValue extends RolePermissions {
   session: Session | null;
   profile: UserProfile | null;
   isLoadingAuth: boolean;
   mustChangePassword: boolean;
   lastPasswordAttempt: string;
   idleExpiredMessage: string | null;
-  isAdmin: boolean;
-  isServiceArea: boolean;
-  isViewer: boolean;
-  canManage: boolean;
-  canDownload: boolean;
   userServiceArea: string | null;
-  login: (email: string, password: string) => Promise<{ error: string | null }>;
+  userTeknisiId: string | null;
+  login: (identifier: string, password: string) => Promise<{ error: string | null }>;
   logout: (reason?: 'manual' | 'idle') => Promise<void>;
   markPasswordChanged: () => void;
   clearIdleExpiredMessage: () => void;
@@ -130,17 +127,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [hydrateSession]);
 
   const login = useCallback(
-    async (email: string, password: string): Promise<{ error: string | null }> => {
+    async (identifier: string, password: string): Promise<{ error: string | null }> => {
       clearIdleExpiredMessage();
       setLastPasswordAttempt(password);
-      const { data, error } = await signInWithEmailPassword(email, password);
+      const { data, error } = await signInWithEmailPassword(identifier, password);
       if (error) {
         setLastPasswordAttempt('');
         if (/banned|disabled/i.test(error.message)) {
           return { error: 'Akun Anda sedang dinonaktifkan oleh Administrator.' };
         }
         if (/invalid login credentials/i.test(error.message)) {
-          return { error: 'Email atau password yang Anda masukkan tidak sesuai.' };
+          return { error: 'NIK/Email atau password yang Anda masukkan tidak sesuai.' };
         }
         return { error: error.message };
       }
@@ -179,11 +176,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
   }, []);
 
-  const role = profile?.role || 'viewer';
-  const isAdmin = role === 'admin';
-  const userServiceArea = role === 'service_area' ? profile?.service_area || null : null;
-  const isServiceArea = role === 'service_area' && Boolean(userServiceArea);
-  const isViewer = role === 'viewer';
+  const userServiceArea =
+    profile?.role === 'service_area' || profile?.role === 'teknisi'
+      ? profile?.service_area || null
+      : null;
+  const userTeknisiId = profile?.role === 'teknisi' ? profile?.teknisi_id || null : null;
+  const perms = getRolePermissions(profile?.role, userServiceArea);
 
   return (
     <AuthContext.Provider
@@ -194,12 +192,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mustChangePassword: Boolean(profile?.must_change_password),
         lastPasswordAttempt,
         idleExpiredMessage,
-        isAdmin,
-        isServiceArea,
-        isViewer,
-        canManage: isAdmin || isServiceArea,
-        canDownload: !isViewer,
         userServiceArea,
+        userTeknisiId,
+        ...perms,
         login,
         logout,
         markPasswordChanged,

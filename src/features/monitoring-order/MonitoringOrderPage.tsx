@@ -125,6 +125,7 @@ const MonitoringOrderPage = () => {
     isLoadingData,
     dataError,
     reloadDashboard,
+    ensureTimHistoryLoaded,
     markLocalWrite,
     patchLocalOrder,
   } = useKawalData();
@@ -224,6 +225,13 @@ const MonitoringOrderPage = () => {
       setSelectedSAs([userServiceArea]);
     }
   }, [isServiceArea, userServiceArea]);
+
+  // Pastikan riwayat tim tersedia bila drilldown Analisa Tim aktif
+  useEffect(() => {
+    if (activeCardFilter?.type === 'ta_status') {
+      void ensureTimHistoryLoaded();
+    }
+  }, [activeCardFilter?.type, ensureTimHistoryLoaded]);
 
   // Persist filter state per sesi tab (otomatis terhapus saat logout atau tab ditutup)
   useEffect(() => {
@@ -930,6 +938,7 @@ const MonitoringOrderPage = () => {
 
     try {
       await updateOrderManual(sc, payload, sendHist);
+      patchLocalOrder(sc, nextOrder, sendHist, true);
       toast.success(
         nextStatusManual === 'OGP' ? `${sc} ditandai OGP.` : `Status OGP ${sc} dibatalkan.`,
       );
