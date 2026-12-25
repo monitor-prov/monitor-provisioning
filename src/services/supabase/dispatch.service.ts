@@ -278,7 +278,59 @@ export async function submitActivationWorkflow(input: ActivationSubmitInput): Pr
   const nowIso = new Date().toISOString();
   const ticketNo = existingTicket?.ticket_no || generateTicketNo();
 
-  onProgress?.('Menyimpan tiket permintaan aktivasi...', 12);
+  // LANGKAH 1: Unggah SEMUA foto eviden ke Google Drive terlebih dahulu.
+  // Jika sesi/jaringan gagal di tengah upload, tiket BELUM masuk ke REQ_AKTIVASI (aman dari tiket tanpa eviden).
+  const uploadedForTelegram: {
+    drive_file_id: string;
+    media_type: 'image' | 'video';
+    evidence_label: string;
+  }[] = [];
+  const uploadedKeys = new Set<string>();
+  const uploadedEvidencePayloads: {
+    evidence_key: string;
+    evidence_label: string;
+    media_type: 'image';
+    drive_file_id: string;
+    drive_url: string;
+    preview_url: string;
+    mime_type: string;
+    file_size_bytes: number;
+  }[] = [];
+
+  for (let i = 0; i < photos.length; i++) {
+    const item = photos[i];
+    const pct = 10 + Math.round(((i + 1) / Math.max(1, photos.length)) * 58);
+    onProgress?.(`Mengunggah ${item.label} (${i + 1}/${photos.length}) ke Drive...`, pct);
+
+    const drv = await uploadEvidenceToDrive({
+      base64: item.media.base64,
+      mimeType: item.media.mimeType,
+      fileName: `${String(i + 1).padStart(2, '0')}_${item.key}_${sc}.jpg`,
+      serviceArea: sa,
+      ticketNo,
+      scNormalized: sc,
+    });
+
+    uploadedKeys.add(item.key);
+    uploadedForTelegram.push({
+      drive_file_id: drv.drive_file_id,
+      media_type: 'image',
+      evidence_label: item.label,
+    });
+    uploadedEvidencePayloads.push({
+      evidence_key: item.key,
+      evidence_label: item.label,
+      media_type: 'image',
+      drive_file_id: drv.drive_file_id,
+      drive_url: drv.drive_url,
+      preview_url: drv.preview_url,
+      mime_type: drv.mime_type,
+      file_size_bytes: drv.size_bytes,
+    });
+  }
+
+  // LANGKAH 2: Setelah seluruh eviden sukses di Drive, baru simpan tiket ke REQ_AKTIVASI
+  onProgress?.('Menyimpan tiket permintaan aktivasi...', 72);
   let ticket: DispatchTicketRecord;
   if (existingTicket?.id) {
     const { data, error } = await sbClient
@@ -385,51 +437,13 @@ export async function submitActivationWorkflow(input: ActivationSubmitInput): Pr
   );
   if (actErr) throw new Error(`Gagal menyimpan parameter aktivasi: ${actErr.message}`);
 
-  // Upload foto eviden satu per satu ke Google Drive
-  const uploadedForTelegram: {
-    drive_file_id: string;
-    media_type: 'image' | 'video';
-    evidence_label: string;
-  }[] = [];
-  const uploadedKeys = new Set<string>();
-  const evidenceRows: Record<string, unknown>[] = [];
-
-  for (let i = 0; i < photos.length; i++) {
-    const item = photos[i];
-    const pct = 18 + Math.round(((i + 1) / Math.max(1, photos.length)) * 58);
-    onProgress?.(`Mengunggah ${item.label} (${i + 1}/${photos.length}) ke Drive...`, pct);
-
-    const drv = await uploadEvidenceToDrive({
-      base64: item.media.base64,
-      mimeType: item.media.mimeType,
-      fileName: `${String(i + 1).padStart(2, '0')}_${item.key}_${sc}.jpg`,
-      serviceArea: sa,
-      ticketNo: ticket.ticket_no,
-      scNormalized: sc,
-    });
-
-    uploadedKeys.add(item.key);
-    uploadedForTelegram.push({
-      drive_file_id: drv.drive_file_id,
-      media_type: 'image',
-      evidence_label: item.label,
-    });
-    evidenceRows.push({
+  if (uploadedEvidencePayloads.length > 0) {
+    const evidenceRows = uploadedEvidencePayloads.map((ev) => ({
+      ...ev,
       ticket_id: ticket.id,
       sc_normalized: sc,
-      evidence_key: item.key,
-      evidence_label: item.label,
-      media_type: 'image',
-      drive_file_id: drv.drive_file_id,
-      drive_url: drv.drive_url,
-      preview_url: drv.preview_url,
-      mime_type: drv.mime_type,
-      file_size_bytes: drv.size_bytes,
       uploaded_by: input.actorUserId,
-    });
-  }
-
-  if (evidenceRows.length > 0) {
+    }));
     const { error: evErr } = await sbClient.from('ticket_evidences').insert(evidenceRows);
     if (evErr) throw new Error(`Eviden tersimpan di Drive, tetapi gagal dicatat di DB: ${evErr.message}`);
   }
@@ -549,7 +563,56 @@ export async function submitKendalaWorkflow(input: KendalaSubmitInput): Promise<
   const nowIso = new Date().toISOString();
   const ticketNo = existingTicket?.ticket_no || generateTicketNo();
 
-  onProgress?.('Menyimpan tiket kendala...', 12);
+  // LANGKAH 1: Unggah semua foto/video kendala ke Google Drive terlebih dahulu
+  const uploadedForTelegram: {
+    drive_file_id: string;
+    media_type: 'image' | 'video';
+    evidence_label: string;
+  }[] = [];
+  const uploadedEvidencePayloads: {
+    evidence_key: string;
+    evidence_label: string;
+    media_type: 'image' | 'video';
+    drive_file_id: string;
+    drive_url: string;
+    preview_url: string;
+    mime_type: string;
+    file_size_bytes: number;
+  }[] = [];
+
+  for (let i = 0; i < mediaFiles.length; i++) {
+    const item = mediaFiles[i];
+    const pct = 10 + Math.round(((i + 1) / Math.max(1, mediaFiles.length)) * 58);
+    onProgress?.(`Mengunggah eviden ${i + 1}/${mediaFiles.length} ke Drive...`, pct);
+
+    const drv = await uploadEvidenceToDrive({
+      base64: item.media.base64,
+      mimeType: item.media.mimeType,
+      fileName: `kendala_${String(i + 1).padStart(2, '0')}_${sc}_${item.media.fileName}`,
+      serviceArea: sa,
+      ticketNo,
+      scNormalized: sc,
+    });
+
+    uploadedForTelegram.push({
+      drive_file_id: drv.drive_file_id,
+      media_type: item.media.mediaType,
+      evidence_label: item.label,
+    });
+    uploadedEvidencePayloads.push({
+      evidence_key: `kendala_${i + 1}`,
+      evidence_label: item.label,
+      media_type: item.media.mediaType,
+      drive_file_id: drv.drive_file_id,
+      drive_url: drv.drive_url,
+      preview_url: drv.preview_url,
+      mime_type: drv.mime_type,
+      file_size_bytes: drv.size_bytes,
+    });
+  }
+
+  // LANGKAH 2: Setelah eviden aman di Drive, baru simpan tiket kendala ke KENDALA_REVIEW_SA
+  onProgress?.('Menyimpan tiket kendala...', 74);
   let ticket: DispatchTicketRecord;
   const ticketBody = {
     wo_number: firstWo || existingTicket?.wo_number || null,
@@ -594,49 +657,13 @@ export async function submitKendalaWorkflow(input: KendalaSubmitInput): Promise<
     ticket = data as DispatchTicketRecord;
   }
 
-  // Upload eviden foto/video ke Google Drive
-  const uploadedForTelegram: {
-    drive_file_id: string;
-    media_type: 'image' | 'video';
-    evidence_label: string;
-  }[] = [];
-  const evidenceRows: Record<string, unknown>[] = [];
-
-  for (let i = 0; i < mediaFiles.length; i++) {
-    const item = mediaFiles[i];
-    const pct = 18 + Math.round(((i + 1) / Math.max(1, mediaFiles.length)) * 58);
-    onProgress?.(`Mengunggah eviden ${i + 1}/${mediaFiles.length} ke Drive...`, pct);
-
-    const drv = await uploadEvidenceToDrive({
-      base64: item.media.base64,
-      mimeType: item.media.mimeType,
-      fileName: `kendala_${String(i + 1).padStart(2, '0')}_${sc}_${item.media.fileName}`,
-      serviceArea: sa,
-      ticketNo: ticket.ticket_no,
-      scNormalized: sc,
-    });
-
-    uploadedForTelegram.push({
-      drive_file_id: drv.drive_file_id,
-      media_type: item.media.mediaType,
-      evidence_label: item.label,
-    });
-    evidenceRows.push({
+  if (uploadedEvidencePayloads.length > 0) {
+    const evidenceRows = uploadedEvidencePayloads.map((ev) => ({
+      ...ev,
       ticket_id: ticket.id,
       sc_normalized: sc,
-      evidence_key: `kendala_${i + 1}`,
-      evidence_label: item.label,
-      media_type: item.media.mediaType,
-      drive_file_id: drv.drive_file_id,
-      drive_url: drv.drive_url,
-      preview_url: drv.preview_url,
-      mime_type: drv.mime_type,
-      file_size_bytes: drv.size_bytes,
       uploaded_by: input.actorUserId,
-    });
-  }
-
-  if (evidenceRows.length > 0) {
+    }));
     const { error: evErr } = await sbClient.from('ticket_evidences').insert(evidenceRows);
     if (evErr) throw new Error(`Eviden tersimpan di Drive, tetapi gagal dicatat di DB: ${evErr.message}`);
   }

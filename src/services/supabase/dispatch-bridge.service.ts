@@ -30,20 +30,56 @@ export interface DriveUploadResponse {
   download_url: string;
 }
 
-async function invokeDispatch<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await sbClient.functions.invoke('telegram-dispatch', { body });
+async function getFreshAccessToken(forceRefresh = false): Promise<string | null> {
+  if (!forceRefresh) {
+    const { data } = await sbClient.auth.getSession();
+    const sess = data.session;
+    if (sess?.access_token) {
+      const expMs = (sess.expires_at || 0) * 1000;
+      // Jika masih berlaku > 2 menit, langsung pakai
+      if (!expMs || expMs - Date.now() > 120_000) {
+        return sess.access_token;
+      }
+    }
+  }
+  const { data: refreshed } = await sbClient.auth.refreshSession();
+  return refreshed.session?.access_token || null;
+}
+
+async function invokeDispatch<T>(body: Record<string, unknown>, retried = false): Promise<T> {
+  const token = await getFreshAccessToken(retried);
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const { data, error } = await sbClient.functions.invoke('telegram-dispatch', {
+    body,
+    headers,
+  });
+
   if (error) {
-    // Ekstrak pesan error detail dari response Edge Function bila tersedia
     let detail = error.message;
+    let statusCode = 0;
     try {
       const ctx = (error as unknown as { context?: Response }).context;
       if (ctx) {
+        statusCode = ctx.status || 0;
         const json = (await ctx.json()) as { error?: string };
         if (json?.error) detail = json.error;
       }
     } catch {
       // gunakan detail default
     }
+
+    // Jika 401 / sesi kedaluwarsa saat HP kembali dari background/kamera, refresh token & coba 1x lagi
+    if (!retried && (statusCode === 401 || /unauthorized|sesi login tidak valid|jwt/i.test(detail))) {
+      const nextToken = await getFreshAccessToken(true);
+      if (nextToken) {
+        return invokeDispatch<T>(body, true);
+      }
+    }
+
     throw new Error(detail);
   }
   if (data && typeof data === 'object' && 'error' in data && data.error) {

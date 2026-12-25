@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Camera,
@@ -233,12 +233,42 @@ const ActivationWizardSheet = ({
     }
   }, [open, draftKey, form]);
 
-  // Revoke object URLs on close/unmount
+  // Guard tombol Back HP/browser agar tidak keluar halaman atau memutus upload eviden
+  const stepRef = useRef(step);
+  const submittingRef = useRef(submitting);
+  stepRef.current = step;
+  submittingRef.current = submitting;
+
+  useEffect(() => {
+    if (!open) return;
+    window.history.pushState({ kawalSheet: 'activation' }, '');
+    const onPopState = () => {
+      if (submittingRef.current) {
+        window.history.pushState({ kawalSheet: 'activation' }, '');
+        toast.info('Sedang mengunggah eviden, mohon tunggu sampai selesai...');
+        return;
+      }
+      if (stepRef.current === 2) {
+        window.history.pushState({ kawalSheet: 'activation' }, '');
+        setStep(1);
+        return;
+      }
+      onOpenChange(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [open, onOpenChange]);
+
+  // Revoke object URLs on unmount only (tidak menghapus pratinjau saat ganti foto lain)
+  const photosMapRef = useRef(photosMap);
+  photosMapRef.current = photosMap;
   useEffect(() => {
     return () => {
-      Object.values(photosMap).forEach((m) => URL.revokeObjectURL(m.previewObjectUrl));
+      Object.values(photosMapRef.current).forEach((m) => URL.revokeObjectURL(m.previewObjectUrl));
     };
-  }, [photosMap]);
+  }, []);
 
   const setField = <K extends keyof ActivationFormState>(key: K, val: ActivationFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: val }));
