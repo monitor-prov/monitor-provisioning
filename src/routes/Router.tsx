@@ -70,7 +70,7 @@ const router = createHashRouter([
             ],
           },
           {
-            element: <RequireRoles allowed={['admin', 'teknisi']} />,
+            element: <RequireRoles allowed={['teknisi']} />,
             children: [{ path: 'teknisi-tasks', element: <TeknisiWorkspacePage /> }],
           },
           { path: 'account-setting', element: <AccountSettingPage /> },

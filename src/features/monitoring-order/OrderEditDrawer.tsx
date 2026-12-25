@@ -21,6 +21,10 @@ import {
   SelectValue,
 } from 'src/components/ui/select';
 import { StatusBadge } from 'src/components/shared/StatusBadge';
+import {
+  EvidenceThumbnailGrid,
+  type LightboxMediaItem,
+} from 'src/components/shared/MediaLightbox';
 import { SearchableSelect, type ComboboxOption } from 'src/components/shared/MultiSelectCombobox';
 import {
   CRM_TYPES,
@@ -46,6 +50,12 @@ import {
   resolveHistoryTeamName,
 } from 'src/lib/team-helpers';
 import { updateOrderManual } from 'src/services/supabase/orders.service';
+import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
+import {
+  fetchTicketFullDetailBySc,
+  syncAssignmentTicketOnOrderSave,
+  type TicketFullDetail,
+} from 'src/services/supabase/dispatch.service';
 import { useKawalData } from 'src/context/KawalDataContext';
 import { useAuth } from 'src/context/AuthContext';
 import type { EffectiveStatus, OrderRecord } from 'src/types/kawal';
@@ -87,7 +97,7 @@ export function WoStatusPill({ rawStatus }: { rawStatus: string }) {
 
 const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) => {
   const { teams, teknisi, todayRoster, lookups, markLocalWrite, patchLocalOrder, loadOrderDetailOnDemand } = useKawalData();
-  const { isAdmin, isServiceArea, userServiceArea } = useAuth();
+  const { session, isAdmin, isServiceArea, userServiceArea } = useAuth();
 
   const [statusManual, setStatusManual] = useState('');
   const [psDateManualLocal, setPsDateManualLocal] = useState('');
@@ -99,6 +109,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
   const [keterangan, setKeterangan] = useState('');
   const [detailKendala, setDetailKendala] = useState('');
   const [saving, setSaving] = useState(false);
+  const [ticketDetail, setTicketDetail] = useState<TicketFullDetail | null>(null);
 
   const canEdit = useMemo(() => {
     if (!order) return false;
@@ -127,10 +138,24 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
     [teknisi, isServiceArea, userServiceArea, lookups],
   );
 
-  // Load memo panjang & riwayat tim 1 SC secara on-demand saat drawer dibuka
+  // Load memo panjang, riwayat tim, & detail tiket/eviden 1 SC secara on-demand saat drawer dibuka
   useEffect(() => {
-    if (!order?.sc_normalized || !open) return;
+    if (!order?.sc_normalized || !open) {
+      setTicketDetail(null);
+      return;
+    }
+    let active = true;
     void loadOrderDetailOnDemand(order.sc_normalized);
+    fetchTicketFullDetailBySc(order.sc_normalized)
+      .then((res) => {
+        if (active) setTicketDetail(res);
+      })
+      .catch(() => {
+        if (active) setTicketDetail(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [order?.sc_normalized, open, loadOrderDetailOnDemand]);
 
   // Sync drawer form values whenever a different order is opened
@@ -280,6 +305,20 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
     try {
       markLocalWrite();
       await updateOrderManual(order.sc_normalized, payload, histEntry);
+      if (timObj) {
+        const mems = lookups.teamMembersMap.get(timObj.id) || [];
+        await syncAssignmentTicketOnOrderSave({
+          order: mergedOrder,
+          timId: timObj.id,
+          timNama: timObj.nama_tim,
+          mitra: timObj.mitra || null,
+          teknisi1Id: mems[0]?.teknisi_id || tekObj?.id || null,
+          teknisi1Nama: mems[0]?.nama || tekObj?.nama || null,
+          teknisi2Id: mems[1]?.teknisi_id || null,
+          teknisi2Nama: mems[1]?.nama || null,
+          actorUserId: session?.user?.id || null,
+        });
+      }
       patchLocalOrder(order.sc_normalized, mergedOrder, histEntry, true);
       toast.success(`Order ${order.sc_normalized} berhasil disimpan.`);
       onOpenChange(false);
@@ -464,6 +503,65 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                 </div>
               )}
             </div>
+
+            {/* Dispatch Ticket & Eviden Lightbox (if any) */}
+            {ticketDetail && (
+              <div className="rounded-xl border border-primary/25 bg-lightprimary/20 p-4 space-y-3 text-[11.5px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-mono font-bold text-foreground">
+                    {ticketDetail.ticket.ticket_no}
+                  </div>
+                  <Badge
+                    variant={getWorkflowStageMeta(ticketDetail.ticket.workflow_stage).badgeVariant}
+                    className="text-[10px] font-bold"
+                  >
+                    {getWorkflowStageMeta(ticketDetail.ticket.workflow_stage).label}
+                  </Badge>
+                </div>
+
+                {ticketDetail.activation && (
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] bg-card/80 rounded-lg p-2.5 border border-border">
+                    <div>
+                      <span className="text-muted-foreground">ID Valins: </span>
+                      <span className="font-mono font-semibold">{ticketDetail.activation.id_valins}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">BC DC: </span>
+                      <span className="font-mono font-semibold">{ticketDetail.activation.bc_dc}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">SN ONT: </span>
+                      <span className="font-mono font-semibold">{ticketDetail.activation.sn_ont_baru}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">ODP: </span>
+                      <span className="font-mono font-semibold">
+                        {ticketDetail.activation.odp_real} (P{ticketDetail.activation.port_odp})
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {ticketDetail.evidences.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Eviden Lapangan ({ticketDetail.evidences.length})
+                    </div>
+                    <EvidenceThumbnailGrid
+                      items={ticketDetail.evidences.map<LightboxMediaItem>((ev) => ({
+                        id: ev.id,
+                        label: ev.evidence_label,
+                        mediaType: ev.media_type,
+                        driveFileId: ev.drive_file_id,
+                        previewUrl: ev.preview_url,
+                        driveUrl: ev.drive_url,
+                        createdAt: ev.created_at,
+                      }))}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Editable Fields */}
             <div className="space-y-4">

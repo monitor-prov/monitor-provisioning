@@ -50,7 +50,7 @@ export const KAWAL_SIDEBAR_ITEMS: SidebarSection[] = [
         name: 'Tugas Teknisi',
         icon: 'line-md:confirm-circle',
         url: '/teknisi-tasks',
-        allowedRoles: ['admin', 'teknisi'],
+        allowedRoles: ['teknisi'],
       },
       {
         id: 'analisa-tim',
