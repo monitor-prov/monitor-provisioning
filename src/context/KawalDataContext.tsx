@@ -12,6 +12,11 @@ import {
   fetchTimHistoryAll,
 } from 'src/services/supabase/dashboard.service';
 import {
+  fetchActiveDispatchTickets,
+  markTicketReadForRole,
+  syncSystemPsForTicket,
+} from 'src/services/supabase/dispatch.service';
+import {
   removeRealtimeChannel,
   subscribeKawalSyncBus,
   subscribeOnlinePresence,
@@ -19,9 +24,10 @@ import {
   type MasterChangeScope,
 } from 'src/services/supabase/realtime.service';
 import { resolveLastSourceDates } from 'src/lib/kpi-logic';
-import { getTodayYMD } from 'src/lib/kawal-logic';
+import { getSystemStatusInfo, getTodayYMD } from 'src/lib/kawal-logic';
 import { buildMasterLookups, type MasterLookups } from 'src/lib/team-helpers';
 import type {
+  DispatchTicketRecord,
   KpiFfgncRow,
   KpiFfgRow,
   OnlineUser,
@@ -31,6 +37,7 @@ import type {
   TeamMemberRecord,
   TeamRecord,
   TechnicianRecord,
+  UserRole,
 } from 'src/types/kawal';
 
 interface KawalDataContextValue {
@@ -41,6 +48,11 @@ interface KawalDataContextValue {
   todayRoster: RosterRecord[];
   rosterHistory: RosterRecord[];
   timHistory: OrderTimHistoryRecord[];
+  dispatchTickets: DispatchTicketRecord[];
+  ticketsBySc: Map<string, DispatchTicketRecord>;
+  unreadTickets: DispatchTicketRecord[];
+  unreadTicketScSet: Set<string>;
+  hdPendingCount: number;
   lookups: MasterLookups;
   syncMeta: Record<string, string | null>;
   ffgRows: KpiFfgRow[];
@@ -53,6 +65,9 @@ interface KawalDataContextValue {
   dataError: string | null;
   reloadDashboard: (silent?: boolean) => Promise<void>;
   runDeltaSync: () => Promise<void>;
+  refreshTickets: () => Promise<void>;
+  upsertLocalTicket: (ticket: DispatchTicketRecord) => void;
+  markTicketRead: (ticketId: string) => Promise<void>;
   reloadMasterData: (scope: MasterChangeScope, broadcast?: boolean) => Promise<void>;
   ensureTimHistoryLoaded: () => Promise<void>;
   ensureRosterHistoryLoaded: () => Promise<void>;
@@ -96,6 +111,63 @@ function mergeOrderHistoryRows(
   return base;
 }
 
+function sortTicketsDesc(list: DispatchTicketRecord[]): DispatchTicketRecord[] {
+  return [...list].sort((a, b) =>
+    String(b.last_activity_at || b.updated_at || b.created_at || '').localeCompare(
+      String(a.last_activity_at || a.updated_at || a.created_at || ''),
+    ),
+  );
+}
+
+function isTicketAlertForUser(
+  t: DispatchTicketRecord,
+  role: UserRole,
+  userSa: string | null,
+  scopedTimId: string | null,
+): boolean {
+  if (role === 'viewer') return false;
+  const unread = Array.isArray(t.unread_for_roles) ? t.unread_for_roles : [];
+
+  if (role === 'helpdesk') {
+    if (t.workflow_stage === 'REQ_AKTIVASI') return true;
+    return unread.includes('helpdesk');
+  }
+  if (role === 'admin') {
+    if (t.workflow_stage === 'REQ_AKTIVASI' || t.workflow_stage === 'KENDALA_REVIEW_SA') {
+      return true;
+    }
+    return unread.includes('admin');
+  }
+  if (role === 'service_area') {
+    if (userSa && t.service_area !== userSa) return false;
+    if (t.workflow_stage === 'KENDALA_REVIEW_SA' || t.workflow_stage === 'RETURNED_TO_SA') {
+      return true;
+    }
+    return unread.includes('service_area');
+  }
+  if (role === 'oc3' || role === 'tif') {
+    if (t.workflow_stage === 'ESCALATED_OC3_TIF') return true;
+    return unread.includes(role);
+  }
+  if (role === 'tsel') {
+    if (
+      t.workflow_stage === 'ESCALATED_TSEL_CUST_IZIN' ||
+      t.workflow_stage === 'ESCALATED_TSEL_JT' ||
+      t.workflow_stage === 'ESCALATED_TSEL_CANCEL'
+    ) {
+      return true;
+    }
+    return unread.includes('tsel');
+  }
+  if (role === 'teknisi') {
+    if (userSa && t.service_area !== userSa) return false;
+    if (scopedTimId && t.tim_id && String(t.tim_id) !== scopedTimId) return false;
+    if (t.workflow_stage === 'RETURNED_TO_TECH') return true;
+    return unread.includes('teknisi');
+  }
+  return false;
+}
+
 export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const { session, profile, mustChangePassword } = useAuth();
 
@@ -106,6 +178,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const [todayRoster, setTodayRoster] = useState<RosterRecord[]>([]);
   const [rosterHistory, setRosterHistory] = useState<RosterRecord[]>([]);
   const [timHistory, setTimHistory] = useState<OrderTimHistoryRecord[]>([]);
+  const [dispatchTickets, setDispatchTickets] = useState<DispatchTicketRecord[]>([]);
   const [syncMeta, setSyncMeta] = useState<Record<string, string | null>>({});
   const [ffgRows, setFfgRows] = useState<KpiFfgRow[]>([]);
   const [ffgncRows, setFfgncRows] = useState<KpiFfgncRow[]>([]);
@@ -136,6 +209,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const analyticsLoadedRef = useRef(false);
   const analyticsLoadingRef = useRef(false);
   const loadedDetailScsRef = useRef<Set<string>>(new Set());
+  const autoPsTriggeredRef = useRef<Set<string>>(new Set());
 
   const sessionUserId = session?.user?.id || '';
   const sessionEmail = session?.user?.email || '';
@@ -145,8 +219,50 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
   const profileTekId = profile?.teknisi_id || null;
 
   const markLocalWrite = useCallback(() => {
-    // Disiapkan untuk kompatibilitas pemanggil lama; broadcast sudah membawa senderId
+    // Kompatibilitas pemanggil lama; broadcast membawa senderId
   }, []);
+
+  const upsertLocalTicket = useCallback((ticket: DispatchTicketRecord) => {
+    if (!ticket?.id) return;
+    setDispatchTickets((prev) => {
+      const idx = prev.findIndex((x) => x.id === ticket.id);
+      const next = idx === -1 ? [ticket, ...prev] : prev.map((x) => (x.id === ticket.id ? { ...x, ...ticket } : x));
+      return sortTicketsDesc(next);
+    });
+  }, []);
+
+  const refreshTickets = useCallback(async () => {
+    if (!sessionUserId || mustChangePassword) return;
+    try {
+      const saScope =
+        profileRole === 'service_area' || profileRole === 'teknisi' ? profileSa : null;
+      const rows = await fetchActiveDispatchTickets({ serviceArea: saScope, limit: 300 });
+      setDispatchTickets(sortTicketsDesc(rows));
+    } catch {
+      // Abaikan gangguan jaringan sementara
+    }
+  }, [sessionUserId, mustChangePassword, profileRole, profileSa]);
+
+  const markTicketRead = useCallback(
+    async (ticketId: string) => {
+      if (!ticketId || !sessionUserId) return;
+      const target = dispatchTickets.find((t) => t.id === ticketId);
+      if (!target) return;
+      const curUnread = Array.isArray(target.unread_for_roles) ? target.unread_for_roles : [];
+      if (!curUnread.includes(profileRole)) return;
+
+      const nextUnread = curUnread.filter((r) => r !== profileRole);
+      setDispatchTickets((prev) =>
+        prev.map((t) => (t.id === ticketId ? { ...t, unread_for_roles: nextUnread } : t)),
+      );
+      try {
+        await markTicketReadForRole(ticketId, profileRole, curUnread);
+      } catch {
+        // non-blocking
+      }
+    },
+    [dispatchTickets, profileRole, sessionUserId],
+  );
 
   const applyLocalOrderPatch = useCallback(
     (
@@ -274,7 +390,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
           });
         }
       } catch {
-        // biarkan state lama tetap tampil jika jaringan sedang terputus
+        // biarkan state lama tetap tampil jika jaringan terputus
       }
     },
     [sessionUserId, mustChangePassword],
@@ -307,7 +423,6 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
             const existing = map.get(fresh.sc_normalized);
             map.set(fresh.sc_normalized, {
               ...fresh,
-              // Pertahankan memo penuh bila sudah pernah dibuka di drawer
               engineer_memo_full: fresh.engineer_memo_full ?? existing?.engineer_memo_full ?? null,
               xpro_memo: fresh.xpro_memo ?? existing?.xpro_memo ?? null,
               xpro_comment: fresh.xpro_comment ?? existing?.xpro_comment ?? null,
@@ -341,7 +456,18 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         setDataError(null);
       }
       try {
-        const bundle = await fetchInitialDashboardBundle(session, profile);
+        const saScope =
+          profile?.role === 'service_area' || profile?.role === 'teknisi'
+            ? profile?.service_area || null
+            : null;
+
+        const [bundle, ticketRows] = await Promise.all([
+          fetchInitialDashboardBundle(session, profile),
+          fetchActiveDispatchTickets({ serviceArea: saScope, limit: 300 }).catch(
+            () => [] as DispatchTicketRecord[],
+          ),
+        ]);
+
         scopedWorkzonesRef.current = bundle.scopedWorkzones;
         scopedTimIdRef.current = bundle.scopedTimId;
         scopedTimNamaRef.current = bundle.scopedTimNama;
@@ -355,11 +481,11 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         setTeams(bundle.teams);
         setTeamMembers(bundle.teamMembers);
         setTodayRoster(bundle.todayRoster);
-        // Seed rosterHistory dengan roster hari ini sampai 180 hari diload saat dibutuhkan
         if (!rosterHistoryLoadedRef.current) {
           setRosterHistory(bundle.todayRoster);
         }
         setSyncMeta(bundle.syncMeta);
+        setDispatchTickets(sortTicketsDesc(ticketRows));
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Gagal memuat data Supabase.';
         if (!silent) setDataError(msg);
@@ -371,7 +497,6 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     [session, profile, mustChangePassword],
   );
 
-  // reloadDashboard(true) kini menggunakan Delta Sync ringan bila data awal sudah terisi
   const reloadDashboard = useCallback(
     async (silent = false) => {
       if (silent && lastSyncedAtRef.current) {
@@ -438,7 +563,6 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // Bila akun Service Area baru memuat 1 SA, perluas 3 SA sisanya agar KPI Branch di Analytics 100% akurat
       if (!ordersExpandedAllRef.current && scopedWorkzonesRef.current?.length) {
         const loadedStos = scopedWorkzonesRef.current;
         tasks.push(
@@ -487,14 +611,13 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
           setTimHistory((prev) => mergeOrderHistoryRows(prev, historyRows, scNormalized));
         }
       } catch {
-        // Izinkan coba ulang jika gagal karena jaringan
         loadedDetailScsRef.current.delete(scNormalized);
       }
     },
     [sessionUserId, mustChangePassword],
   );
 
-  // Initial Load + Single Lightweight Sync Bus + Visibility-Aware Delta Sync
+  // Initial Load + Single Lightweight Sync Bus + Visibility-Aware Delta Sync + Live Tickets
   useEffect(() => {
     if (!sessionUserId || mustChangePassword) {
       setOrders([]);
@@ -504,6 +627,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       setTodayRoster([]);
       setRosterHistory([]);
       setTimHistory([]);
+      setDispatchTickets([]);
       setFfgRows([]);
       setFfgncRows([]);
       setOnlineUsers([]);
@@ -517,10 +641,10 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       rosterHistoryLoadedRef.current = false;
       analyticsLoadedRef.current = false;
       loadedDetailScsRef.current = new Set();
+      autoPsTriggeredRef.current = new Set();
       return;
     }
 
-    // Tunggu sampai profile tersedia agar role scoping tepat sejak fetch pertama
     if (!profile) return;
 
     void loadInitial(false);
@@ -543,6 +667,26 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     const bus = subscribeKawalSyncBus({
       onSyncMetadataChanged: (source) => {
         scheduleDelta(source);
+      },
+      onDispatchTicketChanged: (eventType, record) => {
+        if (
+          (profileRole === 'service_area' || profileRole === 'teknisi') &&
+          profileSa &&
+          record.service_area !== profileSa
+        ) {
+          return;
+        }
+        setDispatchTickets((prev) => {
+          if (eventType === 'DELETE') {
+            return prev.filter((x) => x.id !== record.id);
+          }
+          const idx = prev.findIndex((x) => x.id === record.id);
+          const next =
+            idx === -1
+              ? [record, ...prev]
+              : prev.map((x) => (x.id === record.id ? { ...x, ...record } : x));
+          return sortTicketsDesc(next);
+        });
       },
       onOrderPatchBroadcast: (payload) => {
         if (payload.senderId === clientTabIdRef.current) return;
@@ -573,11 +717,52 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
       syncBusRef.current = null;
       void removeRealtimeChannel(bus.channel);
     };
-    // Sengaja diikat ke identitas primitif user/role agar refresh JWT tidak memicu full reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionUserId, profileRole, profileSa, profileTekId, mustChangePassword]);
 
-  // Online Presence (diikat ke primitif agar token refresh tidak memicu re-track berulang)
+  // Auto-Notif PS First-Wins: jika update BIMA/KPRO/XPRO lebih dulu mengubah order menjadi PS
+  // sementara tiket masih REQ_AKTIVASI / HD_IN_PROGRESS & belum ps_notified_at, kirim reply Telegram otomatis 1x.
+  useEffect(() => {
+    if (!sessionUserId || mustChangePassword) return;
+    if (profileRole !== 'admin' && profileRole !== 'helpdesk') return;
+    if (orders.length === 0 || dispatchTickets.length === 0) return;
+
+    const orderBySc = new Map(orders.map((o) => [o.sc_normalized, o]));
+    const candidates = dispatchTickets.filter(
+      (tk) =>
+        (tk.workflow_stage === 'REQ_AKTIVASI' || tk.workflow_stage === 'HD_IN_PROGRESS') &&
+        !tk.ps_notified_at &&
+        !autoPsTriggeredRef.current.has(tk.id),
+    );
+    if (candidates.length === 0) return;
+
+    candidates.forEach((tk) => {
+      const ord = orderBySc.get(tk.sc_normalized);
+      if (!ord) return;
+      const sysInfo = getSystemStatusInfo(ord);
+      if (
+        sysInfo.status === 'PS' &&
+        (sysInfo.source === 'BIMA' || sysInfo.source === 'KPRO' || sysInfo.source === 'XPRO')
+      ) {
+        autoPsTriggeredRef.current.add(tk.id);
+        void syncSystemPsForTicket(tk.id, sysInfo.source)
+          .then(() => {
+            upsertLocalTicket({
+              ...tk,
+              workflow_stage: 'PS_COMPLETED',
+              ps_source: sysInfo.source as 'BIMA' | 'KPRO' | 'XPRO',
+              ps_notified_at: new Date().toISOString(),
+              unread_for_roles: [],
+            });
+          })
+          .catch(() => {
+            autoPsTriggeredRef.current.delete(tk.id);
+          });
+      }
+    });
+  }, [orders, dispatchTickets, profileRole, sessionUserId, mustChangePassword, upsertLocalTicket]);
+
+  // Online Presence
   useEffect(() => {
     if (!sessionUserId || !profileName || mustChangePassword) {
       setOnlineUsers([]);
@@ -606,6 +791,40 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     [teams, teknisi, teamMembers, todayRoster, timHistory],
   );
 
+  const ticketsBySc = useMemo(() => {
+    const map = new Map<string, DispatchTicketRecord>();
+    dispatchTickets.forEach((tk) => {
+      if (tk.sc_normalized && !map.has(tk.sc_normalized)) {
+        map.set(tk.sc_normalized, tk);
+      }
+    });
+    return map;
+  }, [dispatchTickets]);
+
+  const unreadTickets = useMemo(() => {
+    const scTimId = scopedTimIdRef.current;
+    return dispatchTickets.filter((t) =>
+      isTicketAlertForUser(t, profileRole, profileSa, scTimId),
+    );
+  }, [dispatchTickets, profileRole, profileSa]);
+
+  const unreadTicketScSet = useMemo(
+    () => new Set(unreadTickets.map((t) => t.sc_normalized)),
+    [unreadTickets],
+  );
+
+  const hdPendingCount = useMemo(
+    () =>
+      dispatchTickets.filter(
+        (t) =>
+          t.workflow_stage === 'REQ_AKTIVASI' ||
+          (t.workflow_stage === 'HD_IN_PROGRESS' &&
+            Array.isArray(t.unread_for_roles) &&
+            t.unread_for_roles.includes('helpdesk')),
+      ).length,
+    [dispatchTickets],
+  );
+
   const lastSourceDates = useMemo(
     () => resolveLastSourceDates(orders, syncMeta),
     [orders, syncMeta],
@@ -621,6 +840,11 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         todayRoster,
         rosterHistory,
         timHistory,
+        dispatchTickets,
+        ticketsBySc,
+        unreadTickets,
+        unreadTicketScSet,
+        hdPendingCount,
         lookups,
         syncMeta,
         ffgRows,
@@ -633,6 +857,9 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         dataError,
         reloadDashboard,
         runDeltaSync,
+        refreshTickets,
+        upsertLocalTicket,
+        markTicketRead,
         reloadMasterData,
         ensureTimHistoryLoaded,
         ensureRosterHistoryLoaded,

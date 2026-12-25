@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Icon } from '@iconify/react';
 import * as XLSX from 'xlsx';
 import type { DateRange } from 'react-day-picker';
 import {
@@ -71,6 +72,7 @@ import {
   getOrderTeamName,
 } from 'src/lib/team-helpers';
 import { getOrderTeamAnalysisEntries } from 'src/lib/team-analysis-logic';
+import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
 import {
   deserializeDateRange,
   loadSessionFilter,
@@ -124,14 +126,18 @@ const MonitoringOrderPage = () => {
     lastSourceDates,
     isLoadingData,
     dataError,
+    ticketsBySc,
+    unreadTicketScSet,
     reloadDashboard,
     ensureTimHistoryLoaded,
     markLocalWrite,
     patchLocalOrder,
   } = useKawalData();
-  const { profile, isAdmin, isServiceArea, canManage, canDownload, userServiceArea } = useAuth();
+  const { profile, isAdmin, isHelpdesk, isServiceArea, canManage, canDownload, userServiceArea } =
+    useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   type MonitoringSessionState = {
@@ -232,6 +238,16 @@ const MonitoringOrderPage = () => {
       void ensureTimHistoryLoaded();
     }
   }, [activeCardFilter?.type, ensureTimHistoryLoaded]);
+
+  // Buka otomatis drawer order bila datang dari notifikasi lonceng (?openSc=<sc>)
+  const openScParam = searchParams.get('openSc');
+  useEffect(() => {
+    if (!openScParam) return;
+    setEditOrderSc(openScParam);
+    const next = new URLSearchParams(searchParams);
+    next.delete('openSc');
+    setSearchParams(next, { replace: true });
+  }, [openScParam, searchParams, setSearchParams]);
 
   // Persist filter state per sesi tab (otomatis terhapus saat logout atau tab ditutup)
   useEffect(() => {
@@ -1569,6 +1585,19 @@ const MonitoringOrderPage = () => {
                     '';
                   const canEditRow = canManageOrder(o);
                   const isOgpBusy = Boolean(pendingOgpScs[sc]);
+                  const rowTicket = ticketsBySc.get(sc) || null;
+                  const rowTicketStage = rowTicket
+                    ? getWorkflowStageMeta(rowTicket.workflow_stage)
+                    : null;
+                  const rowHasBell = unreadTicketScSet.has(sc);
+                  const rowIsHdTicket = Boolean(
+                    rowTicket &&
+                      (isAdmin || isHelpdesk) &&
+                      (rowTicket.ticket_type === 'AKTIVASI' ||
+                        rowTicket.workflow_stage === 'REQ_AKTIVASI' ||
+                        rowTicket.workflow_stage === 'HD_IN_PROGRESS' ||
+                        rowTicket.workflow_stage === 'PS_COMPLETED'),
+                  );
 
                   return (
                     <tr key={sc} className="align-top hover:bg-lightprimary/45 transition-colors">
@@ -1577,7 +1606,29 @@ const MonitoringOrderPage = () => {
                       </td>
 
                       <td className="kawal-sticky kawal-sticky-2 py-3 px-3.5 break-words">
-                        <div className="font-mono font-semibold text-foreground">{sc}</div>
+                        <div className="flex items-center gap-1.5">
+                          {rowHasBell && (
+                            <button
+                              type="button"
+                              title={
+                                rowTicket
+                                  ? `${rowTicket.ticket_no} • ${rowTicketStage?.label || 'Notifikasi'}`
+                                  : 'Notifikasi aktif'
+                              }
+                              onClick={() => {
+                                if (rowIsHdTicket && rowTicket) {
+                                  navigate(`/helpdesk?ticket=${encodeURIComponent(rowTicket.id)}`);
+                                } else {
+                                  setEditOrderSc(sc);
+                                }
+                              }}
+                              className="inline-flex items-center justify-center text-error hover:scale-110 transition-transform shrink-0"
+                            >
+                              <Icon icon="line-md:bell-alert-loop" width={15} height={15} />
+                            </button>
+                          )}
+                          <span className="font-mono font-semibold text-foreground">{sc}</span>
+                        </div>
                         {o.secondary_ref && (
                           <div className="text-[10px] font-mono text-warningemphasis dark:text-warning bg-lightwarning px-1.5 py-0.5 rounded inline-block mt-1">
                             Ref: {o.secondary_ref}
@@ -1662,6 +1713,31 @@ const MonitoringOrderPage = () => {
                               ? `St: ${fmtShortDate(effStDate)}`
                               : ''}
                         </div>
+                        {rowTicket && rowTicketStage && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (rowIsHdTicket) {
+                                navigate(`/helpdesk?ticket=${encodeURIComponent(rowTicket.id)}`);
+                              } else {
+                                setEditOrderSc(sc);
+                              }
+                            }}
+                            title={`${rowTicket.ticket_no} • ${rowTicketStage.label}`}
+                            className="mt-1 inline-flex items-center gap-1"
+                          >
+                            <Badge
+                              variant={rowTicketStage.badgeVariant}
+                              className="text-[9px] font-bold px-1.5 py-0 cursor-pointer hover:opacity-90"
+                            >
+                              {rowTicketStage.shortLabel}
+                              {rowTicket.picked_by_hd_name &&
+                              rowTicket.workflow_stage === 'HD_IN_PROGRESS'
+                                ? ` • ${rowTicket.picked_by_hd_name.split(' ')[0]}`
+                                : ''}
+                            </Badge>
+                          </button>
+                        )}
                       </td>
 
                       <td className="py-3 px-3.5">

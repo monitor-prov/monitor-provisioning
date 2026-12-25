@@ -10,7 +10,12 @@ import {
   EvidenceThumbnailGrid,
   type LightboxMediaItem,
 } from 'src/components/shared/MediaLightbox';
+import { useKawalData } from 'src/context/KawalDataContext';
 import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
+import {
+  removeRealtimeChannel,
+  subscribeTicketLogsRealtime,
+} from 'src/services/supabase/realtime.service';
 import { fmtShortDate } from 'src/lib/kawal-logic';
 import {
   fetchTicketFullDetailById,
@@ -34,6 +39,7 @@ const TechnicianTicketDetailSheet = ({
   actorUserId,
   actorName,
 }: TechnicianTicketDetailSheetProps) => {
+  const { markTicketRead } = useKawalData();
   const [detail, setDetail] = useState<TicketFullDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -55,11 +61,27 @@ const TechnicianTicketDetailSheet = ({
   useEffect(() => {
     if (open && ticket?.id) {
       void loadDetail();
+      void markTicketRead(ticket.id);
     } else if (!open) {
       setDetail(null);
       setReplyText('');
     }
-  }, [open, ticket?.id, loadDetail]);
+  }, [open, ticket?.id, loadDetail, markTicketRead]);
+
+  // Live subscribe ke balasan HD secara real-time saat sheet detail tiket dibuka
+  useEffect(() => {
+    if (!open || !ticket?.id) return;
+    const ch = subscribeTicketLogsRealtime(ticket.id, (newLog) => {
+      setDetail((prev) => {
+        if (!prev) return prev;
+        if (prev.logs.some((x) => x.id === newLog.id)) return prev;
+        return { ...prev, logs: [...prev.logs, newLog] };
+      });
+    });
+    return () => {
+      void removeRealtimeChannel(ch);
+    };
+  }, [open, ticket?.id]);
 
   const evidenceItems = useMemo<LightboxMediaItem[]>(
     () =>

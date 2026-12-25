@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { CheckCircle2, Clock3, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -97,7 +98,8 @@ export function WoStatusPill({ rawStatus }: { rawStatus: string }) {
 
 const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) => {
   const { teams, teknisi, todayRoster, lookups, markLocalWrite, patchLocalOrder, loadOrderDetailOnDemand } = useKawalData();
-  const { session, isAdmin, isServiceArea, userServiceArea } = useAuth();
+  const { session, isAdmin, isHelpdesk, isServiceArea, userServiceArea } = useAuth();
+  const navigate = useNavigate();
 
   const [statusManual, setStatusManual] = useState('');
   const [psDateManualLocal, setPsDateManualLocal] = useState('');
@@ -541,6 +543,25 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                     </div>
                   </div>
                 )}
+
+                {(isAdmin || isHelpdesk) &&
+                  (ticketDetail.ticket.ticket_type === 'AKTIVASI' ||
+                    ticketDetail.ticket.workflow_stage === 'REQ_AKTIVASI' ||
+                    ticketDetail.ticket.workflow_stage === 'HD_IN_PROGRESS' ||
+                    ticketDetail.ticket.workflow_stage === 'PS_COMPLETED') && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onOpenChange(false);
+                        navigate(`/helpdesk?ticket=${encodeURIComponent(ticketDetail.ticket.id)}`);
+                      }}
+                      className="w-full h-8 text-[11px] font-semibold border-primary/40 text-primary hover:bg-primary hover:text-white"
+                    >
+                      Buka di Workspace Helpdesk (Pickup / Chat / PS) →
+                    </Button>
+                  )}
 
                 {ticketDetail.evidences.length > 0 && (
                   <div className="space-y-1.5">

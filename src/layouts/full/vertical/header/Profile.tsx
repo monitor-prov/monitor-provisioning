@@ -18,6 +18,7 @@ const Profile = () => {
     profile,
     role,
     isAdmin,
+    isHelpdesk,
     isTeknisi,
     canViewMonitoring,
     canViewTimRoster,
@@ -48,6 +49,16 @@ const Profile = () => {
             subtitle: 'Daftar order & status aktif',
             icon: 'line-md:clipboard-list',
             url: '/',
+          },
+        ]
+      : []),
+    ...(isAdmin || isHelpdesk
+      ? [
+          {
+            title: 'Inbox Helpdesk',
+            subtitle: 'Antrean aktivasi & chat 2 arah',
+            icon: 'line-md:bell-alert-loop',
+            url: '/helpdesk',
           },
         ]
       : []),

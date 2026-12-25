@@ -1,10 +1,12 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { sbClient } from './client';
 import type {
+  DispatchTicketRecord,
   OnlineUser,
   OrderRecord,
   OrderTimHistoryRecord,
   RosterRecord,
+  TicketLogRecord,
 } from 'src/types/kawal';
 
 export type MasterChangeScope = 'teknisi' | 'teams' | 'ffg';
@@ -29,6 +31,10 @@ export interface MasterChangedBroadcastPayload {
 
 export interface KawalSyncBusHandlers {
   onSyncMetadataChanged: (source?: string) => void;
+  onDispatchTicketChanged?: (
+    eventType: 'INSERT' | 'UPDATE' | 'DELETE',
+    record: DispatchTicketRecord,
+  ) => void;
   onOrderPatchBroadcast: (payload: OrderPatchBroadcastPayload) => void;
   onRosterPatchBroadcast: (payload: RosterPatchBroadcastPayload) => void;
   onMasterChangedBroadcast: (payload: MasterChangedBroadcastPayload) => void;
@@ -43,7 +49,8 @@ export interface KawalSyncBusHandle {
 
 /**
  * Satu channel sinkronisasi ringan:
- * - Hanya mendengarkan postgres_changes pada tabel sync_metadata (1 pesan per upload Python)
+ * - Hanya mendengarkan postgres_changes pada sync_metadata (1 pesan per upload Python)
+ *   dan dispatch_tickets (tabel transaksi kecil untuk notifikasi lonceng & status HD/eskalasi real-time)
  * - Perubahan manual order, order_tim_history, roster, dan master disebarkan lewat Broadcast
  *   agar browser lain langsung patch in-memory dengan 0 query ulang & 0 WAL Realtime storm.
  */
@@ -60,6 +67,18 @@ export function subscribeKawalSyncBus(handlers: KawalSyncBusHandlers): KawalSync
       (payload) => {
         const rec = (payload.new || payload.old || {}) as { source?: string };
         handlers.onSyncMetadataChanged(rec.source);
+      },
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'dispatch_tickets' },
+      (payload) => {
+        if (!handlers.onDispatchTicketChanged) return;
+        const ev = String(payload.eventType || '').toUpperCase() as 'INSERT' | 'UPDATE' | 'DELETE';
+        const rec = (ev === 'DELETE' ? payload.old : payload.new) as DispatchTicketRecord | null;
+        if (rec && rec.id) {
+          handlers.onDispatchTicketChanged(ev, rec);
+        }
       },
     )
     .on('broadcast', { event: 'order-patch' }, ({ payload }) => {
@@ -94,6 +113,32 @@ export function subscribeKawalSyncBus(handlers: KawalSyncBusHandlers): KawalSync
     sendRosterPatch: (payload) => safeSend('roster-patch', payload),
     sendMasterChanged: (payload) => safeSend('master-changed', payload),
   };
+}
+
+/**
+ * Langganan live log chat khusus 1 tiket saat Drawer Detail sedang dibuka
+ * (langsung menangkap balasan teknisi dari Group Telegram via Webhook).
+ */
+export function subscribeTicketLogsRealtime(
+  ticketId: string,
+  onNewLog: (log: TicketLogRecord) => void,
+): RealtimeChannel {
+  return sbClient
+    .channel(`kawal-ticket-logs-${ticketId}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'ticket_logs',
+        filter: `ticket_id=eq.${ticketId}`,
+      },
+      (payload) => {
+        const rec = payload.new as TicketLogRecord | null;
+        if (rec && rec.id) onNewLog(rec);
+      },
+    )
+    .subscribe();
 }
 
 export function subscribeOnlinePresence(

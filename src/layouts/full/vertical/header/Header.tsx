@@ -15,12 +15,15 @@ import {
 import { useTheme } from 'src/components/provider/theme-provider';
 import { useAuth } from 'src/context/AuthContext';
 import { useKawalData } from 'src/context/KawalDataContext';
+import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
+import { fmtShortDate } from 'src/lib/kawal-logic';
 import { getRoleDisplayLabel, getRoleMeta } from 'src/lib/roles';
 import SidebarLayout from '../sidebar/Sidebar';
 import { KAWAL_SIDEBAR_ITEMS } from '../sidebar/sidebaritems';
 import FullLogo from '../../shared/logo/FullLogo';
 import OnlineUsersPopover from './OnlineUsersPopover';
 import Profile from './Profile';
+import type { DispatchTicketRecord } from 'src/types/kawal';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -33,6 +36,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
   const {
     role,
     isAdmin,
+    isHelpdesk,
     isTeknisi,
     canViewMonitoring,
     canViewAnalisaTim,
@@ -40,12 +44,13 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     canViewTimRoster,
     userServiceArea,
   } = useAuth();
-  const { orders } = useKawalData();
+  const { orders, unreadTickets, hdPendingCount, markTicketRead } = useKawalData();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [isSticky, setIsSticky] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
 
   const todayLabel = new Date().toLocaleDateString('id-ID', {
     weekday: 'short',
@@ -55,13 +60,24 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
   });
 
   const quickNavLinks = useMemo(() => {
-    const links: { label: string; to: string }[] = [];
+    const links: { label: string; to: string; badge?: number }[] = [];
     if (canViewMonitoring) links.push({ label: 'Monitoring', to: '/' });
+    if (isAdmin || isHelpdesk) {
+      links.push({ label: 'Inbox HD', to: '/helpdesk', badge: hdPendingCount });
+    }
     if (canViewAnalisaTim) links.push({ label: 'Analisa Tim', to: '/analisa-tim' });
     if (canViewAnalytics) links.push({ label: 'Analytics', to: '/analytics' });
     if (canViewTimRoster) links.push({ label: 'Tim & Roster', to: '/tim-roster' });
     return links;
-  }, [canViewMonitoring, canViewAnalisaTim, canViewAnalytics, canViewTimRoster]);
+  }, [
+    canViewMonitoring,
+    isAdmin,
+    isHelpdesk,
+    hdPendingCount,
+    canViewAnalisaTim,
+    canViewAnalytics,
+    canViewTimRoster,
+  ]);
 
   const allPages = useMemo(
     () =>
@@ -101,9 +117,138 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     setTheme(resolvedTheme === 'light' ? 'dark' : 'light');
   };
 
+  const handleOpenNotification = (tk: DispatchTicketRecord) => {
+    setBellOpen(false);
+    void markTicketRead(tk.id);
+
+    if (isTeknisi) {
+      navigate(tk.workflow_stage === 'RETURNED_TO_TECH' ? '/teknisi-tasks' : '/teknisi-tasks?tab=tiket');
+      return;
+    }
+
+    const isActFlow =
+      tk.ticket_type === 'AKTIVASI' ||
+      tk.workflow_stage === 'REQ_AKTIVASI' ||
+      tk.workflow_stage === 'HD_IN_PROGRESS' ||
+      tk.workflow_stage === 'PS_COMPLETED';
+
+    if ((isHelpdesk || isAdmin) && isActFlow) {
+      navigate(`/helpdesk?ticket=${encodeURIComponent(tk.id)}`);
+      return;
+    }
+
+    navigate(`/?openSc=${encodeURIComponent(tk.sc_normalized)}`);
+  };
+
   const roleMeta = getRoleMeta(role);
   const roleBadgeLabel = getRoleDisplayLabel(role, userServiceArea);
-  const unreadNotifCount = 0;
+  const unreadNotifCount = unreadTickets.length;
+
+  const renderNotificationBell = (mobileCompact = false) => (
+    <Popover open={bellOpen} onOpenChange={setBellOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="Notifikasi Aktivasi & Eskalasi"
+          title="Notifikasi Dispatch"
+          className="ta-icon-halo relative shrink-0"
+        >
+          <Icon
+            icon={unreadNotifCount > 0 ? 'line-md:bell-alert-loop' : 'line-md:bell-loop'}
+            width={20}
+            height={20}
+            className={unreadNotifCount > 0 ? 'text-primary' : undefined}
+          />
+          {unreadNotifCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-error text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-background tabular-nums">
+              {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+            </span>
+          )}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className={`${
+          mobileCompact ? 'w-[min(300px,calc(100vw-24px))]' : 'w-80 sm:w-96'
+        } p-0 overflow-hidden rounded-xl border-border shadow-lg`}
+      >
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-foreground">
+            {isTeknisi ? 'Notifikasi Lapangan' : 'Notifikasi Dispatch'}
+          </span>
+          <Badge variant={unreadNotifCount > 0 ? 'lightError' : 'gray'} className="text-[10px] tabular-nums">
+            {unreadNotifCount} Aktif
+          </Badge>
+        </div>
+
+        {unreadNotifCount === 0 ? (
+          <div className="px-4 py-7 text-center space-y-1.5">
+            <Icon
+              icon="line-md:bell"
+              width={26}
+              height={26}
+              className="mx-auto text-muted-foreground/60"
+            />
+            <div className="text-xs font-semibold text-foreground">Belum ada notifikasi baru</div>
+            <div className="text-[11px] text-muted-foreground">
+              {isTeknisi
+                ? 'Balasan Helpdesk dan return kendala SA akan muncul di sini.'
+                : 'Permintaan aktivasi, review kendala, dan balasan teknisi akan muncul di sini.'}
+            </div>
+          </div>
+        ) : (
+          <div className="max-h-80 overflow-y-auto divide-y divide-border">
+            {unreadTickets.slice(0, 12).map((tk) => {
+              const stMeta = getWorkflowStageMeta(tk.workflow_stage);
+              return (
+                <button
+                  key={tk.id}
+                  type="button"
+                  onClick={() => handleOpenNotification(tk)}
+                  className="w-full px-4 py-3 text-left hover:bg-lightprimary/45 transition-colors space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-bold text-foreground truncate">
+                      {tk.ticket_no} • {tk.sc_normalized}
+                    </span>
+                    <Badge variant={stMeta.badgeVariant} className="text-[9.5px] font-bold shrink-0">
+                      {stMeta.shortLabel}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
+                    <span className="truncate">
+                      {tk.service_area}
+                      {tk.tim_nama ? ` • ${tk.tim_nama}` : ''}
+                      {tk.picked_by_hd_name ? ` • HD: ${tk.picked_by_hd_name}` : ''}
+                    </span>
+                    <span className="font-mono shrink-0">
+                      {fmtShortDate(tk.last_activity_at || tk.updated_at)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {(isAdmin || isHelpdesk) && (
+          <div className="px-4 py-2.5 border-t border-border bg-muted/40 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setBellOpen(false);
+                navigate('/helpdesk');
+              }}
+              className="text-[11px] font-semibold text-primary hover:underline"
+            >
+              Buka Workspace Helpdesk →
+            </button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 
   // Header ringkas khusus Role Teknisi: Logo + Lonceng + Tema + Profil (tanpa navbar/sidebar)
   if (isTeknisi) {
@@ -121,54 +266,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
           </Link>
 
           <div className="flex items-center gap-1.5">
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Notifikasi Tugas & Tiket"
-                  title="Notifikasi"
-                  className="ta-icon-halo relative shrink-0"
-                >
-                  <Icon
-                    icon={unreadNotifCount > 0 ? 'line-md:bell-alert-loop' : 'line-md:bell-loop'}
-                    width={20}
-                    height={20}
-                    className={unreadNotifCount > 0 ? 'text-primary' : undefined}
-                  />
-                  {unreadNotifCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-error text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-background tabular-nums">
-                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                    </span>
-                  )}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                sideOffset={8}
-                className="w-72 p-0 overflow-hidden rounded-xl border-border shadow-lg"
-              >
-                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                  <span className="text-xs font-bold text-foreground">Notifikasi Lapangan</span>
-                  <Badge variant="gray" className="text-[10px] tabular-nums">
-                    {unreadNotifCount} Baru
-                  </Badge>
-                </div>
-                <div className="px-4 py-6 text-center space-y-1.5">
-                  <Icon
-                    icon="line-md:bell"
-                    width={24}
-                    height={24}
-                    className="mx-auto text-muted-foreground/60"
-                  />
-                  <div className="text-xs font-semibold text-foreground">
-                    Belum ada notifikasi baru
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Penugasan baru, balasan Helpdesk, dan return SA akan tampil di sini.
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+            {renderNotificationBell(true)}
 
             <button
               type="button"
@@ -245,16 +343,23 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`ta-header-link ${active ? 'ta-header-link-active' : ''}`}
+                    className={`ta-header-link inline-flex items-center gap-1.5 ${
+                      active ? 'ta-header-link-active' : ''
+                    }`}
                   >
-                    {item.label}
+                    <span>{item.label}</span>
+                    {Boolean(item.badge && item.badge > 0) && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-error text-white text-[9.5px] font-bold tabular-nums leading-tight">
+                        {item.badge! > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
             </div>
           </div>
 
-          {/* RIGHT: Role Pill + Date + Notification Bell + Online Users + Theme + Profile */}
+          {/* RIGHT: Role Pill + Date + Live Notification Bell + Online Users + Theme + Profile */}
           <div className="flex items-center gap-1.5 sm:gap-2.5">
             {!isAdmin && (
               <Badge
@@ -270,55 +375,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
               <span>{todayLabel}</span>
             </div>
 
-            {/* Notification Bell (Iconify) */}
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Notifikasi Aktivasi & Eskalasi"
-                  title="Notifikasi Dispatch"
-                  className="ta-icon-halo relative shrink-0"
-                >
-                  <Icon
-                    icon={unreadNotifCount > 0 ? 'line-md:bell-alert-loop' : 'line-md:bell-loop'}
-                    width={20}
-                    height={20}
-                    className={unreadNotifCount > 0 ? 'text-primary' : undefined}
-                  />
-                  {unreadNotifCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-error text-white text-[9.5px] font-bold flex items-center justify-center ring-2 ring-background tabular-nums">
-                      {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-                    </span>
-                  )}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                sideOffset={8}
-                className="w-80 p-0 overflow-hidden rounded-xl border-border shadow-lg"
-              >
-                <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-                  <span className="text-xs font-bold text-foreground">Notifikasi Dispatch</span>
-                  <Badge variant="gray" className="text-[10px] tabular-nums">
-                    {unreadNotifCount} Baru
-                  </Badge>
-                </div>
-                <div className="px-4 py-7 text-center space-y-1.5">
-                  <Icon
-                    icon="line-md:bell"
-                    width={26}
-                    height={26}
-                    className="mx-auto text-muted-foreground/60"
-                  />
-                  <div className="text-xs font-semibold text-foreground">
-                    Belum ada notifikasi baru
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    Permintaan aktivasi, review kendala, dan balasan tiket akan muncul di sini.
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+            {renderNotificationBell(false)}
 
             <OnlineUsersPopover />
 
@@ -384,7 +441,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
                   value={`${o.sc_normalized} ${o.customer_name || ''} ${o.workzone || ''}`}
                   onSelect={() => {
                     setCmdOpen(false);
-                    navigate('/');
+                    navigate(`/?openSc=${encodeURIComponent(o.sc_normalized)}`);
                   }}
                   className="flex items-center justify-between py-2 px-3 rounded-lg"
                 >

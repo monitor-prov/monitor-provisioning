@@ -9,6 +9,9 @@ const LoginPage = Loadable(lazy(() => import('src/features/auth/LoginPage')));
 const MonitoringOrderPage = Loadable(
   lazy(() => import('src/features/monitoring-order/MonitoringOrderPage')),
 );
+const HelpdeskWorkspacePage = Loadable(
+  lazy(() => import('src/features/helpdesk/HelpdeskWorkspacePage')),
+);
 const AnalisaTimPage = Loadable(lazy(() => import('src/features/analisa-tim/AnalisaTimPage')));
 const AnalyticsPage = Loadable(lazy(() => import('src/features/analytics/AnalyticsPage')));
 const TimRosterPage = Loadable(lazy(() => import('src/features/tim-roster/TimRosterPage')));
@@ -54,6 +57,10 @@ const router = createHashRouter([
               />
             ),
             children: [{ index: true, element: <MonitoringOrderPage /> }],
+          },
+          {
+            element: <RequireRoles allowed={['admin', 'helpdesk']} />,
+            children: [{ path: 'helpdesk', element: <HelpdeskWorkspacePage /> }],
           },
           {
             // TSEL & Teknisi diblokir dari Evaluasi Tim, Analytics, Roster, dan Master Teknisi

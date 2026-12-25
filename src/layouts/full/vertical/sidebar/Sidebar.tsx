@@ -6,6 +6,7 @@ import { Link, useLocation } from 'react-router';
 import FullLogo from '../../shared/logo/FullLogo';
 import { KAWAL_SIDEBAR_ITEMS } from './sidebaritems';
 import { useAuth } from 'src/context/AuthContext';
+import { useKawalData } from 'src/context/KawalDataContext';
 import { useUserAvatar } from 'src/lib/avatars';
 import { getRoleDisplayLabel } from 'src/lib/roles';
 
@@ -18,6 +19,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
   const location = useLocation();
   const pathname = location.pathname;
   const { session, profile, role, userServiceArea, homePath, logout } = useAuth();
+  const { hdPendingCount } = useKawalData();
   const [isHovered, setIsHovered] = useState(false);
   const [hoverItemId, setHoverItemId] = useState<string | null>(null);
 
@@ -89,6 +91,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
                   const isSelected = pathname === item.url;
                   const iconKey =
                     hoverItemId === item.id ? `${item.id}-hover` : `${item.id}-idle`;
+                  const badgeCount = item.badgeKey === 'helpdesk' ? hdPendingCount : 0;
                   return (
                     <Link
                       key={item.id}
@@ -98,7 +101,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
                       onMouseLeave={() => setHoverItemId(null)}
                       aria-current={isSelected ? 'page' : undefined}
                       title={isMiniVisual ? item.name : undefined}
-                      className={`ta-sidebar-item ${
+                      className={`relative ta-sidebar-item ${
                         isSelected ? 'ta-sidebar-item-active' : 'ta-sidebar-item-idle'
                       } ${
                         isMiniVisual
@@ -116,6 +119,18 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
                       {!isMiniVisual && (
                         <span className="ta-sidebar-label truncate flex-1">{item.name}</span>
                       )}
+                      {badgeCount > 0 &&
+                        (isMiniVisual ? (
+                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-sidebar" />
+                        ) : (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums leading-none ${
+                              isSelected ? 'bg-white/20 text-white' : 'bg-error text-white'
+                            }`}
+                          >
+                            {badgeCount > 99 ? '99+' : badgeCount}
+                          </span>
+                        ))}
                     </Link>
                   );
                 })}

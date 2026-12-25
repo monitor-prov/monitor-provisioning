@@ -1,5 +1,6 @@
 import { sbClient } from './client';
 import {
+  notifyTelegramPsCompleted,
   sendTelegramMediaGroup,
   sendTelegramTicketReply,
   uploadEvidenceToDrive,
@@ -762,4 +763,311 @@ export async function sendTechnicianWebReply(params: {
       updated_at: new Date().toISOString(),
     })
     .eq('id', params.ticket.id);
+}
+
+
+// ============================================================================
+// FASE 4: HELPDESK WORKSPACE, ANTI-DOBEL PICKUP, CHAT 2 ARAH & AUTO-NOTIF PS
+// ============================================================================
+
+export async function fetchActiveDispatchTickets(options?: {
+  serviceArea?: string | null;
+  limit?: number;
+}): Promise<DispatchTicketRecord[]> {
+  let q = sbClient
+    .from('dispatch_tickets')
+    .select('*')
+    .order('last_activity_at', { ascending: false })
+    .limit(options?.limit ?? 300);
+
+  if (options?.serviceArea) {
+    q = q.eq('service_area', options.serviceArea);
+  }
+
+  const { data, error } = await q;
+  if (error) {
+    if (/relation|does not exist|schema cache/i.test(error.message)) return [];
+    throw new Error(error.message);
+  }
+  return (data || []) as DispatchTicketRecord[];
+}
+
+export async function markTicketReadForRole(
+  ticketId: string,
+  roleToClear: string,
+  currentUnread?: string[] | null,
+): Promise<string[]> {
+  const cur = Array.isArray(currentUnread) ? currentUnread : [];
+  if (!cur.includes(roleToClear)) return cur;
+  const nextUnread = cur.filter((r) => r !== roleToClear);
+  const { error } = await sbClient
+    .from('dispatch_tickets')
+    .update({ unread_for_roles: nextUnread })
+    .eq('id', ticketId);
+  if (error) throw new Error(error.message);
+  return nextUnread;
+}
+
+/**
+ * Pickup Tiket oleh Helpdesk dengan pengunci atomik di PostgreSQL (anti-dobel pickup)
+ * + otomatis reply pesan awal REQ AKTIVASI di Group Telegram.
+ */
+export async function hdPickupTicketWorkflow(ticket: DispatchTicketRecord): Promise<{
+  ticket: DispatchTicketRecord;
+  telegramWarning: string | null;
+}> {
+  const { data, error } = await sbClient.rpc('hd_pickup_ticket', {
+    p_ticket_id: ticket.id,
+  });
+  if (error) throw new Error(error.message);
+
+  const res = (data || {}) as {
+    id?: string;
+    ticket_no?: string;
+    picked_by_hd_name?: string;
+    telegram_chat_id?: string | null;
+    telegram_message_id?: number | null;
+  };
+
+  const hdName = res.picked_by_hd_name || 'Helpdesk';
+  const ticketNo = res.ticket_no || ticket.ticket_no;
+  let telegramWarning: string | null = null;
+
+  if (res.telegram_chat_id || ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: ticket.id,
+        message: `Tiket ${ticketNo} berhasil diambil oleh ${hdName}`,
+        logActionType: 'HD_PICKUP',
+        saveLog: false, // Log HD_PICKUP sudah dicatat otomatis oleh RPC hd_pickup_ticket
+      });
+    } catch (err) {
+      telegramWarning =
+        err instanceof Error ? err.message : 'Gagal mengirim notifikasi pickup ke Telegram.';
+    }
+  }
+
+  // Ambil state terbaru tiket dari DB
+  const { data: fresh } = await sbClient
+    .from('dispatch_tickets')
+    .select('*')
+    .eq('id', ticket.id)
+    .maybeSingle();
+
+  const updatedTicket: DispatchTicketRecord = fresh
+    ? (fresh as DispatchTicketRecord)
+    : {
+        ...ticket,
+        workflow_stage: 'HD_IN_PROGRESS',
+        picked_by_hd_name: hdName,
+        picked_at: new Date().toISOString(),
+        unread_for_roles: (ticket.unread_for_roles || []).filter((r) => r !== 'helpdesk'),
+        last_activity_at: new Date().toISOString(),
+      };
+
+  return { ticket: updatedTicket, telegramWarning };
+}
+
+/**
+ * Komunikasi 2 arah dari Helpdesk (Web KAWAL) -> Group Telegram (reply pesan tiket) + Log DB.
+ * Mendukung percakapan berulang (> 1x) dan menyalakan notifikasi lonceng di sisi teknisi.
+ */
+export async function sendHelpdeskChatReply(params: {
+  ticket: DispatchTicketRecord;
+  message: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole?: string;
+}): Promise<{ telegramWarning: string | null }> {
+  const cleanMsg = params.message.trim();
+  if (!cleanMsg) return { telegramWarning: null };
+
+  const senderPrefix = params.actorRole === 'admin' ? 'Admin' : 'Helpdesk';
+  const tgText = `[${senderPrefix} - ${params.actorName}]: ${cleanMsg}`;
+  let telegramWarning: string | null = null;
+
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: tgText,
+        logActionType: 'HD_REPLY',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning =
+        err instanceof Error ? err.message : 'Gagal meneruskan pesan ke Group Telegram.';
+      // Tetap simpan ke ticket_logs agar histori komunikasi tidak hilang
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'HD_REPLY',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole || 'helpdesk',
+        source_channel: 'WEB',
+        message: cleanMsg,
+      });
+    }
+  } else {
+    const { error } = await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'HD_REPLY',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole || 'helpdesk',
+      source_channel: 'WEB',
+      message: cleanMsg,
+    });
+    if (error) throw new Error(error.message);
+  }
+
+  const nextUnread = Array.from(
+    new Set([
+      ...(params.ticket.unread_for_roles || []).filter((r) => r !== 'helpdesk'),
+      'teknisi',
+    ]),
+  );
+  await sbClient
+    .from('dispatch_tickets')
+    .update({
+      unread_for_roles: nextUnread,
+      last_activity_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', params.ticket.id);
+
+  return { telegramWarning };
+}
+
+/**
+ * Helpdesk menandai order PS secara manual + Auto-Notif PS First-Wins ke Telegram.
+ */
+export async function hdMarkManualPsWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  order: OrderRecord | null;
+  psDateIso?: string;
+  historyEntry: OrderTimHistoryRecord | null;
+}): Promise<{
+  ticket: DispatchTicketRecord;
+  nextOrder: OrderRecord | null;
+  skippedTelegram: boolean;
+  telegramWarning: string | null;
+}> {
+  const nowIso = params.psDateIso || new Date().toISOString();
+  let nextOrder: OrderRecord | null = null;
+
+  if (params.order) {
+    const orderPatch = {
+      status_manual: 'PS',
+      ps_date_manual: nowIso,
+    };
+    await updateOrderManual(params.order.sc_normalized, orderPatch, params.historyEntry);
+    nextOrder = {
+      ...params.order,
+      ...orderPatch,
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  let skippedTelegram = false;
+  let telegramWarning: string | null = null;
+  try {
+    const res = await notifyTelegramPsCompleted(params.ticket.id, 'MANUAL_HD');
+    skippedTelegram = Boolean(res.skipped);
+  } catch (err) {
+    telegramWarning =
+      err instanceof Error ? err.message : 'Order sudah PS, tetapi gagal kirim reply Telegram.';
+  }
+
+  const { data: fresh } = await sbClient
+    .from('dispatch_tickets')
+    .select('*')
+    .eq('id', params.ticket.id)
+    .maybeSingle();
+
+  const updatedTicket: DispatchTicketRecord = fresh
+    ? (fresh as DispatchTicketRecord)
+    : {
+        ...params.ticket,
+        workflow_stage: 'PS_COMPLETED',
+        ps_completed_at: nowIso,
+        ps_source: 'MANUAL_HD',
+        ps_notified_at: nowIso,
+        unread_for_roles: [],
+        last_activity_at: nowIso,
+      };
+
+  return { ticket: updatedTicket, nextOrder, skippedTelegram, telegramWarning };
+}
+
+/**
+ * Trigger Auto-Notif PS First-Wins saat sistem BIMA / KPRO / XPRO sudah mendeteksi status PS.
+ */
+export async function syncSystemPsForTicket(
+  ticketId: string,
+  systemSource: 'BIMA' | 'KPRO' | 'XPRO',
+): Promise<{ skipped: boolean }> {
+  const res = await notifyTelegramPsCompleted(ticketId, systemSource);
+  return { skipped: Boolean(res.skipped) };
+}
+
+/**
+ * Format salinan cepat seluruh parameter aktivasi untuk copy-paste Helpdesk.
+ */
+export function formatActivationParamsCopyText(
+  ticket: DispatchTicketRecord,
+  act: ActivationSubmissionRecord,
+  order?: OrderRecord | null,
+): string {
+  const lines = [
+    `Nomor Tiket: ${ticket.ticket_no}`,
+    `SC/ORDER: ${ticket.sc_normalized}${ticket.wo_number ? ` / ${ticket.wo_number}` : ''}`,
+    `Pelanggan: ${order?.customer_name || '-'}`,
+    `Service Area: ${ticket.service_area}${order?.workzone ? ` (${order.workzone})` : ''}`,
+    `ID VALINS: ${act.id_valins}`,
+    `JENIS ORDER: ${act.jenis_order || '-'}`,
+    `ODP REAL: ${act.odp_real}`,
+    `PORT ODP: ${act.port_odp} (Sisa Idle: ${act.sisa_port_idle})`,
+    `BC DC: ${act.bc_dc}`,
+    `SN ONT BARU: ${act.sn_ont_baru}`,
+  ];
+  if (act.sn_ont_lama) lines.push(`SN ONT LAMA: ${act.sn_ont_lama}`);
+  if (act.stb_id) lines.push(`STB ID: ${act.stb_id}`);
+  if (act.ip_cam) lines.push(`IP CAM: ${act.ip_cam}`);
+  if (act.wifi_ext) lines.push(`WIFI EXT: ${act.wifi_ext}`);
+  if (act.nomor_smooa.length > 0) lines.push(`NOMOR SMOOA: ${act.nomor_smooa.join(', ')}`);
+
+  const materials = [
+    act.dc ? `DC:${act.dc}` : null,
+    act.soc ? `SOC:${act.soc}` : null,
+    act.precon ? `PRECON:${act.precon}` : null,
+    act.sclam ? `SCLAM:${act.sclam}` : null,
+    act.breket ? `BREKET:${act.breket}` : null,
+    act.otp ? `OTP:${act.otp}` : null,
+    act.prekso ? `PREKSO:${act.prekso}` : null,
+    act.t7 ? `T7:${act.t7}` : null,
+    act.ass_tiang ? `ASS TIANG:${act.ass_tiang}` : null,
+  ].filter(Boolean);
+  if (materials.length > 0) lines.push(`MATERIAL: ${materials.join(' | ')}`);
+
+  lines.push(
+    `TIM / MITRA: ${act.nama_tim || ticket.tim_nama || '-'} (${act.mitra || ticket.mitra || '-'})`,
+  );
+  lines.push(
+    `TEKNISI: ${[act.nama_teknisi_1 || ticket.teknisi_1_nama, act.nama_teknisi_2 || ticket.teknisi_2_nama].filter(Boolean).join(' / ') || '-'}`,
+  );
+  if (act.odp_lat != null && act.odp_lng != null) {
+    lines.push(`LOKASI ODP: ${act.odp_lat.toFixed(6)},${act.odp_lng.toFixed(6)}`);
+  }
+  if (act.cust_lat != null && act.cust_lng != null) {
+    lines.push(`LOKASI RUMAH: ${act.cust_lat.toFixed(6)},${act.cust_lng.toFixed(6)}`);
+  }
+  if (act.distance_meters != null) {
+    lines.push(`JARAK ODP: ${act.distance_meters} meter`);
+  }
+  if (act.alamat) lines.push(`ALAMAT: ${act.alamat}`);
+
+  return lines.join('\n');
 }
