@@ -189,3 +189,21 @@ export function getRolePermissions(
     homePath: isTeknisi ? '/teknisi-tasks' : '/',
   };
 }
+
+/**
+ * Menghasilkan saran Login ID untuk teknisi:
+ * - Memakai NIK jika tersedia (contoh: 16953988)
+ * - Jika NIK kosong, otomatis membentuk username dari nama (contoh: IMAM KHAERUL -> imam.khaerul)
+ */
+export function suggestTechnicianLoginId(nik?: string | null, nama?: string | null): string {
+  const cleanNik = String(nik || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '');
+  if (cleanNik) return cleanNik;
+  return String(nama || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.+|\.+$/g, '');
+}
