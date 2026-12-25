@@ -220,7 +220,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
     if (!st) return null;
     if (st.code === 'ABSEN') return 'Tim tercatat ABSEN pada roster hari ini.';
     if (st.code === 'SOLO' && st.total >= 2) {
-      return `Hadir 1 dari ${st.total} teknisi hari ini (Solo).`;
+      return `Hadir 1 dari ${st.total} teknisi hari ini (Single).`;
     }
     return null;
   }, [timId, lookups]);

@@ -735,8 +735,8 @@ export function computeTeamRosterStatus(
       total: Math.max(totalMapped, presentCount),
     };
   }
-  if (totalMapped <= 1) return { code: 'SOLO', label: 'SOLO (1)', present: 1, total: 1 };
-  return { code: 'SOLO', label: `SOLO (1/${totalMapped})`, present: 1, total: totalMapped };
+  if (totalMapped <= 1) return { code: 'SOLO', label: 'SINGLE (1)', present: 1, total: 1 };
+  return { code: 'SOLO', label: `SINGLE (1/${totalMapped})`, present: 1, total: totalMapped };
 }
 
 export interface PasswordStrengthResult {

@@ -41,7 +41,7 @@ const TimRosterPage = () => {
           },
           {
             value: summary.full + summary.solo,
-            label: `Tim Siap Operasi (FULL ${summary.full} • SOLO ${summary.solo})`,
+            label: `Tim Siap Operasi (FULL ${summary.full} • SINGLE ${summary.solo})`,
             accent: 'primary',
           },
         ]}
@@ -74,7 +74,7 @@ const TimRosterPage = () => {
                 Absen/Off: {summary.off}
               </Badge>
               <Badge variant="gray" className="font-semibold tabular-nums">
-                FULL {summary.full} • SOLO {summary.solo} • ABSEN {summary.absen}
+                FULL {summary.full} • SINGLE {summary.solo} • ABSEN {summary.absen}
               </Badge>
             </div>
           )}

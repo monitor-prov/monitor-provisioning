@@ -281,7 +281,7 @@ const MappingTimTab = () => {
                       </Badge>
                     ) : members.length === 1 ? (
                       <Badge variant="lightWarning" className="text-[10px] font-bold">
-                        SOLO
+                        SINGLE
                       </Badge>
                     ) : (
                       <Badge variant="gray" className="text-[10px] font-bold">
@@ -438,7 +438,7 @@ const MappingTimTab = () => {
                   options={tekOptions}
                   value={member2}
                   onChange={setMember2}
-                  placeholder="Kosongkan jika Solo"
+                  placeholder="Kosongkan jika Single"
                 />
               </div>
             </div>

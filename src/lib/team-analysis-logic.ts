@@ -263,6 +263,15 @@ function getPresentTechniciansForTeamOnDate(
 export type CatCounts = Record<OrderCategory, number>;
 const makeEmptyCats = (): CatCounts => ({ PSB: 0, PDA: 0, MO: 0, DO: 0, ORBIT: 0, LAINNYA: 0 });
 
+export interface PeriodMemberAttendance {
+  id: string;
+  nama: string;
+  shortName: string;
+  days: number;
+  isHome: boolean;
+  fromTeam?: string;
+}
+
 export interface TeamAnalysisRow {
   id: string;
   nama: string;
@@ -274,7 +283,12 @@ export interface TeamAnalysisRow {
   periodRoster: {
     manDays: number;
     activeDays: number;
+    fullDays: number;
+    singleDays: number;
     homeCount: number;
+    hasChange: boolean;
+    hasHomeAbsence: boolean;
+    memberBreakdown: PeriodMemberAttendance[];
     bantuOut: Map<string, number>;
   };
   assist: { bobot: number; psCount: number; byTarget: Map<string, { bobot: number; ps: number }> };
@@ -290,8 +304,62 @@ export interface TeamAnalysisRow {
   cr: number;
   bobot: number;
   loadDenom: number;
-  loadUnit: 'org' | 'hr-org';
+  loadUnit: 'org' | 'hadir';
   load: number;
+}
+
+const SKIP_NAME_PREFIXES = new Set([
+  'MUHAMMAD',
+  'MOHAMMAD',
+  'MOHAMAD',
+  'MUHAMAD',
+  'MOCHAMMAD',
+  'MOCHAMAD',
+  'MOH',
+  'MOCH',
+  'MUH',
+  'M',
+  'M.',
+  'ACHMAD',
+  'AHMAD',
+]);
+
+function toTitleWord(w: string): string {
+  const clean = w.replace(/[^A-Za-z0-9]/g, '');
+  if (!clean) return w;
+  return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+}
+
+function buildShortNames(items: { id: string; nama: string }[]): Map<string, string> {
+  const rawBase = new Map<string, { base: string; nextInitial: string }>();
+  items.forEach((it) => {
+    const words = String(it.nama || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (words.length === 0) {
+      rawBase.set(it.id, { base: '-', nextInitial: '' });
+      return;
+    }
+    let idx = 0;
+    if (words.length > 1 && SKIP_NAME_PREFIXES.has(words[0].toUpperCase().replace(/\.$/, ''))) {
+      idx = 1;
+    }
+    const base = toTitleWord(words[idx]);
+    const nextWord = words[idx + 1] || (idx > 0 ? words[0] : '');
+    const nextInitial = nextWord ? nextWord.charAt(0).toUpperCase() : '';
+    rawBase.set(it.id, { base, nextInitial });
+  });
+
+  const freq = new Map<string, number>();
+  rawBase.forEach((v) => freq.set(v.base, (freq.get(v.base) || 0) + 1));
+
+  const out = new Map<string, string>();
+  rawBase.forEach((v, id) => {
+    const label = (freq.get(v.base) || 0) > 1 && v.nextInitial ? `${v.base} ${v.nextInitial}.` : v.base;
+    out.set(id, label);
+  });
+  return out;
 }
 
 export interface UnassignedBucket {
@@ -384,7 +452,17 @@ export function buildTeamAnalysisData(params: {
       present: 0,
       total: 0,
     },
-    periodRoster: { manDays: 0, activeDays: 0, homeCount: 0, bantuOut: new Map() },
+    periodRoster: {
+      manDays: 0,
+      activeDays: 0,
+      fullDays: 0,
+      singleDays: 0,
+      homeCount: 0,
+      hasChange: false,
+      hasHomeAbsence: false,
+      memberBreakdown: [],
+      bantuOut: new Map(),
+    },
     assist: { bobot: 0, psCount: 0, byTarget: new Map() },
     byCat: makeEmptyCats(),
     total: 0,
@@ -540,12 +618,19 @@ export function buildTeamAnalysisData(params: {
       return true;
     })
     .map((r) => {
-      // Period man-days & bantuOut
+      // Period man-days, per-member attendance breakdown, & bantuOut
       let manDays = 0;
       let activeDays = 0;
+      let fullDays = 0;
+      let singleDays = 0;
       const homeMembers = (lookups.teamMembersMap.get(r.id) || []).filter((m) => m.is_active !== false);
       const homeIds = new Set(homeMembers.map((m) => m.teknisi_id));
       const bantuOut = new Map<string, number>();
+      const activeTekById = new Map(
+        allTeknisi.filter((t) => t.is_active !== false).map((t) => [t.id, t]),
+      );
+      const memberDayCounts = new Map<string, number>();
+      const bantuInIds = new Set<string>();
 
       rosterByDateMap.forEach((dateRows, tgl) => {
         if (startYMD && tgl < startYMD) return;
@@ -560,25 +645,66 @@ export function buildTeamAnalysisData(params: {
         if (st.present > 0) {
           manDays += st.present;
           activeDays += 1;
+          if (st.present >= 2) fullDays += 1;
+          else singleDays += 1;
         }
         dateRows.forEach((rec) => {
-          if (!homeIds.has(rec.teknisi_id)) return;
           if (!PRESENT_STATUSES.has(normalizeRosterStatus(rec.status_hadir))) return;
-          if (rec.tim_id && rec.tim_id !== r.id) {
+          const tek = activeTekById.get(rec.teknisi_id);
+          if (!tek) return;
+          const homeTeam = lookups.teamByTeknisi.get(rec.teknisi_id);
+          const effTeamId = rec.tim_id || homeTeam?.id || null;
+
+          if (effTeamId === r.id) {
+            memberDayCounts.set(rec.teknisi_id, (memberDayCounts.get(rec.teknisi_id) || 0) + 1);
+            if (!homeIds.has(rec.teknisi_id)) {
+              bantuInIds.add(rec.teknisi_id);
+            }
+          } else if (homeIds.has(rec.teknisi_id) && rec.tim_id && rec.tim_id !== r.id) {
             const tName = lookups.teamById.get(rec.tim_id)?.nama_tim || 'Tim Lain';
             bantuOut.set(tName, (bantuOut.get(tName) || 0) + 1);
           }
         });
       });
 
+      const nameInputs: { id: string; nama: string }[] = [
+        ...homeMembers.map((m) => ({ id: m.teknisi_id, nama: m.nama })),
+        ...Array.from(bantuInIds).map((id) => ({ id, nama: activeTekById.get(id)?.nama || 'Teknisi' })),
+      ];
+      const shortNames = buildShortNames(nameInputs);
+
+      const memberBreakdown: PeriodMemberAttendance[] = [
+        ...homeMembers.map((m) => ({
+          id: m.teknisi_id,
+          nama: m.nama,
+          shortName: shortNames.get(m.teknisi_id) || m.nama,
+          days: memberDayCounts.get(m.teknisi_id) || 0,
+          isHome: true,
+        })),
+        ...Array.from(bantuInIds).map((id) => ({
+          id,
+          nama: activeTekById.get(id)?.nama || 'Teknisi',
+          shortName: shortNames.get(id) || activeTekById.get(id)?.nama || 'Teknisi',
+          days: memberDayCounts.get(id) || 0,
+          isHome: false,
+          fromTeam: lookups.teamByTeknisi.get(id)?.nama_tim || 'Tim Lain',
+        })),
+      ];
+
+      const hasHomeAbsence = homeMembers.some(
+        (m) => (memberDayCounts.get(m.teknisi_id) || 0) < activeDays,
+      );
+      const hasBantuIn = bantuInIds.size > 0;
+      const hasChange = hasHomeAbsence || hasBantuIn;
+
       const denom = r.ps + r.open + r.ogp + r.kendala;
       const cr = denom > 0 ? Math.round((r.ps / denom) * 100) : -1;
       const bobot = Math.round(r.bobot * 100) / 100;
       let loadDenom = r.roster.present || 0;
-      let loadUnit: 'org' | 'hr-org' = 'org';
+      let loadUnit: 'org' | 'hadir' = 'org';
       if (taMode !== 'today' && manDays > 0) {
         loadDenom = manDays;
-        loadUnit = 'hr-org';
+        loadUnit = 'hadir';
       }
       const load = loadDenom > 0 ? Math.round((bobot / loadDenom) * 100) / 100 : -1;
 
@@ -587,7 +713,17 @@ export function buildTeamAnalysisData(params: {
         denom,
         cr,
         bobot,
-        periodRoster: { manDays, activeDays, homeCount: homeMembers.length, bantuOut },
+        periodRoster: {
+          manDays,
+          activeDays,
+          fullDays,
+          singleDays,
+          homeCount: homeMembers.length,
+          hasChange,
+          hasHomeAbsence,
+          memberBreakdown,
+          bantuOut,
+        },
         assist: assistMap.get(r.id) || { bobot: 0, psCount: 0, byTarget: new Map() },
         loadDenom,
         loadUnit,

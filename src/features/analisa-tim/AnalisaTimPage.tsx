@@ -229,8 +229,12 @@ const AnalisaTimPage = () => {
     [],
   );
   const rosterOptions = useMemo<ComboboxOption[]>(
-    () =>
-      ['FULL', 'SOLO', 'ABSEN', 'BELUM'].map((v) => ({ value: v, label: v })),
+    () => [
+      { value: 'FULL', label: 'FULL' },
+      { value: 'SOLO', label: 'SINGLE' },
+      { value: 'ABSEN', label: 'ABSEN' },
+      { value: 'BELUM', label: 'BELUM' },
+    ],
     [],
   );
 
@@ -303,7 +307,7 @@ const AnalisaTimPage = () => {
       return {
         c1Title: 'Tim Aktif',
         c1Val: rows.length,
-        c1Meta: `FULL ${fullCnt} • SOLO ${soloCnt}${offMeta} (${totPeople} org)`,
+        c1Meta: `FULL ${fullCnt} • SINGLE ${soloCnt}${offMeta} (${totPeople} org)`,
         c2Val: totAssigned,
         c2Meta: `Unassigned: ${unassigned.total}`,
         c3Val: totOpen,
@@ -761,13 +765,16 @@ const AnalisaTimPage = () => {
                       Bobot PS <ArrowUpDown className="h-3 w-3" />
                     </button>
                   </th>
-                  <th className="py-3.5 px-3 text-center min-w-[110px]">
+                  <th
+                    className="py-3.5 px-3 text-center min-w-[100px]"
+                    title="Rata-rata bobot PS per kehadiran personel"
+                  >
                     <button
                       type="button"
                       onClick={() => toggleTeamSort('load')}
                       className="inline-flex items-center gap-1 uppercase hover:text-primary"
                     >
-                      {periodMode === 'today' ? 'Bobot / Org' : 'Bobot / Hr-Org'}
+                      Bobot / Org
                     </button>
                   </th>
                 </tr>
@@ -840,16 +847,69 @@ const AnalisaTimPage = () => {
                               </span>
                             )
                           ) : pr.manDays > 0 ? (
-                            <div>
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-lightsuccess text-successemphasis dark:text-success border-success/30 whitespace-nowrap tabular-nums">
-                                {pr.activeDays} hr • {pr.manDays} hr-org
-                              </span>
-                              {bantuEntries.length > 0 && (
-                                <div className="text-[9.5px] text-primary font-semibold mt-0.5">
-                                  +{bantuEntries.reduce((s, x) => s + x[1], 0)} hr bantu
+                            (() => {
+                              const modeSummary =
+                                pr.fullDays > 0 && pr.singleDays > 0
+                                  ? `${pr.fullDays} Full · ${pr.singleDays} Single`
+                                  : pr.homeCount <= 1 && !pr.hasChange
+                                    ? 'Single'
+                                    : 'Lengkap';
+                              const memberTip = pr.memberBreakdown
+                                .map((m) =>
+                                  m.isHome
+                                    ? `${m.nama}: ${m.days} hr`
+                                    : `+${m.nama} (dari ${m.fromTeam}): ${m.days} hr`,
+                                )
+                                .join(', ');
+                              const fullTip = `${pr.activeDays} hari aktif (${modeSummary}) • ${memberTip} • Pembagi bobot: ${pr.manDays} hadir`;
+                              const dayBadgeCls = pr.hasHomeAbsence
+                                ? 'bg-lightwarning text-warningemphasis dark:text-warning border-warning/30'
+                                : 'bg-lightsuccess text-successemphasis dark:text-success border-success/30';
+
+                              return (
+                                <div className="space-y-1" title={fullTip}>
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap tabular-nums ${dayBadgeCls}`}
+                                  >
+                                    {pr.activeDays} hari
+                                  </span>
+
+                                  {pr.hasChange ? (
+                                    <div className="flex flex-col items-start gap-0.5">
+                                      {pr.memberBreakdown.map((m) => {
+                                        const chipCls = !m.isHome
+                                          ? 'bg-lightprimary text-primary border-primary/25'
+                                          : m.days < pr.activeDays
+                                            ? 'bg-lightwarning text-warningemphasis dark:text-warning border-warning/30'
+                                            : 'bg-lightsuccess/80 text-successemphasis dark:text-success border-success/25';
+                                        const chipTip = m.isHome
+                                          ? `${m.nama}: hadir ${m.days} dari ${pr.activeDays} hari`
+                                          : `Bantu masuk dari ${m.fromTeam}: ${m.nama} (${m.days} hr)`;
+                                        return (
+                                          <span
+                                            key={m.id}
+                                            title={chipTip}
+                                            className={`inline-flex items-center px-1.5 py-0.25 rounded text-[9.5px] font-semibold border whitespace-nowrap tabular-nums max-w-[118px] truncate ${chipCls}`}
+                                          >
+                                            {m.isHome ? `${m.shortName} · ${m.days}` : `+${m.shortName} · ${m.days}`}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div className="text-[10px] font-medium text-muted-foreground leading-tight">
+                                      {pr.homeCount <= 1 ? 'Single' : 'Lengkap'}
+                                    </div>
+                                  )}
+
+                                  {bantuEntries.length > 0 && (
+                                    <div className="text-[9.5px] text-primary font-semibold whitespace-nowrap">
+                                      +{bantuEntries.reduce((s, x) => s + x[1], 0)} hr bantu
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
+                              );
+                            })()
                           ) : bantuEntries.length > 0 ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border bg-lightprimary text-primary border-primary/30 whitespace-nowrap">
                               BANTU ({bantuEntries.reduce((s, x) => s + x[1], 0)} hr)
@@ -931,7 +991,14 @@ const AnalisaTimPage = () => {
                             </button>
                           )}
                         </td>
-                        <td className="py-3 px-3 text-center">
+                        <td
+                          className="py-3 px-3 text-center"
+                          title={
+                            r.loadDenom > 0
+                              ? `${formatBobot(r.bobot)} bobot ÷ ${r.loadDenom} ${r.loadUnit === 'hadir' ? 'total kehadiran personel' : 'personel hadir'}`
+                              : undefined
+                          }
+                        >
                           {r.loadDenom > 0 ? (
                             <div>
                               <div
