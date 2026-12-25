@@ -44,26 +44,20 @@ const FullLayout: FC = () => {
     return () => window.clearTimeout(timer);
   }, [collapsed, isTeknisi]);
 
-  // Dedicated Mobile App Shell untuk role teknisi (100dvh flex-col agar dock tidak pernah
-  // terpotong di Android/iPhone dan tetap tampil saat membuka Account Setting)
+  // Layout mobile-first khusus role teknisi: native window scroll + Floating Dock via Portal
   if (isTeknisi) {
     return (
-      <div className="fixed inset-0 ta-mobile-shell w-full bg-background flex flex-col overflow-hidden">
+      <div className="min-h-screen w-full bg-background flex flex-col">
         <div key={`bar-${location.pathname}`} className="ta-route-progress" />
 
-        <div className="shrink-0">
-          <Header
-            onToggleSidebar={handleToggleSidebar}
-            mobileOpen={false}
-            onMobileOpenChange={setMobileOpen}
-          />
-        </div>
+        <Header
+          onToggleSidebar={handleToggleSidebar}
+          mobileOpen={false}
+          onMobileOpenChange={setMobileOpen}
+        />
 
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full">
-          <div
-            key={location.pathname}
-            className="max-w-xl mx-auto px-3.5 sm:px-5 pt-4 pb-5 ta-page-enter"
-          >
+        <main className="flex-1 w-full max-w-xl mx-auto px-3.5 sm:px-5 pt-4 pb-28">
+          <div key={location.pathname} className="ta-page-enter">
             <Outlet />
           </div>
         </main>

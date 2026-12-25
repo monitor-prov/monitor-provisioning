@@ -108,7 +108,7 @@ const Profile = () => {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="w-[320px] p-6 rounded-xl border border-border bg-card shadow-lg"
+        className="w-[min(320px,calc(100vw-24px))] p-5 sm:p-6 rounded-xl border border-border bg-card shadow-lg"
       >
         <h5 className="text-base font-semibold text-foreground mb-4">Profil Pengguna</h5>
 
