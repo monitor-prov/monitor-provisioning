@@ -567,8 +567,9 @@ const ActivationWizardSheet = ({
       <Sheet open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
         <SheetContent
           side="bottom"
-          onInteractOutside={(e) => { if (submitting) e.preventDefault(); }}
-          onEscapeKeyDown={(e) => { if (submitting) e.preventDefault(); }}
+          onPointerDownOutside={(e) => e.preventDefault()}
+          onInteractOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
           className="h-[94dvh] sm:h-[92vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >
           {/* Header */}

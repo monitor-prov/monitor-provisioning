@@ -87,6 +87,7 @@ export function MediaLightbox({
 
   return (
     <div
+      data-kawal-lightbox="true"
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau ${current.label}`}
@@ -160,7 +161,11 @@ export function MediaLightbox({
           <button
             type="button"
             aria-label="Tutup Lightbox"
-            onClick={onClose}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
             className="w-9 h-9 rounded-lg bg-white/15 hover:bg-error text-white flex items-center justify-center transition-colors"
           >
             <X className="h-4 w-4" />
