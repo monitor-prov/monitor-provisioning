@@ -73,10 +73,14 @@ async function extractValinsWithGemini(
   mimeType: string,
   apiKey: string,
 ): Promise<{ valins_id: string | null; onu_status: string | null; raw_text: string }> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const model = getEnv('GEMINI_OCR_MODEL') || 'gemini-3.5-flash-lite';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const prompt =
-    'Baca screenshot aplikasi Valins Apps ini. Ekstrak JSON murni tanpa markdown: ' +
-    '{"valins_id":"hanya angka setelah Valins ID atau null","onu_status":"ONLINE/OFFLINE atau null"}.';
+    'You are a strict OCR engine. Transcribe the exact text visible in this Valins Apps screenshot. ' +
+    'DO NOT guess or invent numbers. Return ONLY valid JSON with keys: ' +
+    '{"full_text":"exact verbatim text inside the Info popup","valins_id":"exact digits immediately after Valins ID: or null","onu_status":"ONLINE or OFFLINE or null"}.';
+
+  const cleanBase64 = base64.includes('base64,') ? base64.split('base64,').pop() || '' : base64;
 
   const resp = await fetch(url, {
     method: 'POST',
@@ -86,7 +90,7 @@ async function extractValinsWithGemini(
         {
           parts: [
             { text: prompt },
-            { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64 } },
+            { inline_data: { mime_type: mimeType || 'image/jpeg', data: cleanBase64 } },
           ],
         },
       ],
@@ -104,13 +108,20 @@ async function extractValinsWithGemini(
       unknown
     >;
   } catch {
-    const m = rawText.match(/valins[\s_]*id["']?\s*[:=]\s*["']?(\d{5,15})/i);
-    parsed = { valins_id: m ? m[1] : null };
+    parsed = { full_text: rawText };
   }
-  const rawId = parsed.valins_id ? String(parsed.valins_id).replace(/\D/g, '') : '';
+  const fullText = String(parsed.full_text || rawText || '');
+  const regexMatch = fullText.match(/valins\s*id\s*[:#-]?\s*(\d{4,20})/i);
+  const jsonId = parsed.valins_id ? String(parsed.valins_id).replace(/\D/g, '') : '';
+  const finalId = (regexMatch ? regexMatch[1] : '') || jsonId;
+  const onuMatch = fullText.match(/\b(ONLINE|OFFLINE)\b/i);
+  const onuStatus =
+    (onuMatch ? onuMatch[1].toUpperCase() : null) ||
+    (parsed.onu_status ? String(parsed.onu_status).trim().toUpperCase() : null);
+
   return {
-    valins_id: rawId || null,
-    onu_status: parsed.onu_status ? String(parsed.onu_status).trim().toUpperCase() : null,
+    valins_id: finalId || null,
+    onu_status: onuStatus,
     raw_text: rawText.slice(0, 600),
   };
 }
@@ -241,8 +252,8 @@ Deno.serve(async (req: Request) => {
   // 2. Jika tiket sedang menunggu Valins Akhir & teknisi membalas dengan FOTO -> OCR via Gemini
   const botToken = getEnv('TELEGRAM_BOT_TOKEN');
   const geminiKey = getEnv('GEMINI_API_KEY');
-  const gasUrl = getEnv('GAS_DRIVE_BRIDGE_URL');
-  const gasSecret = getEnv('GAS_DRIVE_BRIDGE_SECRET');
+  const gasUrl = getEnv('GAS_DRIVE_URL') || getEnv('GAS_DRIVE_BRIDGE_URL');
+  const gasSecret = getEnv('GAS_DRIVE_SECRET') || getEnv('GAS_DRIVE_BRIDGE_SECRET');
 
   if (
     hasPhoto &&
@@ -288,6 +299,7 @@ Deno.serve(async (req: Request) => {
                   ticket_no: ticketNo,
                   sc_normalized: scNormalized,
                 }),
+                redirect: 'follow',
               });
               const upJson = (await upResp.json().catch(() => ({}))) as Record<string, unknown>;
               if (upJson.ok && upJson.drive_file_id) {

@@ -1491,3 +1491,70 @@ export async function hdBypassValinsFinalWorkflow(params: {
 
   return { ticket: data as DispatchTicketRecord, telegramWarning };
 }
+
+
+export async function hdRejectValinsFinalWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  reason: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  const nowIso = new Date().toISOString();
+  const cleanReason = params.reason.trim() || 'Eviden Valins Akhir tidak sesuai';
+  const nextUnread = Array.from(
+    new Set([...(params.ticket.unread_for_roles || []).filter((r) => r !== 'helpdesk'), 'teknisi']),
+  );
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      valins_final_status: 'MISMATCH',
+      valins_final_verified_at: null,
+      unread_for_roles: nextUnread,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const msg = `❌ [Verifikasi HD/Admin] Eviden Valins Akhir DITOLAK oleh ${params.actorName} untuk ${params.ticket.ticket_no} / ${params.ticket.sc_normalized} (${cleanReason}). Mohon kirim ulang screenshot Valins Akhir yang sesuai.`;
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'VALINS_FINAL_REJECTED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim info penolakan ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'VALINS_FINAL_REJECTED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole,
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'VALINS_FINAL_REJECTED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}

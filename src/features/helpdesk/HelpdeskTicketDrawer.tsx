@@ -52,6 +52,7 @@ import {
   hdBypassValinsFinalWorkflow,
   hdMarkManualPsWorkflow,
   hdPickupTicketWorkflow,
+  hdRejectValinsFinalWorkflow,
   hdRequestValinsFinalWorkflow,
   sendHelpdeskChatReply,
   syncSystemPsForTicket,
@@ -102,6 +103,7 @@ const HelpdeskTicketDrawer = ({
   const [bypassValinsId, setBypassValinsId] = useState('');
   const [bypassNote, setBypassNote] = useState('');
   const [bypassBusy, setBypassBusy] = useState(false);
+  const [rejectBusy, setRejectBusy] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -224,6 +226,30 @@ const HelpdeskTicketDrawer = ({
       toast.error(err instanceof Error ? err.message : 'Gagal meminta Valins Akhir.');
     } finally {
       setReqValinsBusy(false);
+    }
+  };
+
+
+  const handleRejectValinsFinal = async () => {
+    if (!activeTk || rejectBusy) return;
+    setRejectBusy(true);
+    try {
+      const res = await hdRejectValinsFinalWorkflow({
+        ticket: activeTk,
+        reason: 'ID Valins pada screenshot tidak sesuai / perlu kirim ulang',
+        actorUserId: userId,
+        actorName,
+        actorRole: role,
+      });
+      upsertLocalTicket(res.ticket);
+      setDetail((prev) => (prev ? { ...prev, ticket: res.ticket } : prev));
+      if (res.telegramWarning) toast.warning(`Valins ditolak, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Valins Akhir ditolak & permintaan kirim ulang dikirim ke Teknisi.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menolak Valins Akhir.');
+    } finally {
+      setRejectBusy(false);
     }
   };
 
@@ -575,9 +601,24 @@ const HelpdeskTicketDrawer = ({
                     </div>
 
                     {valinsStatus === 'VERIFIED' && (
-                      <div className="text-[11px] text-successemphasis dark:text-success font-medium">
-                        OCR ID: <strong className="font-mono">{activeTk.valins_final_ocr_id}</strong>
-                        {activeTk.valins_final_ocr_status ? ` • ${activeTk.valins_final_ocr_status}` : ''}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[11px] text-successemphasis dark:text-success font-medium">
+                          ID Awal: <strong className="font-mono">{act?.id_valins || '-'}</strong> • OCR:{' '}
+                          <strong className="font-mono">{activeTk.valins_final_ocr_id}</strong>
+                          {activeTk.valins_final_ocr_status ? ` (${activeTk.valins_final_ocr_status})` : ''}
+                        </div>
+                        {canChatAndComplete && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={rejectBusy}
+                            onClick={() => void handleRejectValinsFinal()}
+                            className="h-7 px-2.5 text-[10.5px] font-semibold border-error/50 text-error hover:bg-lighterror"
+                          >
+                            {rejectBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Tolak / Minta Ulang'}
+                          </Button>
+                        )}
                       </div>
                     )}
                     {valinsStatus === 'MISMATCH' && (

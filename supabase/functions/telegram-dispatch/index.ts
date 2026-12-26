@@ -239,11 +239,14 @@ async function extractValinsWithGemini(
   mimeType: string,
   apiKey: string,
 ): Promise<GeminiValinsResult> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const model = getEnv('GEMINI_OCR_MODEL') || 'gemini-3.5-flash-lite';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const prompt =
-    'Baca screenshot aplikasi Valins Apps ini. Ekstrak field berikut dalam format JSON murni tanpa markdown: ' +
-    '{"valins_id":"hanya angka setelah Valins ID atau null","onu_status":"ONLINE/OFFLINE atau null","odp_summary":"nama ODP atau null","ont_rx_new":"nilai redaman ont_rx_new atau null"}. ' +
-    'Jika tidak terlihat jelas, isi null.';
+    'You are a strict OCR engine. Transcribe the exact text visible in this Valins Apps screenshot. ' +
+    'DO NOT guess or invent numbers. Return ONLY valid JSON with keys: ' +
+    '{"full_text":"exact verbatim text inside the Info popup","valins_id":"exact digits immediately after Valins ID: or null","onu_status":"ONLINE or OFFLINE or null","odp_summary":"text after Summary ODP: or null","ont_rx_new":"optical rx value or null"}.';
+
+  const cleanBase64 = base64.includes('base64,') ? base64.split('base64,').pop() || '' : base64;
 
   const resp = await fetch(url, {
     method: 'POST',
@@ -253,7 +256,7 @@ async function extractValinsWithGemini(
         {
           parts: [
             { text: prompt },
-            { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64 } },
+            { inline_data: { mime_type: mimeType || 'image/jpeg', data: cleanBase64 } },
           ],
         },
       ],
@@ -278,15 +281,22 @@ async function extractValinsWithGemini(
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
     parsed = JSON.parse(cleaned) as Record<string, unknown>;
   } catch {
-    // fallback regex jika bukan JSON murni
-    const m = rawText.match(/valins[\s_]*id["']?\s*[:=]\s*["']?(\d{5,15})/i);
-    parsed = { valins_id: m ? m[1] : null };
+    parsed = { full_text: rawText };
   }
 
-  const rawId = parsed.valins_id ? String(parsed.valins_id).replace(/\D/g, '') : '';
+  const fullText = String(parsed.full_text || rawText || '');
+  const regexMatch = fullText.match(/valins\s*id\s*[:#-]?\s*(\d{4,20})/i);
+  const jsonId = parsed.valins_id ? String(parsed.valins_id).replace(/\D/g, '') : '';
+  const finalId = (regexMatch ? regexMatch[1] : '') || jsonId;
+
+  const onuMatch = fullText.match(/\b(ONLINE|OFFLINE)\b/i);
+  const onuStatus =
+    (onuMatch ? onuMatch[1].toUpperCase() : null) ||
+    (parsed.onu_status ? String(parsed.onu_status).trim().toUpperCase() : null);
+
   return {
-    valins_id: rawId || null,
-    onu_status: parsed.onu_status ? String(parsed.onu_status).trim().toUpperCase() : null,
+    valins_id: finalId || null,
+    onu_status: onuStatus,
     odp_summary: parsed.odp_summary ? String(parsed.odp_summary).trim() : null,
     ont_rx_new: parsed.ont_rx_new ? String(parsed.ont_rx_new).trim() : null,
     raw_text: rawText.slice(0, 600),
@@ -806,15 +816,28 @@ Deno.serve(async (req: Request) => {
       // 1. Upload eviden Valins Akhir ke Google Drive (jika bridge dikonfigurasi)
       let driveData: Record<string, unknown> | null = null;
       if (gasUrl && gasSecret) {
-        const upRes = await callGasDriveBridge(gasUrl, gasSecret, {
-          action: 'upload',
-          base64,
-          mime_type: mimeType,
-          file_name: fileName,
-          service_area: String(ticket.service_area || 'UMUM'),
-          ticket_no: String(ticket.ticket_no || ticketId),
-          sc_normalized: String(ticket.sc_normalized || ''),
+        const upResp = await fetch(gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'upload',
+            secret: gasSecret,
+            base64,
+            mime_type: mimeType,
+            file_name: fileName,
+            service_area: String(ticket.service_area || 'UMUM'),
+            ticket_no: String(ticket.ticket_no || ticketId),
+            sc_normalized: String(ticket.sc_normalized || ''),
+          }),
+          redirect: 'follow',
         });
+        const upRes = (await upResp.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!upResp.ok || upRes.ok !== true) {
+          return jsonResp(
+            { error: `Upload Drive Valins Akhir gagal: ${String(upRes.error || `HTTP ${upResp.status}`)}` },
+            500,
+          );
+        }
         driveData = upRes;
 
         await sbAdmin.from('ticket_evidences').insert({
