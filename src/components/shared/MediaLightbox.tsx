@@ -87,12 +87,16 @@ export function MediaLightbox({
 
   return (
     <div
-      data-kawal-lightbox="true"
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau ${current.label}`}
       className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex flex-col select-none"
-      onClick={onClose}
+      onPointerDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       {/* Top Bar */}
       <div
@@ -161,7 +165,6 @@ export function MediaLightbox({
           <button
             type="button"
             aria-label="Tutup Lightbox"
-            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
               onClose();

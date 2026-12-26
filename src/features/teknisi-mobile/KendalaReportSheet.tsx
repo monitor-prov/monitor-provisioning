@@ -254,11 +254,17 @@ const KendalaReportSheet = ({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && (submitting || lightboxIdx !== null)) return;
+          onOpenChange(next);
+        }}
+      >
         <SheetContent
           side="bottom"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
+          onInteractOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
           onEscapeKeyDown={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
           className="h-[90dvh] sm:h-[88vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >

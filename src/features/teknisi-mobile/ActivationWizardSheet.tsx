@@ -246,13 +246,20 @@ const ActivationWizardSheet = ({
   // Guard tombol Back HP/browser agar tidak keluar halaman atau memutus upload eviden
   const stepRef = useRef(step);
   const submittingRef = useRef(submitting);
+  const lightboxOpenRef = useRef(lightboxIdx !== null);
   stepRef.current = step;
   submittingRef.current = submitting;
+  lightboxOpenRef.current = lightboxIdx !== null;
 
   useEffect(() => {
     if (!open) return;
     window.history.pushState({ kawalSheet: 'activation' }, '');
     const onPopState = () => {
+      if (lightboxOpenRef.current) {
+        window.history.pushState({ kawalSheet: 'activation' }, '');
+        setLightboxIdx(null);
+        return;
+      }
       if (submittingRef.current) {
         window.history.pushState({ kawalSheet: 'activation' }, '');
         toast.info('Sedang mengunggah eviden, mohon tunggu sampai selesai...');
@@ -564,11 +571,17 @@ const ActivationWizardSheet = ({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
+      <Sheet
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && (submitting || lightboxIdx !== null)) return;
+          onOpenChange(next);
+        }}
+      >
         <SheetContent
           side="bottom"
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
+          onPointerDownOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
+          onInteractOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
           onEscapeKeyDown={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
           className="h-[94dvh] sm:h-[92vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >
