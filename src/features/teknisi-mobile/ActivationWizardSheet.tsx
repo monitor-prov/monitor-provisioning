@@ -1157,16 +1157,7 @@ const ActivationWizardSheet = ({
               </>
             )}
 
-            {/* Live Upload Progress Bar */}
-            {submitting && (
-              <div className="rounded-xl bg-lightprimary/70 border border-primary/30 p-3.5 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-primary">
-                  <span className="truncate">{progressLabel || 'Memproses...'}</span>
-                  <span className="font-mono tabular-nums">{progressPct}%</span>
-                </div>
-                <Progress value={progressPct} className="h-2" />
-              </div>
-            )}
+
           </div>
 
           {/* Sticky Footer */}
@@ -1225,6 +1216,25 @@ const ActivationWizardSheet = ({
               </>
             )}
           </div>
+          {/* Center Upload Progress Overlay */}
+          {submitting && (
+            <div className="absolute inset-0 z-50 bg-background/85 backdrop-blur-sm flex items-center justify-center p-6 rounded-t-2xl">
+              <div className="w-full max-w-xs rounded-2xl bg-card border border-border shadow-xl p-5 space-y-3 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
+                <div className="space-y-1">
+                  <div className="text-sm font-bold text-foreground">Mengirim Permintaan Aktivasi</div>
+                  <div className="text-xs text-muted-foreground">
+                    {progressLabel || 'Memproses...'}
+                  </div>
+                </div>
+                <Progress value={progressPct} className="h-2.5" />
+                <div className="text-xs font-mono font-bold text-primary tabular-nums">
+                  {progressPct}%
+                </div>
+              </div>
+            </div>
+          )}
+
         </SheetContent>
       </Sheet>
 

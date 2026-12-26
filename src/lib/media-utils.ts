@@ -1,6 +1,6 @@
 export const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB (aman untuk Telegram & jaringan 4G lapangan)
-export const MAX_IMAGE_DIMENSION = 1280;
-export const DEFAULT_IMAGE_QUALITY = 0.76;
+export const MAX_IMAGE_DIMENSION = 1024;
+export const DEFAULT_IMAGE_QUALITY = 0.70;
 
 export interface CompressedMediaResult {
   base64: string;

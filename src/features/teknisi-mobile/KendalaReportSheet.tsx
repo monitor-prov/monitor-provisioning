@@ -439,15 +439,7 @@ const KendalaReportSheet = ({
               )}
             </div>
 
-            {submitting && (
-              <div className="rounded-xl bg-lightwarning/70 border border-warning/35 p-3.5 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-warningemphasis dark:text-warning">
-                  <span className="truncate">{progressLabel || 'Mengirim laporan...'}</span>
-                  <span className="font-mono tabular-nums">{progressPct}%</span>
-                </div>
-                <Progress value={progressPct} className="h-2" />
-              </div>
-            )}
+
           </div>
 
           <div className="px-4 sm:px-6 py-3.5 border-t border-border bg-card shrink-0 flex items-center justify-between gap-2.5">
@@ -474,6 +466,25 @@ const KendalaReportSheet = ({
               <span>{submitting ? 'Mengirim...' : 'Submit Kendala'}</span>
             </Button>
           </div>
+          {/* Center Upload Progress Overlay */}
+          {submitting && (
+            <div className="absolute inset-0 z-50 bg-background/85 backdrop-blur-sm flex items-center justify-center p-6 rounded-t-2xl">
+              <div className="w-full max-w-xs rounded-2xl bg-card border border-border shadow-xl p-5 space-y-3 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-warning mx-auto" />
+                <div className="space-y-1">
+                  <div className="text-sm font-bold text-foreground">Mengirim Laporan Kendala</div>
+                  <div className="text-xs text-muted-foreground">
+                    {progressLabel || 'Memproses...'}
+                  </div>
+                </div>
+                <Progress value={progressPct} className="h-2.5" />
+                <div className="text-xs font-mono font-bold text-warningemphasis dark:text-warning tabular-nums">
+                  {progressPct}%
+                </div>
+              </div>
+            </div>
+          )}
+
         </SheetContent>
       </Sheet>
 

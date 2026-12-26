@@ -297,36 +297,66 @@ export async function submitActivationWorkflow(input: ActivationSubmitInput): Pr
     file_size_bytes: number;
   }[] = [];
 
-  for (let i = 0; i < photos.length; i++) {
-    const item = photos[i];
-    const pct = 10 + Math.round(((i + 1) / Math.max(1, photos.length)) * 58);
-    onProgress?.(`Mengunggah ${item.label} (${i + 1}/${photos.length}) ke Drive...`, pct);
+  if (photos.length > 0) {
+    let doneCount = 0;
+    const totalPhotos = photos.length;
+    const orderedResults = new Array<{
+      key: string;
+      label: string;
+      drv: Awaited<ReturnType<typeof uploadEvidenceToDrive>>;
+    }>(totalPhotos);
 
-    const drv = await uploadEvidenceToDrive({
-      base64: item.media.base64,
-      mimeType: item.media.mimeType,
-      fileName: `${String(i + 1).padStart(2, '0')}_${item.key}_${sc}.jpg`,
-      serviceArea: sa,
-      ticketNo,
-      scNormalized: sc,
-    });
+    const uploadOne = async (idx: number) => {
+      const item = photos[idx];
+      const drv = await uploadEvidenceToDrive({
+        base64: item.media.base64,
+        mimeType: item.media.mimeType,
+        fileName: `${String(idx + 1).padStart(2, '0')}_${item.key}_${sc}.jpg`,
+        serviceArea: sa,
+        ticketNo,
+        scNormalized: sc,
+      });
+      orderedResults[idx] = { key: item.key, label: item.label, drv };
+      doneCount += 1;
+      const pct = 10 + Math.round((doneCount / totalPhotos) * 58);
+      onProgress?.(`Mengunggah eviden (${doneCount}/${totalPhotos})...`, pct);
+    };
 
-    uploadedKeys.add(item.key);
-    uploadedForTelegram.push({
-      drive_file_id: drv.drive_file_id,
-      media_type: 'image',
-      evidence_label: item.label,
+    // Foto #1 diunggah lebih dulu agar folder periode/SA/tiket terbentuk tanpa duplikat
+    onProgress?.(`Mengunggah eviden (0/${totalPhotos})...`, 10);
+    await uploadOne(0);
+
+    // Sisa foto diunggah paralel 3 sekaligus (~3x lebih cepat)
+    const CONCURRENCY = 3;
+    let cursor = 1;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, Math.max(0, totalPhotos - 1)) }, async () => {
+      while (cursor < totalPhotos) {
+        const idx = cursor;
+        cursor += 1;
+        await uploadOne(idx);
+      }
     });
-    uploadedEvidencePayloads.push({
-      evidence_key: item.key,
-      evidence_label: item.label,
-      media_type: 'image',
-      drive_file_id: drv.drive_file_id,
-      drive_url: drv.drive_url,
-      preview_url: drv.preview_url,
-      mime_type: drv.mime_type,
-      file_size_bytes: drv.size_bytes,
-    });
+    await Promise.all(workers);
+
+    for (const res of orderedResults) {
+      if (!res) continue;
+      uploadedKeys.add(res.key);
+      uploadedForTelegram.push({
+        drive_file_id: res.drv.drive_file_id,
+        media_type: 'image',
+        evidence_label: res.label,
+      });
+      uploadedEvidencePayloads.push({
+        evidence_key: res.key,
+        evidence_label: res.label,
+        media_type: 'image',
+        drive_file_id: res.drv.drive_file_id,
+        drive_url: res.drv.drive_url,
+        preview_url: res.drv.preview_url,
+        mime_type: res.drv.mime_type,
+        file_size_bytes: res.drv.size_bytes,
+      });
+    }
   }
 
   // LANGKAH 2: Setelah seluruh eviden sukses di Drive, baru simpan tiket ke REQ_AKTIVASI
@@ -580,35 +610,64 @@ export async function submitKendalaWorkflow(input: KendalaSubmitInput): Promise<
     file_size_bytes: number;
   }[] = [];
 
-  for (let i = 0; i < mediaFiles.length; i++) {
-    const item = mediaFiles[i];
-    const pct = 10 + Math.round(((i + 1) / Math.max(1, mediaFiles.length)) * 58);
-    onProgress?.(`Mengunggah eviden ${i + 1}/${mediaFiles.length} ke Drive...`, pct);
+  if (mediaFiles.length > 0) {
+    let doneCount = 0;
+    const totalMedia = mediaFiles.length;
+    const orderedResults = new Array<{
+      idx: number;
+      label: string;
+      mediaType: 'image' | 'video';
+      drv: Awaited<ReturnType<typeof uploadEvidenceToDrive>>;
+    }>(totalMedia);
 
-    const drv = await uploadEvidenceToDrive({
-      base64: item.media.base64,
-      mimeType: item.media.mimeType,
-      fileName: `kendala_${String(i + 1).padStart(2, '0')}_${sc}_${item.media.fileName}`,
-      serviceArea: sa,
-      ticketNo,
-      scNormalized: sc,
-    });
+    const uploadOne = async (idx: number) => {
+      const item = mediaFiles[idx];
+      const drv = await uploadEvidenceToDrive({
+        base64: item.media.base64,
+        mimeType: item.media.mimeType,
+        fileName: `kendala_${String(idx + 1).padStart(2, '0')}_${sc}_${item.media.fileName}`,
+        serviceArea: sa,
+        ticketNo,
+        scNormalized: sc,
+      });
+      orderedResults[idx] = { idx, label: item.label, mediaType: item.media.mediaType, drv };
+      doneCount += 1;
+      const pct = 10 + Math.round((doneCount / totalMedia) * 58);
+      onProgress?.(`Mengunggah eviden (${doneCount}/${totalMedia})...`, pct);
+    };
 
-    uploadedForTelegram.push({
-      drive_file_id: drv.drive_file_id,
-      media_type: item.media.mediaType,
-      evidence_label: item.label,
+    onProgress?.(`Mengunggah eviden (0/${totalMedia})...`, 10);
+    await uploadOne(0);
+
+    const CONCURRENCY = 3;
+    let cursor = 1;
+    const workers = Array.from({ length: Math.min(CONCURRENCY, Math.max(0, totalMedia - 1)) }, async () => {
+      while (cursor < totalMedia) {
+        const idx = cursor;
+        cursor += 1;
+        await uploadOne(idx);
+      }
     });
-    uploadedEvidencePayloads.push({
-      evidence_key: `kendala_${i + 1}`,
-      evidence_label: item.label,
-      media_type: item.media.mediaType,
-      drive_file_id: drv.drive_file_id,
-      drive_url: drv.drive_url,
-      preview_url: drv.preview_url,
-      mime_type: drv.mime_type,
-      file_size_bytes: drv.size_bytes,
-    });
+    await Promise.all(workers);
+
+    for (const res of orderedResults) {
+      if (!res) continue;
+      uploadedForTelegram.push({
+        drive_file_id: res.drv.drive_file_id,
+        media_type: res.mediaType,
+        evidence_label: res.label,
+      });
+      uploadedEvidencePayloads.push({
+        evidence_key: `kendala_${res.idx + 1}`,
+        evidence_label: res.label,
+        media_type: res.mediaType,
+        drive_file_id: res.drv.drive_file_id,
+        drive_url: res.drv.drive_url,
+        preview_url: res.drv.preview_url,
+        mime_type: res.drv.mime_type,
+        file_size_bytes: res.drv.size_bytes,
+      });
+    }
   }
 
   // LANGKAH 2: Setelah eviden aman di Drive, baru simpan tiket kendala ke KENDALA_REVIEW_SA
