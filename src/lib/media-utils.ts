@@ -1,4 +1,4 @@
-export const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB (aman untuk Telegram & jaringan 4G lapangan)
+export const MAX_VIDEO_BYTES = 15 * 1024 * 1024; // 15 MB (aman untuk Base64 Edge Function, Drive & Telegram)
 export const MAX_IMAGE_DIMENSION = 1024;
 export const DEFAULT_IMAGE_QUALITY = 0.70;
 
@@ -128,7 +128,7 @@ export async function prepareVideoForUpload(
   }
   if (file.size > MAX_VIDEO_BYTES) {
     throw new Error(
-      `Ukuran video (${formatBytes(file.size)}) melebihi batas 30 MB. Rekam lebih singkat agar lancar dikirim.`,
+      `Ukuran video (${formatBytes(file.size)}) melebihi batas 15 MB. Rekam lebih singkat agar lancar dikirim.`,
     );
   }
   const dataUrl = await fileToDataUrl(file);

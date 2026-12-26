@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Camera, Film, Loader2, Send, Trash2, X } from 'lucide-react';
+import { Camera, Film, Loader2, Send, Trash2, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from 'src/components/ui/sheet';
 import { Button } from 'src/components/ui/button';
@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from 'src/components/ui/select';
 import { MediaLightbox, type LightboxMediaItem } from 'src/components/shared/MediaLightbox';
+import { RouteVideoRecorderModal } from 'src/components/shared/RouteVideoRecorderModal';
 import { getKendalaCategory, KENDALA_GROUPS } from 'src/lib/kawal-logic';
 import {
   compressImageForUpload,
@@ -76,6 +77,7 @@ const KendalaReportSheet = ({
   const [mediaList, setMediaList] = useState<PendingMediaItem[]>([]);
   const [processingMedia, setProcessingMedia] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [recorderOpen, setRecorderOpen] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [progressLabel, setProgressLabel] = useState('');
@@ -156,6 +158,31 @@ const KendalaReportSheet = ({
       setMediaList((prev) => [...prev, ...added]);
     }
     setProcessingMedia(false);
+  };
+
+  const handleRecordedRouteVideo = async (file: File) => {
+    if (mediaList.length >= MAX_KENDALA_MEDIA) {
+      toast.warning(`Maksimal ${MAX_KENDALA_MEDIA} file foto/video per laporan kendala.`);
+      return;
+    }
+    setProcessingMedia(true);
+    try {
+      const idxNum = mediaList.length + 1;
+      const vid = await prepareVideoForUpload(file, `video_rute_${idxNum}`);
+      setMediaList((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          label: `Video Rute #${idxNum}`,
+          media: vid,
+        },
+      ]);
+      toast.success(`Video rute (${formatBytes(vid.sizeBytes)}) siap diunggah.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal memproses video rekaman.');
+    } finally {
+      setProcessingMedia(false);
+    }
   };
 
   const handleRemoveMedia = (id: string) => {
@@ -257,15 +284,15 @@ const KendalaReportSheet = ({
       <Sheet
         open={open}
         onOpenChange={(next) => {
-          if (!next && (submitting || lightboxIdx !== null)) return;
+          if (!next && (submitting || lightboxIdx !== null || recorderOpen)) return;
           onOpenChange(next);
         }}
       >
         <SheetContent
           side="bottom"
-          onPointerDownOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
-          onInteractOutside={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
-          onEscapeKeyDown={(e) => { if (submitting || lightboxIdx !== null) e.preventDefault(); }}
+          onPointerDownOutside={(e) => { if (submitting || lightboxIdx !== null || recorderOpen) e.preventDefault(); }}
+          onInteractOutside={(e) => { if (submitting || lightboxIdx !== null || recorderOpen) e.preventDefault(); }}
+          onEscapeKeyDown={(e) => { if (submitting || lightboxIdx !== null || recorderOpen) e.preventDefault(); }}
           className="h-[90dvh] sm:h-[88vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >
           <SheetHeader className="px-4 sm:px-6 py-3.5 border-b border-border shrink-0 text-left">
@@ -366,8 +393,19 @@ const KendalaReportSheet = ({
                   Eviden Foto / Video <span className="text-error">*</span> ({mediaList.length}/
                   {MAX_KENDALA_MEDIA})
                 </Label>
-                <span className="text-[10.5px] text-muted-foreground">Video maks 30 MB</span>
+                <span className="text-[10.5px] text-muted-foreground">Galeri maks 15 MB • Rekam 3 mnt</span>
               </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                disabled={processingMedia || submitting || mediaList.length >= MAX_KENDALA_MEDIA}
+                onClick={() => setRecorderOpen(true)}
+                className="w-full h-10 text-xs font-semibold gap-2 border-primary/45 text-primary hover:bg-lightprimary"
+              >
+                <Video className="h-4 w-4" />
+                <span>Rekam Video Rute (480p • Maks 3 Menit)</span>
+              </Button>
 
               <label className="w-full py-5 px-4 rounded-xl border-2 border-dashed border-border hover:border-primary bg-muted/35 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-muted-foreground hover:text-primary transition-colors">
                 {processingMedia ? (
@@ -493,6 +531,12 @@ const KendalaReportSheet = ({
         open={lightboxIdx !== null}
         initialIndex={lightboxIdx ?? 0}
         onClose={() => setLightboxIdx(null)}
+      />
+
+      <RouteVideoRecorderModal
+        open={recorderOpen}
+        onClose={() => setRecorderOpen(false)}
+        onRecorded={(file) => void handleRecordedRouteVideo(file)}
       />
     </>
   );
