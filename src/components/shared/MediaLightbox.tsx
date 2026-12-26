@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -85,12 +86,14 @@ export function MediaLightbox({
   const externalUrl =
     current.driveUrl || (current.driveFileId ? getDriveViewUrl(current.driveFileId) : '');
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Pratinjau ${current.label}`}
-      className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex flex-col select-none"
+      className="fixed inset-0 z-[100] pointer-events-auto bg-black/90 backdrop-blur-sm flex flex-col select-none"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
@@ -269,7 +272,8 @@ export function MediaLightbox({
           })}
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
