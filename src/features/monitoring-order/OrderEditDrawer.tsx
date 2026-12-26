@@ -98,7 +98,7 @@ export function WoStatusPill({ rawStatus }: { rawStatus: string }) {
 
 const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) => {
   const { teams, teknisi, todayRoster, lookups, markLocalWrite, patchLocalOrder, loadOrderDetailOnDemand } = useKawalData();
-  const { session, isAdmin, isHelpdesk, isServiceArea, userServiceArea } = useAuth();
+  const { session, profile, role, isAdmin, isHelpdesk, isServiceArea, isOc3, isTif, isTsel, userServiceArea } = useAuth();
   const navigate = useNavigate();
 
   const [statusManual, setStatusManual] = useState('');
@@ -119,6 +119,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
     if (isServiceArea) return getOrderSA(order) === userServiceArea;
     return false;
   }, [order, isAdmin, isServiceArea, userServiceArea]);
+  const canEditAdminOnly = canEdit && isAdmin;
 
   const scopedTeams = useMemo(
     () =>
@@ -275,20 +276,31 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
       psDateManualIso = isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
     }
 
-    const payload = {
-      status_manual: statusManual || null,
-      ps_date_manual: psDateManualIso,
-      crm_order_type_manual: crmType || null,
-      odp_manual: odp.trim() || null,
-      tim_id: timId || null,
-      tim_nama: timObj ? timObj.nama_tim : null,
-      teknisi_id: tekId || null,
-      teknisi_nama: tekObj ? tekObj.nama : null,
-      kendala_kategori: kendalaKat,
-      kendala_sub: kendalaSub || null,
-      keterangan_manual: keterangan.trim() || null,
-      detail_kendala_manual: detailKendala.trim() || null,
-    };
+    const payload = isAdmin
+      ? {
+          status_manual: statusManual || null,
+          ps_date_manual: psDateManualIso,
+          crm_order_type_manual: crmType || null,
+          odp_manual: odp.trim() || null,
+          tim_id: timId || null,
+          tim_nama: timObj ? timObj.nama_tim : null,
+          teknisi_id: tekId || null,
+          teknisi_nama: tekObj ? tekObj.nama : null,
+          kendala_kategori: kendalaKat,
+          kendala_sub: kendalaSub || null,
+          keterangan_manual: keterangan.trim() || null,
+          detail_kendala_manual: detailKendala.trim() || null,
+          updated_by_name: profile?.full_name || 'Admin',
+          updated_by_role: role,
+        }
+      : {
+          tim_id: timId || null,
+          tim_nama: timObj ? timObj.nama_tim : null,
+          teknisi_id: tekId || null,
+          teknisi_nama: tekObj ? tekObj.nama : null,
+          updated_by_name: profile?.full_name || 'Service Area',
+          updated_by_role: role,
+        };
 
     const nextEffCrm = payload.crm_order_type_manual || order.crm_order_type || '';
     const mergedOrder: OrderRecord = {
@@ -373,6 +385,16 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                   <span className="font-semibold text-foreground">Status File: </span>
                   <span className="text-muted-foreground">
                     {sysInfo.status} ({sysInfo.source})
+                  </span>
+                </div>
+              )}
+              {order.updated_by_name && (
+                <div>
+                  <span className="font-semibold text-foreground">Update Terakhir: </span>
+                  <span className="text-muted-foreground">
+                    {order.updated_by_name}
+                    {order.updated_by_role ? ` (${order.updated_by_role.toUpperCase()})` : ''}
+                    {order.updated_at ? ` • ${fmtShortDate(order.updated_at)}` : ''}
                   </span>
                 </div>
               )}
@@ -563,6 +585,22 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                     </Button>
                   )}
 
+                {(isAdmin || isServiceArea || isOc3 || isTif || isTsel) &&
+                  ticketDetail.ticket.ticket_type === 'KENDALA' && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        onOpenChange(false);
+                        navigate(`/eskalasi?ticket=${encodeURIComponent(ticketDetail.ticket.id)}`);
+                      }}
+                      className="w-full h-8 text-[11px] font-semibold border-warning/50 text-warningemphasis dark:text-warning hover:bg-lightwarning"
+                    >
+                      Buka Review Kendala / Eskalasi →
+                    </Button>
+                  )}
+
                 {ticketDetail.evidences.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
@@ -591,7 +629,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                 <Select
                   value={statusManual || '__SYSTEM__'}
                   onValueChange={handleStatusChange}
-                  disabled={!canEdit}
+                  disabled={!canEditAdminOnly}
                 >
                   <SelectTrigger className="w-full h-10 text-xs">
                     <SelectValue placeholder="Ikuti Sistem" />
@@ -621,7 +659,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                   <Input
                     id="psDateManual"
                     type="datetime-local"
-                    disabled={!canEdit}
+                    disabled={!canEditAdminOnly}
                     value={psDateManualLocal}
                     onChange={(e) => setPsDateManualLocal(e.target.value)}
                     className="h-10 text-xs"
@@ -636,7 +674,7 @@ const OrderEditDrawer = ({ order, open, onOpenChange }: OrderEditDrawerProps) =>
                   value={crmType}
                   onChange={setCrmType}
                   placeholder="Pilih Order Type"
-                  disabled={!canEdit}
+                  disabled={!canEditAdminOnly}
                 />
               </div>
 

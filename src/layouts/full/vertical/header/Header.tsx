@@ -37,6 +37,10 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     role,
     isAdmin,
     isHelpdesk,
+    isServiceArea,
+    isOc3,
+    isTif,
+    isTsel,
     isTeknisi,
     canViewMonitoring,
     canViewAnalisaTim,
@@ -44,7 +48,7 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     canViewTimRoster,
     userServiceArea,
   } = useAuth();
-  const { orders, unreadTickets, hdPendingCount, markTicketRead } = useKawalData();
+  const { orders, unreadTickets, hdPendingCount, eskalasiPendingCount, markTicketRead } = useKawalData();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -65,6 +69,9 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     if (isAdmin || isHelpdesk) {
       links.push({ label: 'Inbox HD', to: '/helpdesk', badge: hdPendingCount });
     }
+    if (isAdmin || isServiceArea || isOc3 || isTif || isTsel) {
+      links.push({ label: 'Kendala', to: '/eskalasi', badge: eskalasiPendingCount });
+    }
     if (canViewAnalisaTim) links.push({ label: 'Analisa Tim', to: '/analisa-tim' });
     if (canViewAnalytics) links.push({ label: 'Analytics', to: '/analytics' });
     if (canViewTimRoster) links.push({ label: 'Tim & Roster', to: '/tim-roster' });
@@ -74,6 +81,11 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
     isAdmin,
     isHelpdesk,
     hdPendingCount,
+    eskalasiPendingCount,
+    isServiceArea,
+    isOc3,
+    isTif,
+    isTsel,
     canViewAnalisaTim,
     canViewAnalytics,
     canViewTimRoster,
@@ -134,6 +146,11 @@ const Header = ({ onToggleSidebar, mobileOpen, onMobileOpenChange }: HeaderProps
 
     if ((isHelpdesk || isAdmin) && isActFlow) {
       navigate(`/helpdesk?ticket=${encodeURIComponent(tk.id)}`);
+      return;
+    }
+
+    if ((isAdmin || isServiceArea || isOc3 || isTif || isTsel) && !isActFlow) {
+      navigate(`/eskalasi?ticket=${encodeURIComponent(tk.id)}`);
       return;
     }
 

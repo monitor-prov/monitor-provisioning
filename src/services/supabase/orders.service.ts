@@ -15,6 +15,8 @@ export interface ManualOrderUpdatePayload {
   kendala_sub?: string | null;
   keterangan_manual?: string | null;
   detail_kendala_manual?: string | null;
+  updated_by_name?: string | null;
+  updated_by_role?: string | null;
 }
 
 export async function syncOrderTimHistory(

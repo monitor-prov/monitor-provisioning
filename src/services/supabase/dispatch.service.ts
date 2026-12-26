@@ -1099,3 +1099,195 @@ export function formatActivationParamsCopyText(
 
   return lines.join('\n');
 }
+
+
+// ============================================================================
+// FASE 5: REVIEW KENDALA BERTINGKAT (SA -> OC3/TIF -> TSEL & CANCLWORK)
+// ============================================================================
+
+export type SaKendalaDecision = 'RETURN_TECH' | 'ESCALATE_OC3_TIF' | 'ESCALATE_TSEL_CUST_IZIN';
+
+export async function saReviewKendalaWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  decision: SaKendalaDecision;
+  note: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<DispatchTicketRecord> {
+  const nowIso = new Date().toISOString();
+  const cleanNote = params.note.trim();
+
+  let nextStage: DispatchTicketRecord['workflow_stage'];
+  let unreadRoles: string[];
+  let actionType: string;
+
+  if (params.decision === 'RETURN_TECH') {
+    nextStage = 'RETURNED_TO_TECH';
+    unreadRoles = ['teknisi'];
+    actionType = 'SA_RETURN_TECH';
+  } else if (params.decision === 'ESCALATE_TSEL_CUST_IZIN') {
+    nextStage = 'ESCALATED_TSEL_CUST_IZIN';
+    unreadRoles = ['tsel', 'admin'];
+    actionType = 'SA_ESCALATE_TSEL';
+  } else {
+    nextStage = 'ESCALATED_OC3_TIF';
+    unreadRoles = ['oc3', 'tif', 'admin'];
+    actionType = 'SA_APPROVE_OC3_TIF';
+  }
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      workflow_stage: nextStage,
+      sa_reviewed_by: params.actorUserId,
+      sa_reviewed_by_name: params.actorName,
+      sa_reviewed_at: nowIso,
+      sa_review_note: cleanNote || null,
+      unread_for_roles: unreadRoles,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  await sbClient.from('ticket_logs').insert({
+    ticket_id: params.ticket.id,
+    sc_normalized: params.ticket.sc_normalized,
+    action_type: actionType,
+    from_stage: params.ticket.workflow_stage,
+    to_stage: nextStage,
+    actor_user_id: params.actorUserId,
+    actor_name: params.actorName,
+    actor_role: params.actorRole,
+    source_channel: 'WEB',
+    message: cleanNote || actionType,
+  });
+
+  return data as DispatchTicketRecord;
+}
+
+export type Oc3TifDecision = 'RETURN_SA' | 'ESCALATE_TSEL_JT' | 'ESCALATE_TSEL_CANCEL';
+
+export async function oc3TifReviewWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  decision: Oc3TifDecision;
+  jtType?: 'PT2' | 'PT3' | 'PT4' | null;
+  note: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<DispatchTicketRecord> {
+  const nowIso = new Date().toISOString();
+  const cleanNote = params.note.trim();
+
+  let nextStage: DispatchTicketRecord['workflow_stage'];
+  let unreadRoles: string[];
+  let actionType: string;
+
+  if (params.decision === 'RETURN_SA') {
+    nextStage = 'RETURNED_TO_SA';
+    unreadRoles = ['service_area', 'admin'];
+    actionType = 'OC3_TIF_RETURN_SA';
+  } else if (params.decision === 'ESCALATE_TSEL_JT') {
+    nextStage = 'ESCALATED_TSEL_JT';
+    unreadRoles = ['tsel', 'admin'];
+    actionType = `OC3_TIF_JT_${params.jtType || 'PT2'}`;
+  } else {
+    nextStage = 'ESCALATED_TSEL_CANCEL';
+    unreadRoles = ['tsel', 'admin'];
+    actionType = 'OC3_TIF_NO_SOLUTION';
+  }
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      workflow_stage: nextStage,
+      jt_type: params.decision === 'ESCALATE_TSEL_JT' ? (params.jtType || 'PT2') : null,
+      oc3_tif_reviewed_by: params.actorUserId,
+      oc3_tif_reviewed_by_name: params.actorName,
+      oc3_tif_reviewed_role: params.actorRole,
+      oc3_tif_reviewed_at: nowIso,
+      oc3_tif_note: cleanNote || null,
+      unread_for_roles: unreadRoles,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  await sbClient.from('ticket_logs').insert({
+    ticket_id: params.ticket.id,
+    sc_normalized: params.ticket.sc_normalized,
+    action_type: actionType,
+    from_stage: params.ticket.workflow_stage,
+    to_stage: nextStage,
+    actor_user_id: params.actorUserId,
+    actor_name: params.actorName,
+    actor_role: params.actorRole,
+    source_channel: 'WEB',
+    message: cleanNote || actionType,
+    metadata: params.jtType ? { jt_type: params.jtType } : {},
+  });
+
+  return data as DispatchTicketRecord;
+}
+
+export type TselDecision = 'RETURN_SA' | 'CANCLWORK';
+
+export async function tselReviewWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  decision: TselDecision;
+  note: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<DispatchTicketRecord> {
+  const nowIso = new Date().toISOString();
+  const cleanNote = params.note.trim();
+
+  const nextStage: DispatchTicketRecord['workflow_stage'] =
+    params.decision === 'RETURN_SA' ? 'RETURNED_TO_SA' : 'CANCLWORK_RECOMMENDED';
+  const unreadRoles = params.decision === 'RETURN_SA' ? ['service_area', 'admin'] : ['service_area'];
+  const actionType = params.decision === 'RETURN_SA' ? 'TSEL_RETURN_SA' : 'TSEL_CANCLWORK';
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      workflow_stage: nextStage,
+      tsel_reviewed_by: params.actorUserId,
+      tsel_reviewed_by_name: params.actorName,
+      tsel_reviewed_at: nowIso,
+      tsel_decision: params.decision,
+      tsel_note: cleanNote || null,
+      unread_for_roles: unreadRoles,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  await sbClient.from('ticket_logs').insert({
+    ticket_id: params.ticket.id,
+    sc_normalized: params.ticket.sc_normalized,
+    action_type: actionType,
+    from_stage: params.ticket.workflow_stage,
+    to_stage: nextStage,
+    actor_user_id: params.actorUserId,
+    actor_name: params.actorName,
+    actor_role: params.actorRole,
+    source_channel: 'WEB',
+    message: cleanNote || actionType,
+  });
+
+  return data as DispatchTicketRecord;
+}

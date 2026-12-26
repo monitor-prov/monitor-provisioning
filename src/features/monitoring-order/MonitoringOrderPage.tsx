@@ -133,7 +133,7 @@ const MonitoringOrderPage = () => {
     markLocalWrite,
     patchLocalOrder,
   } = useKawalData();
-  const { profile, isAdmin, isHelpdesk, isServiceArea, canManage, canDownload, userServiceArea } =
+  const { profile, isAdmin, isHelpdesk, isServiceArea, canDownload, userServiceArea } =
     useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -933,13 +933,13 @@ const MonitoringOrderPage = () => {
 
   // Quick OGP Toggle with Optimistic UI + Automatic Rollback
   const handleQuickToggleOgp = async (order: OrderRecord) => {
-    if (!canManage || !canManageOrder(order)) return;
+    if (!isAdmin) return;
     const sc = order.sc_normalized;
     if (pendingOgpScs[sc]) return;
 
     const curEff = getEffectiveStatus(order);
     const nextStatusManual = curEff === 'OGP' ? null : 'OGP';
-    const payload = { status_manual: nextStatusManual, ps_date_manual: null };
+    const payload = { status_manual: nextStatusManual, ps_date_manual: null, updated_by_name: profile?.full_name || 'Admin', updated_by_role: profile?.role || 'admin' };
     const nextOrder: OrderRecord = {
       ...order,
       ...payload,
@@ -1858,7 +1858,7 @@ const MonitoringOrderPage = () => {
 
                       <td className="py-3 px-3.5 text-center">
                         <div className="inline-flex items-center gap-1.5">
-                          {canEditRow && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') && (
+                          {isAdmin && (stInfo.status === 'OPEN' || stInfo.status === 'OGP') && (
                             <button
                               type="button"
                               disabled={isOgpBusy}

@@ -66,12 +66,20 @@ const MasterTeknisiPage = () => {
   const { teknisi, teamMembers, lookups, reloadMasterData, markLocalWrite } = useKawalData();
   const { canManage, isServiceArea, userServiceArea } = useAuth();
 
-  const [savedTek] = useState(() => loadSessionFilter<{ searchText: string }>('master_teknisi'));
+  const [savedTek] = useState(() =>
+    loadSessionFilter<{ searchText: string; filterSa: string }>('master_teknisi'),
+  );
   const [searchText, setSearchText] = useState(() => savedTek?.searchText ?? '');
+  const [filterSa, setFilterSa] = useState<string>(() =>
+    isServiceArea && userServiceArea ? userServiceArea : savedTek?.filterSa ?? 'ALL',
+  );
 
   useEffect(() => {
-    saveSessionFilter('master_teknisi', { searchText });
-  }, [searchText]);
+    saveSessionFilter('master_teknisi', {
+      searchText,
+      filterSa: isServiceArea ? 'ALL' : filterSa,
+    });
+  }, [searchText, filterSa, isServiceArea]);
 
   // Technician Auth Accounts Map (teknisi_id -> account info)
   const [accountsMap, setAccountsMap] = useState<Record<string, TechnicianAccountInfo>>({});
@@ -141,15 +149,18 @@ const MasterTeknisiPage = () => {
 
   const filteredList = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return scopedTeknisi;
+    const effSa = isServiceArea && userServiceArea ? userServiceArea : filterSa;
     return scopedTeknisi.filter((t) => {
+      const saVal = getTeknisiSA(t, lookups);
+      if (effSa !== 'ALL' && saVal !== effSa) return false;
+      if (!q) return true;
       const tim = lookups.teamByTeknisi.get(t.id);
       const acc = accountsMap[String(t.id)];
       const loginDisp = acc ? formatLoginDisplay(acc.email) : '';
-      const hay = `${t.nik || ''} ${t.nama || ''} ${loginDisp} ${getTeknisiSA(t, lookups)} ${tim?.nama_tim || ''}`.toLowerCase();
+      const hay = `${t.nik || ''} ${t.nama || ''} ${loginDisp} ${saVal} ${tim?.nama_tim || ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [scopedTeknisi, searchText, lookups, accountsMap]);
+  }, [scopedTeknisi, searchText, filterSa, isServiceArea, userServiceArea, lookups, accountsMap]);
 
   const suggestedCreateLogin = useMemo(
     () => customLoginId.trim() || suggestTechnicianLoginId(nik, nama),
@@ -424,6 +435,21 @@ const MasterTeknisiPage = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            {!isServiceArea && (
+              <Select value={filterSa} onValueChange={setFilterSa}>
+                <SelectTrigger className="w-40 h-[38px] text-xs">
+                  <SelectValue placeholder="Semua SA" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua SA</SelectItem>
+                  {SA_LIST.map((sa) => (
+                    <SelectItem key={sa} value={sa}>
+                      {sa}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <div className="relative flex-1 sm:flex-none sm:w-64">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-3 pointer-events-none" />
               <Input

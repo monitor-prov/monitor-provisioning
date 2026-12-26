@@ -181,6 +181,16 @@ const ActivationWizardSheet = ({
   const [progressLabel, setProgressLabel] = useState('');
   const [progressPct, setProgressPct] = useState(0);
 
+  useEffect(() => {
+    if (!submitting) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [submitting]);
+
   const sc = order?.sc_normalized || '';
   const draftKey = sc ? `${DRAFT_PREFIX}${sc}` : '';
   const strictEvidence = order ? isStrictActivationEvidenceRequired(order) : true;
@@ -557,6 +567,8 @@ const ActivationWizardSheet = ({
       <Sheet open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
         <SheetContent
           side="bottom"
+          onInteractOutside={(e) => { if (submitting) e.preventDefault(); }}
+          onEscapeKeyDown={(e) => { if (submitting) e.preventDefault(); }}
           className="h-[94dvh] sm:h-[92vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >
           {/* Header */}

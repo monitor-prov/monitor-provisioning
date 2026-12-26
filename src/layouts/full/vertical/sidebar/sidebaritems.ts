@@ -6,7 +6,7 @@ export interface SidebarChildItem {
   icon: string;
   url: string;
   allowedRoles?: UserRole[];
-  badgeKey?: 'helpdesk';
+  badgeKey?: 'helpdesk' | 'eskalasi';
 }
 
 export interface SidebarSection {
@@ -53,6 +53,14 @@ export const KAWAL_SIDEBAR_ITEMS: SidebarSection[] = [
         url: '/helpdesk',
         allowedRoles: ['admin', 'helpdesk'],
         badgeKey: 'helpdesk',
+      },
+      {
+        id: 'eskalasi-inbox',
+        name: 'Inbox Kendala',
+        icon: 'line-md:alert',
+        url: '/eskalasi',
+        allowedRoles: ['admin', 'service_area', 'oc3', 'tif', 'tsel'],
+        badgeKey: 'eskalasi',
       },
       {
         id: 'teknisi-tasks',

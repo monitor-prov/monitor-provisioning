@@ -4,7 +4,9 @@ import { Icon } from '@iconify/react';
 import {
   AlertTriangle,
   CheckCircle2,
+  MapPin,
   MessageSquare,
+  Phone,
   RefreshCw,
   Search,
   Wrench,
@@ -499,21 +501,71 @@ const TeknisiWorkspacePage = () => {
                 )}
 
                 {/* Customer & Technical Info */}
-                <div className="text-xs space-y-1 border-t border-border pt-2.5">
-                  <div className="font-semibold text-foreground">{o.customer_name || '-'}</div>
+                <div className="text-xs space-y-1.5 border-t border-border pt-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-semibold text-foreground">{o.customer_name || '-'}</div>
+                    {o.latitude_ins != null && o.longitude_ins != null && (
+                      <a
+                        href={`https://www.google.com/maps?q=${o.latitude_ins},${o.longitude_ins}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-lightprimary text-primary text-[10.5px] font-semibold shrink-0 hover:underline"
+                      >
+                        <MapPin className="h-3 w-3" />
+                        <span>Lokasi Installasi</span>
+                      </a>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                     <span>
                       STO: <strong className="text-foreground">{o.workzone || '-'}</strong>
                     </span>
                     <span>
+                      No Inet:{' '}
+                      <strong className="font-mono text-foreground">{o.service_no || '-'}</strong>
+                    </span>
+                    <span>
                       Produk:{' '}
                       <strong className="text-foreground">{getOrderProductName(o) || '-'}</strong>
                     </span>
+                    {o.package_name && (
+                      <span>
+                        Paket: <strong className="text-foreground">{o.package_name}</strong>
+                      </span>
+                    )}
                     <span>
                       ODP:{' '}
                       <strong className="font-mono text-foreground">{o.odp_display || '-'}</strong>
                     </span>
                   </div>
+
+                  {o.contact_number && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <a
+                        href={`tel:${String(o.contact_number).replace(/[^0-9+]/g, '')}`}
+                        className="inline-flex items-center gap-1 font-mono font-semibold text-primary hover:underline"
+                      >
+                        <Phone className="h-3 w-3" />
+                        <span>{o.contact_number}</span>
+                      </a>
+                      <a
+                        href={`https://wa.me/${String(o.contact_number).replace(/[^0-9]/g, '').replace(/^0/, '62')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-1.5 py-0.5 rounded bg-lightsuccess text-successemphasis dark:text-success text-[10px] font-bold"
+                      >
+                        WA
+                      </a>
+                    </div>
+                  )}
+
+                  {o.address && (
+                    <div className="text-[11px] text-muted-foreground leading-snug">
+                      {o.address}
+                    </div>
+                  )}
+
                   <div className="text-[11px] text-muted-foreground font-mono">
                     Manja/Bk: {fmtShortDate(getEffectiveBookingDate(o))}
                   </div>

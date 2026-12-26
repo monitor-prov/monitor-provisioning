@@ -81,6 +81,16 @@ const KendalaReportSheet = ({
   const [progressLabel, setProgressLabel] = useState('');
   const [progressPct, setProgressPct] = useState(0);
 
+  useEffect(() => {
+    if (!submitting) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [submitting]);
+
   const sc = order?.sc_normalized || '';
   const firstWo = order && Array.isArray(order.workorders) ? order.workorders[0]?.wo_number || '' : '';
   const kendalaKat = getKendalaCategory(kendalaSub);
@@ -247,6 +257,8 @@ const KendalaReportSheet = ({
       <Sheet open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
         <SheetContent
           side="bottom"
+          onInteractOutside={(e) => { if (submitting) e.preventDefault(); }}
+          onEscapeKeyDown={(e) => { if (submitting) e.preventDefault(); }}
           className="h-[90dvh] sm:h-[88vh] max-w-2xl mx-auto rounded-t-2xl p-0 flex flex-col bg-card border-t border-border"
         >
           <SheetHeader className="px-4 sm:px-6 py-3.5 border-b border-border shrink-0 text-left">

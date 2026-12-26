@@ -53,6 +53,7 @@ interface KawalDataContextValue {
   unreadTickets: DispatchTicketRecord[];
   unreadTicketScSet: Set<string>;
   hdPendingCount: number;
+  eskalasiPendingCount: number;
   lookups: MasterLookups;
   syncMeta: Record<string, string | null>;
   ffgRows: KpiFfgRow[];
@@ -825,6 +826,38 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
     [dispatchTickets],
   );
 
+  const eskalasiPendingCount = useMemo(
+    () =>
+      dispatchTickets.filter((t) => {
+        if (profileRole === 'service_area') {
+          if (profileSa && t.service_area !== profileSa) return false;
+          return t.workflow_stage === 'KENDALA_REVIEW_SA' || t.workflow_stage === 'RETURNED_TO_SA';
+        }
+        if (profileRole === 'oc3' || profileRole === 'tif') {
+          return t.workflow_stage === 'ESCALATED_OC3_TIF';
+        }
+        if (profileRole === 'tsel') {
+          return (
+            t.workflow_stage === 'ESCALATED_TSEL_CUST_IZIN' ||
+            t.workflow_stage === 'ESCALATED_TSEL_JT' ||
+            t.workflow_stage === 'ESCALATED_TSEL_CANCEL'
+          );
+        }
+        if (profileRole === 'admin') {
+          return (
+            t.workflow_stage === 'KENDALA_REVIEW_SA' ||
+            t.workflow_stage === 'ESCALATED_OC3_TIF' ||
+            t.workflow_stage === 'ESCALATED_TSEL_CUST_IZIN' ||
+            t.workflow_stage === 'ESCALATED_TSEL_JT' ||
+            t.workflow_stage === 'ESCALATED_TSEL_CANCEL' ||
+            t.workflow_stage === 'RETURNED_TO_SA'
+          );
+        }
+        return false;
+      }).length,
+    [dispatchTickets, profileRole, profileSa],
+  );
+
   const lastSourceDates = useMemo(
     () => resolveLastSourceDates(orders, syncMeta),
     [orders, syncMeta],
@@ -845,6 +878,7 @@ export function KawalDataProvider({ children }: { children: React.ReactNode }) {
         unreadTickets,
         unreadTicketScSet,
         hdPendingCount,
+        eskalasiPendingCount,
         lookups,
         syncMeta,
         ffgRows,

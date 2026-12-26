@@ -19,7 +19,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
   const location = useLocation();
   const pathname = location.pathname;
   const { session, profile, role, userServiceArea, homePath, logout } = useAuth();
-  const { hdPendingCount } = useKawalData();
+  const { hdPendingCount, eskalasiPendingCount } = useKawalData();
   const [isHovered, setIsHovered] = useState(false);
   const [hoverItemId, setHoverItemId] = useState<string | null>(null);
 
@@ -91,7 +91,7 @@ const SidebarLayout = ({ collapsed = false, onClose }: SidebarLayoutProps) => {
                   const isSelected = pathname === item.url;
                   const iconKey =
                     hoverItemId === item.id ? `${item.id}-hover` : `${item.id}-idle`;
-                  const badgeCount = item.badgeKey === 'helpdesk' ? hdPendingCount : 0;
+                  const badgeCount = item.badgeKey === 'helpdesk' ? hdPendingCount : item.badgeKey === 'eskalasi' ? eskalasiPendingCount : 0;
                   return (
                     <Link
                       key={item.id}
