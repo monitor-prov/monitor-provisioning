@@ -11,7 +11,7 @@ import {
   type LightboxMediaItem,
 } from 'src/components/shared/MediaLightbox';
 import { useKawalData } from 'src/context/KawalDataContext';
-import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
+import { getWorkflowStageMeta, REVISION_FIELD_OPTIONS } from 'src/lib/dispatch-constants';
 import {
   removeRealtimeChannel,
   subscribeTicketLogsRealtime,
@@ -22,6 +22,7 @@ import { verifyValinsFinalWeb } from 'src/services/supabase/dispatch-bridge.serv
 import {
   fetchTicketFullDetailById,
   sendTechnicianWebReply,
+  techSubmitRevisionWorkflow,
   type TicketFullDetail,
 } from 'src/services/supabase/dispatch.service';
 import type { DispatchTicketRecord } from 'src/types/kawal';
@@ -44,6 +45,8 @@ const TechnicianTicketDetailSheet = ({
   const { markTicketRead } = useKawalData();
   const [detail, setDetail] = useState<TicketFullDetail | null>(null);
   const [uploadingValins, setUploadingValins] = useState(false);
+  const [revValues, setRevValues] = useState<Record<string, string>>({});
+  const [savingRev, setSavingRev] = useState(false);
   const [loading, setLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
@@ -125,6 +128,39 @@ const TechnicianTicketDetailSheet = ({
 
   const activeTk = detail?.ticket || ticket;
   const valinsStatus = activeTk?.valins_final_status || 'NONE';
+  const reqRevFields = Array.isArray(activeTk?.revision_requested_fields)
+    ? activeTk.revision_requested_fields
+    : [];
+
+  useEffect(() => {
+    if (!detail?.activation || reqRevFields.length === 0) return;
+    const a = detail.activation as unknown as Record<string, unknown>;
+    const init: Record<string, string> = {};
+    reqRevFields.forEach((k) => {
+      init[k] = String(a[k] ?? '');
+    });
+    setRevValues(init);
+  }, [detail?.activation, activeTk?.revision_requested_at]);
+
+  const handleSaveRevision = async () => {
+    if (!activeTk || savingRev || reqRevFields.length === 0) return;
+    setSavingRev(true);
+    try {
+      const res = await techSubmitRevisionWorkflow({
+        ticket: activeTk,
+        updates: revValues,
+        actorUserId,
+        actorName,
+      });
+      if (res.telegramWarning) toast.warning(`Revisi tersimpan, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Revisi parameter berhasil dikirim ke Helpdesk.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal menyimpan revisi parameter.');
+    } finally {
+      setSavingRev(false);
+    }
+  };
   const needsValinsUpload = valinsStatus === 'REQUESTED' || valinsStatus === 'MISMATCH';
 
   const handleUploadValinsFinal = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -221,6 +257,47 @@ const TechnicianTicketDetailSheet = ({
                     Catatan Service Area
                   </div>
                   <div className="text-foreground mt-0.5">{activeTk.sa_review_note}</div>
+                </div>
+              )}
+
+              {/* Form Revisi Parameter Parsial (Diminta HD) */}
+              {reqRevFields.length > 0 && (
+                <div className="rounded-xl border border-primary/45 bg-lightprimary/35 p-3.5 space-y-2.5">
+                  <div className="text-xs font-bold text-primary">
+                    Revisi Parameter Diminta Helpdesk
+                  </div>
+                  {activeTk?.revision_note && (
+                    <div className="text-[11px] text-foreground">{activeTk.revision_note}</div>
+                  )}
+                  <div className="space-y-2">
+                    {reqRevFields.map((fieldKey) => {
+                      const opt = REVISION_FIELD_OPTIONS.find((x) => x.key === fieldKey);
+                      return (
+                        <div key={fieldKey} className="space-y-1">
+                          <div className="text-[10.5px] font-bold text-muted-foreground">
+                            {opt?.label || fieldKey.toUpperCase()}
+                          </div>
+                          <Input
+                            value={revValues[fieldKey] ?? ''}
+                            onChange={(e) =>
+                              setRevValues((prev) => ({ ...prev, [fieldKey]: e.target.value }))
+                            }
+                            className="h-9 text-xs font-mono bg-card"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={savingRev}
+                    onClick={() => void handleSaveRevision()}
+                    className="w-full h-9 text-xs font-semibold gap-1.5"
+                  >
+                    {savingRev && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>Simpan Revisi Parameter</span>
+                  </Button>
                 </div>
               )}
 

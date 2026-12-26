@@ -94,7 +94,23 @@ export const WORKFLOW_STAGE_META: Record<WorkflowStage, WorkflowStageMeta> = {
     shortLabel: 'PS SELESAI',
     badgeVariant: 'lightSuccess',
   },
+  REVOKED: {
+    label: 'Batal ACT / Revoke',
+    shortLabel: 'REVOKED',
+    badgeVariant: 'gray',
+  },
 };
+
+export const REVISION_FIELD_OPTIONS: { key: string; label: string }[] = [
+  { key: 'id_valins', label: 'ID VALINS' },
+  { key: 'odp_real', label: 'ODP REAL' },
+  { key: 'port_odp', label: 'PORT ODP' },
+  { key: 'bc_dc', label: 'BC DC' },
+  { key: 'sn_ont_baru', label: 'SN ONT BARU' },
+  { key: 'sn_ont_lama', label: 'SN ONT LAMA' },
+  { key: 'stb_id', label: 'STB ID' },
+  { key: 'alamat', label: 'ALAMAT' },
+];
 
 export function getWorkflowStageMeta(stage?: WorkflowStage | null): WorkflowStageMeta {
   if (!stage || !(stage in WORKFLOW_STAGE_META)) {

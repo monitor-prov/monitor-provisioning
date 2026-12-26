@@ -95,7 +95,8 @@ export type WorkflowStage =
   | 'CANCLWORK_RECOMMENDED'
   | 'REQ_AKTIVASI'
   | 'HD_IN_PROGRESS'
-  | 'PS_COMPLETED';
+  | 'PS_COMPLETED'
+  | 'REVOKED';
 
 export interface DispatchTicketRecord {
   id: string;
@@ -156,6 +157,13 @@ export interface DispatchTicketRecord {
   valins_final_bypassed_by_name?: string | null;
   valins_final_bypass_note?: string | null;
   valins_final_manual_id?: string | null;
+  revision_requested_fields?: string[] | null;
+  revision_note?: string | null;
+  revision_requested_at?: string | null;
+  revoked_at?: string | null;
+  revoked_by?: string | null;
+  revoked_by_name?: string | null;
+  revoke_reason?: string | null;
   unread_for_roles?: string[];
   last_activity_at?: string | null;
   created_at?: string | null;

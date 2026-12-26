@@ -303,6 +303,103 @@ async function extractValinsWithGemini(
   };
 }
 
+
+interface ValinsOcrResult {
+  valins_id: string | null;
+  onu_status: string | null;
+  odp_summary: string | null;
+  ont_rx_new: string | null;
+  raw_text: string;
+  engine: 'OCR.space' | 'Gemini';
+}
+
+function parseValinsFromRawText(text: string): {
+  valins_id: string | null;
+  onu_status: string | null;
+  odp_summary: string | null;
+} {
+  const idMatch = text.match(/valins\s*id\s*[:#-]?\s*(\d{4,20})/i);
+  const onuMatch = text.match(/\b(ONLINE|OFFLINE)\b/i);
+  const odpMatch = text.match(/summary\s*odp\s*[:#-]?\s*([A-Z0-9/_-]+)/i);
+  return {
+    valins_id: idMatch ? idMatch[1] : null,
+    onu_status: onuMatch ? onuMatch[1].toUpperCase() : null,
+    odp_summary: odpMatch ? odpMatch[1].trim() : null,
+  };
+}
+
+async function extractValinsWithOcrSpace(
+  base64: string,
+  mimeType: string,
+  apiKey: string,
+): Promise<ValinsOcrResult> {
+  const cleanBase64 = base64.includes('base64,') ? base64.split('base64,').pop() || '' : base64;
+  const form = new FormData();
+  form.append('apikey', apiKey);
+  form.append('base64Image', `data:${mimeType || 'image/jpeg'};base64,${cleanBase64}`);
+  form.append('language', 'eng');
+  form.append('OCREngine', '2');
+  form.append('scale', 'true');
+
+  const resp = await fetch('https://api.ocr.space/parse/image', {
+    method: 'POST',
+    body: form,
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    IsErroredOnProcessing?: boolean;
+    ErrorMessage?: string[] | string;
+    ParsedResults?: { ParsedText?: string }[];
+  };
+  if (!resp.ok || data.IsErroredOnProcessing) {
+    const errMsg = Array.isArray(data.ErrorMessage)
+      ? data.ErrorMessage.join(', ')
+      : String(data.ErrorMessage || `HTTP ${resp.status}`);
+    throw new Error(`OCR.space gagal: ${errMsg}`);
+  }
+  const rawText = String(data.ParsedResults?.[0]?.ParsedText || '').trim();
+  const parsed = parseValinsFromRawText(rawText);
+  return {
+    valins_id: parsed.valins_id,
+    onu_status: parsed.onu_status,
+    odp_summary: parsed.odp_summary,
+    ont_rx_new: null,
+    raw_text: rawText.slice(0, 600),
+    engine: 'OCR.space',
+  };
+}
+
+async function extractValinsDualHoming(
+  base64: string,
+  mimeType: string,
+  ocrSpaceKey: string,
+  geminiKey: string,
+): Promise<ValinsOcrResult> {
+  const errors: string[] = [];
+
+  // 1. Primary: OCR.space (25.000/bulan gratis, sangat tajam untuk teks screenshot)
+  if (ocrSpaceKey) {
+    try {
+      const res = await extractValinsWithOcrSpace(base64, mimeType, ocrSpaceKey);
+      if (res.valins_id) return res;
+      errors.push('OCR.space tidak menemukan angka Valins ID');
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // 2. Fallback: Gemini Vision
+  if (geminiKey) {
+    const gRes = await extractValinsWithGemini(base64, mimeType, geminiKey);
+    return { ...gRes, engine: 'Gemini' };
+  }
+
+  throw new Error(
+    errors.length > 0
+      ? errors.join(' | ')
+      : 'Secret OCR_SPACE_API_KEY atau GEMINI_API_KEY belum diatur di Supabase.',
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -779,9 +876,13 @@ Deno.serve(async (req: Request) => {
         return jsonResp({ error: 'Role Anda tidak diizinkan mengunggah Valins Akhir.' }, 403);
       }
 
+      const ocrSpaceKey = getEnv('OCR_SPACE_API_KEY');
       const geminiKey = getEnv('GEMINI_API_KEY');
-      if (!geminiKey) {
-        return jsonResp({ error: 'Secret GEMINI_API_KEY belum diatur di Supabase Edge Function.' }, 500);
+      if (!ocrSpaceKey && !geminiKey) {
+        return jsonResp(
+          { error: 'Secret OCR_SPACE_API_KEY atau GEMINI_API_KEY belum diatur di Supabase Edge Function.' },
+          500,
+        );
       }
 
       const ticketId = String(body.ticket_id || '').trim();
@@ -855,8 +956,8 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      // 2. Jalankan Gemini Vision OCR
-      const ocr = await extractValinsWithGemini(base64, mimeType, geminiKey);
+      // 2. Jalankan Dual-Homing OCR (OCR.space Primary -> Gemini Fallback)
+      const ocr = await extractValinsDualHoming(base64, mimeType, ocrSpaceKey, geminiKey);
       const matched = Boolean(ocr.valins_id && ocr.valins_id === expectedValins);
       const nowIso = new Date().toISOString();
       const nextStatus = matched ? 'VERIFIED' : 'MISMATCH';
@@ -872,7 +973,7 @@ Deno.serve(async (req: Request) => {
           valins_final_status: nextStatus,
           valins_final_ocr_id: ocr.valins_id,
           valins_final_ocr_status: ocr.onu_status,
-          valins_final_ocr_raw: ocr.raw_text,
+          valins_final_ocr_raw: `[${ocr.engine}] ${ocr.raw_text}`.slice(0, 600),
           valins_final_verified_at: matched ? nowIso : null,
           unread_for_roles: nextUnread,
           last_activity_at: nowIso,
@@ -883,26 +984,52 @@ Deno.serve(async (req: Request) => {
         .single();
       if (updErr) throw new Error(updErr.message);
 
-      const tgReplyText = matched
-        ? `✅ Valins Akhir COCOK (ID: ${ocr.valins_id}${ocr.onu_status ? ` • ${ocr.onu_status}` : ''}) untuk ${ticket.ticket_no} / ${ticket.sc_normalized}. Silakan HD lanjutkan proses PS.`
-        : `❌ Valins Akhir TIDAK COCOK untuk ${ticket.ticket_no} / ${ticket.sc_normalized} (Terbaca OCR: ${ocr.valins_id || 'Tidak terbaca'}, Seharusnya: ${expectedValins}). Mohon kirim ulang screenshot Valins Akhir yang sesuai.`;
+      const tgReplyText = [
+        matched ? '✅ VALINS AKHIR COCOK' : '❌ VALINS AKHIR TIDAK COCOK',
+        `Tiket: ${ticket.ticket_no}`,
+        `SC: ${ticket.sc_normalized}`,
+        `Tim: ${ticket.tim_nama || '-'} (${ticket.service_area || '-'})`,
+        `ID Valins Awal: ${expectedValins}`,
+        `Hasil OCR (${ocr.engine}): ${ocr.valins_id || 'Tidak terbaca'}`,
+        ocr.onu_status ? `Status ONU: ${ocr.onu_status}` : null,
+        matched
+          ? 'Status: CLEAR — Silakan HD lanjutkan proses PS.'
+          : 'Status: Mohon kirim ulang screenshot Valins Akhir yang sesuai.',
+      ]
+        .filter(Boolean)
+        .join('\n');
 
-      // 3. Reply otomatis ke Group Telegram
+      // 3. Kirim FOTO Valins Akhir + Caption detail ke Group Telegram (reply ke pesan tiket)
       let sentMsgId: number | null = null;
       if (botToken && ticket.telegram_chat_id) {
         try {
-          const sendPayload: Record<string, unknown> = {
-            chat_id: String(ticket.telegram_chat_id),
-            text: tgReplyText,
-          };
+          const photoForm = new FormData();
+          photoForm.append('chat_id', String(ticket.telegram_chat_id));
           if (ticket.telegram_message_id) {
-            sendPayload.reply_to_message_id = Number(ticket.telegram_message_id);
+            photoForm.append('reply_to_message_id', String(ticket.telegram_message_id));
           }
-          const tgRes = await callTelegramJson(botToken, 'sendMessage', sendPayload);
+          const imgBlob = base64ToBlob(base64, mimeType || 'image/jpeg');
+          photoForm.append('photo', imgBlob, fileName || 'valins_akhir.jpg');
+          photoForm.append('caption', tgReplyText.slice(0, MAX_TELEGRAM_CAPTION));
+          const tgRes = await callTelegramMultipart(botToken, 'sendPhoto', photoForm);
           const sentMsg = tgRes.result as { message_id?: number };
           sentMsgId = sentMsg?.message_id ?? null;
         } catch {
-          // non-blocking
+          // Fallback ke text bila sendPhoto gagal
+          try {
+            const sendPayload: Record<string, unknown> = {
+              chat_id: String(ticket.telegram_chat_id),
+              text: tgReplyText,
+            };
+            if (ticket.telegram_message_id) {
+              sendPayload.reply_to_message_id = Number(ticket.telegram_message_id);
+            }
+            const tgRes = await callTelegramJson(botToken, 'sendMessage', sendPayload);
+            const sentMsg = tgRes.result as { message_id?: number };
+            sentMsgId = sentMsg?.message_id ?? null;
+          } catch {
+            // non-blocking
+          }
         }
       }
 

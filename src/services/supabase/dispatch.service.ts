@@ -1558,3 +1558,265 @@ export async function hdRejectValinsFinalWorkflow(params: {
 
   return { ticket: data as DispatchTicketRecord, telegramWarning };
 }
+
+
+// ============================================================================
+// FASE 6: REVISI PARAMETER PARSIAL & BATAL ACT / REVOKE
+// ============================================================================
+
+export async function hdRequestRevisionWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  fields: string[];
+  note: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  if (!params.fields.length) throw new Error('Pilih minimal 1 parameter yang perlu direvisi.');
+  const nowIso = new Date().toISOString();
+  const cleanNote = params.note.trim();
+  const nextUnread = Array.from(
+    new Set([...(params.ticket.unread_for_roles || []).filter((r) => r !== 'helpdesk'), 'teknisi']),
+  );
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      revision_requested_fields: params.fields,
+      revision_note: cleanNote || 'Mohon perbaiki parameter yang ditandai.',
+      revision_requested_at: nowIso,
+      unread_for_roles: nextUnread,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const fieldList = params.fields.map((f) => f.toUpperCase()).join(', ');
+  const msg = `✏️ [Revisi Parameter] ${params.ticket.ticket_no} / ${params.ticket.sc_normalized}\nParameter: ${fieldList}${cleanNote ? `\nCatatan: ${cleanNote}` : ''}\nSilakan teknisi perbaiki di Web KAWAL (tanpa upload ulang foto).`;
+
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'REVISION_REQUESTED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim info revisi ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'REVISION_REQUESTED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole,
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'REVISION_REQUESTED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}
+
+export async function techSubmitRevisionWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  updates: Record<string, string>;
+  actorUserId: string;
+  actorName: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  const nowIso = new Date().toISOString();
+  const patch: Record<string, unknown> = { updated_at: nowIso };
+  const changes: string[] = [];
+
+  if (params.updates.bc_dc !== undefined) {
+    const cleanBc = params.updates.bc_dc.trim().toUpperCase();
+    if (!cleanBc) throw new Error('BC DC tidak boleh kosong.');
+    const bcCheck = await checkBcDcAvailable(cleanBc, params.ticket.sc_normalized);
+    if (!bcCheck.available) {
+      throw new Error(bcCheck.reason || `BC DC ${cleanBc} sudah pernah digunakan.`);
+    }
+    patch.bc_dc = cleanBc;
+    changes.push(`BC DC: ${cleanBc}`);
+  }
+  if (params.updates.id_valins !== undefined) {
+    patch.id_valins = params.updates.id_valins.trim();
+    changes.push(`ID VALINS: ${patch.id_valins}`);
+  }
+  if (params.updates.odp_real !== undefined) {
+    patch.odp_real = params.updates.odp_real.trim();
+    changes.push(`ODP REAL: ${patch.odp_real}`);
+  }
+  if (params.updates.port_odp !== undefined) {
+    patch.port_odp = params.updates.port_odp.trim();
+    changes.push(`PORT ODP: ${patch.port_odp}`);
+  }
+  if (params.updates.sn_ont_baru !== undefined) {
+    patch.sn_ont_baru = params.updates.sn_ont_baru.trim().toUpperCase();
+    changes.push(`SN ONT BARU: ${patch.sn_ont_baru}`);
+  }
+  if (params.updates.sn_ont_lama !== undefined) {
+    patch.sn_ont_lama = params.updates.sn_ont_lama.trim() || null;
+    changes.push(`SN ONT LAMA: ${patch.sn_ont_lama || '-'}`);
+  }
+  if (params.updates.stb_id !== undefined) {
+    patch.stb_id = params.updates.stb_id.trim() || null;
+    changes.push(`STB ID: ${patch.stb_id || '-'}`);
+  }
+  if (params.updates.alamat !== undefined) {
+    patch.alamat = params.updates.alamat.trim() || null;
+    changes.push(`ALAMAT: ${patch.alamat || '-'}`);
+  }
+
+  const { error: actErr } = await sbClient
+    .from('activation_submissions')
+    .update(patch)
+    .eq('ticket_id', params.ticket.id);
+  if (actErr) throw new Error(`Gagal menyimpan revisi: ${actErr.message}`);
+
+  const nextUnread = Array.from(
+    new Set([...(params.ticket.unread_for_roles || []).filter((r) => r !== 'teknisi'), 'helpdesk', 'admin']),
+  );
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      revision_requested_fields: null,
+      revision_note: null,
+      revision_requested_at: null,
+      unread_for_roles: nextUnread,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const msg = `✅ [Revisi Parameter Selesai] ${params.ticket.ticket_no} oleh ${params.actorName}\n${changes.join(' | ')}`;
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'REVISION_SUBMITTED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim info revisi ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'REVISION_SUBMITTED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: 'teknisi',
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'REVISION_SUBMITTED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: 'teknisi',
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}
+
+export async function hdRevokeTicketWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  reason: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  const nowIso = new Date().toISOString();
+  const cleanReason = params.reason.trim() || 'REVOKE ORDER';
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      workflow_stage: 'REVOKED',
+      valins_final_status: 'NONE',
+      revision_requested_fields: null,
+      revision_note: null,
+      revoked_at: nowIso,
+      revoked_by: params.actorUserId,
+      revoked_by_name: params.actorName,
+      revoke_reason: cleanReason,
+      unread_for_roles: ['service_area', 'teknisi'],
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const msg = `🚫 [BATAL ACT / REVOKE] ${params.ticket.ticket_no} / ${params.ticket.sc_normalized}\nAlasan: ${cleanReason}\nOleh: ${params.actorName} (${params.actorRole.toUpperCase()}).`;
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'TICKET_REVOKED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim info revoke ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'TICKET_REVOKED',
+        from_stage: params.ticket.workflow_stage,
+        to_stage: 'REVOKED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole,
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'TICKET_REVOKED',
+      from_stage: params.ticket.workflow_stage,
+      to_stage: 'REVOKED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}

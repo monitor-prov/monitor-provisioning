@@ -12,6 +12,7 @@ import {
   FilterX,
   Loader2,
   Pencil,
+  Plus,
   Search,
   StickyNote,
   TriangleAlert,
@@ -88,6 +89,7 @@ import MonitoringSummaryCards, {
   type MonitoringSummaryStats,
 } from './MonitoringSummaryCards';
 import OrderEditDrawer, { WoStatusPill } from './OrderEditDrawer';
+import ManualOrderDialog from './ManualOrderDialog';
 import type { OrderCategoryTab, OrderRecord, PsBucket } from 'src/types/kawal';
 
 const PAGE_SIZE = 50;
@@ -224,6 +226,7 @@ const MonitoringOrderPage = () => {
   const [expandedWoScs, setExpandedWoScs] = useState<Record<string, boolean>>({});
   const [pendingOgpScs, setPendingOgpScs] = useState<Record<string, boolean>>({});
   const [editOrderSc, setEditOrderSc] = useState<string | null>(null);
+  const [manualScOpen, setManualScOpen] = useState(false);
 
   // Enforce SA scope lock for service_area role
   useEffect(() => {
@@ -1476,6 +1479,16 @@ const MonitoringOrderPage = () => {
                 </kbd>
               )}
             </div>
+            {(isAdmin || isHelpdesk) && (
+              <Button
+                type="button"
+                onClick={() => setManualScOpen(true)}
+                className="h-[38px] text-xs gap-1.5 shrink-0"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Tambah SC</span>
+              </Button>
+            )}
             {canDownload && (
               <Button
                 type="button"
@@ -1950,6 +1963,7 @@ const MonitoringOrderPage = () => {
           if (!open) setEditOrderSc(null);
         }}
       />
+      <ManualOrderDialog open={manualScOpen} onOpenChange={setManualScOpen} />
     </div>
   );
 };

@@ -69,3 +69,56 @@ export async function updateOrderManual(
     await syncOrderTimHistory(scNormalized, historyEntry);
   }
 }
+
+
+export interface ManualOrderCreateInput {
+  sc_normalized: string;
+  workzone: string;
+  customer_name: string;
+  product_name: string;
+  crm_order_type: string;
+  service_no?: string | null;
+  package_name?: string | null;
+  contact_number?: string | null;
+  address?: string | null;
+  odp_system?: string | null;
+  actorName: string;
+  actorRole: string;
+}
+
+export async function createManualOrder(input: ManualOrderCreateInput): Promise<void> {
+  const sc = input.sc_normalized.trim();
+  if (!sc) throw new Error('Nomor SC wajib diisi.');
+  const wz = input.workzone.trim().toUpperCase();
+  if (!wz) throw new Error('STO / Workzone wajib dipilih.');
+
+  const nowIso = new Date().toISOString();
+  const { error } = await sbClient.from('orders').insert({
+    sc_normalized: sc,
+    sc_raw_bima: sc,
+    workzone: wz,
+    customer_name: input.customer_name.trim(),
+    product_name: input.product_name.trim() || 'INDIHOME',
+    crm_order_type: input.crm_order_type.trim() || 'CREATE',
+    service_no: input.service_no?.trim() || null,
+    package_name: input.package_name?.trim() || null,
+    contact_number: input.contact_number?.trim() || null,
+    address: input.address?.trim() || null,
+    odp_system: input.odp_system?.trim() || null,
+    raw_status: 'MANUAL_HD',
+    status_mapped: 'OPEN',
+    date_created: nowIso,
+    booking_date: nowIso,
+    status_date: nowIso,
+    updated_by_name: input.actorName,
+    updated_by_role: input.actorRole,
+    updated_at: nowIso,
+  });
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error(`SC ${sc} sudah terdaftar di sistem.`);
+    }
+    throw new Error(error.message);
+  }
+}

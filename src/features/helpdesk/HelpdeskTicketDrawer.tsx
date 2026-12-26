@@ -6,6 +6,8 @@ import {
   Hand,
   Loader2,
   MessageSquare,
+  Ban,
+  Pencil,
   RefreshCw,
   ScanLine,
   Send,
@@ -43,7 +45,7 @@ import {
 } from 'src/components/shared/MediaLightbox';
 import { useAuth } from 'src/context/AuthContext';
 import { useKawalData } from 'src/context/KawalDataContext';
-import { getWorkflowStageMeta } from 'src/lib/dispatch-constants';
+import { getWorkflowStageMeta, REVISION_FIELD_OPTIONS } from 'src/lib/dispatch-constants';
 import { fmtShortDate, getEffectiveStatusInfo, getSystemStatusInfo } from 'src/lib/kawal-logic';
 import { buildTodayHistoryEntry } from 'src/lib/team-helpers';
 import {
@@ -53,7 +55,9 @@ import {
   hdMarkManualPsWorkflow,
   hdPickupTicketWorkflow,
   hdRejectValinsFinalWorkflow,
+  hdRequestRevisionWorkflow,
   hdRequestValinsFinalWorkflow,
+  hdRevokeTicketWorkflow,
   sendHelpdeskChatReply,
   syncSystemPsForTicket,
   type TicketFullDetail,
@@ -104,6 +108,13 @@ const HelpdeskTicketDrawer = ({
   const [bypassNote, setBypassNote] = useState('');
   const [bypassBusy, setBypassBusy] = useState(false);
   const [rejectBusy, setRejectBusy] = useState(false);
+  const [revOpen, setRevOpen] = useState(false);
+  const [revFields, setRevFields] = useState<string[]>([]);
+  const [revNote, setRevNote] = useState('');
+  const [revBusy, setRevBusy] = useState(false);
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('REVOKE ORDER');
+  const [revokeBusy, setRevokeBusy] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -250,6 +261,70 @@ const HelpdeskTicketDrawer = ({
       toast.error(err instanceof Error ? err.message : 'Gagal menolak Valins Akhir.');
     } finally {
       setRejectBusy(false);
+    }
+  };
+
+
+  const toggleRevField = (key: string) => {
+    setRevFields((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const handleConfirmRevision = async () => {
+    if (!activeTk || revBusy) return;
+    if (revFields.length === 0) {
+      toast.warning('Pilih minimal 1 parameter.');
+      return;
+    }
+    setRevBusy(true);
+    try {
+      const res = await hdRequestRevisionWorkflow({
+        ticket: activeTk,
+        fields: revFields,
+        note: revNote,
+        actorUserId: userId,
+        actorName,
+        actorRole: role,
+      });
+      upsertLocalTicket(res.ticket);
+      setDetail((prev) => (prev ? { ...prev, ticket: res.ticket } : prev));
+      setRevOpen(false);
+      setRevFields([]);
+      setRevNote('');
+      if (res.telegramWarning) toast.warning(`Permintaan revisi tersimpan, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Permintaan revisi parameter dikirim ke Teknisi.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal meminta revisi.');
+    } finally {
+      setRevBusy(false);
+    }
+  };
+
+  const handleConfirmRevoke = async () => {
+    if (!activeTk || revokeBusy) return;
+    if (!revokeReason.trim()) {
+      toast.warning('Isi alasan Batal ACT / Revoke.');
+      return;
+    }
+    setRevokeBusy(true);
+    try {
+      const res = await hdRevokeTicketWorkflow({
+        ticket: activeTk,
+        reason: revokeReason,
+        actorUserId: userId,
+        actorName,
+        actorRole: role,
+      });
+      upsertLocalTicket(res.ticket);
+      setDetail((prev) => (prev ? { ...prev, ticket: res.ticket } : prev));
+      setRevokeOpen(false);
+      if (res.telegramWarning) toast.warning(`Tiket di-revoke, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Tiket dibatalkan (REVOKED).');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal membatalkan tiket.');
+    } finally {
+      setRevokeBusy(false);
     }
   };
 
@@ -534,6 +609,37 @@ const HelpdeskTicketDrawer = ({
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Tandai PS Manual</span>
                         </Button>
+                      )}
+                      {canChatAndComplete && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRevFields(activeTk?.revision_requested_fields || []);
+                              setRevNote(activeTk?.revision_note || '');
+                              setRevOpen(true);
+                            }}
+                            className="h-8 px-2.5 text-[11px] font-semibold gap-1 border-primary/40 text-primary hover:bg-lightprimary"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>Revisi</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRevokeReason('REVOKE ORDER');
+                              setRevokeOpen(true);
+                            }}
+                            className="h-8 px-2.5 text-[11px] font-semibold gap-1 border-error/45 text-error hover:bg-lighterror"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            <span>Revoke</span>
+                          </Button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1077,6 +1183,98 @@ const HelpdeskTicketDrawer = ({
             >
               {bypassBusy && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Konfirmasi Bypass</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Dialog Minta Revisi Parameter Parsial */}
+      <AlertDialog open={revOpen} onOpenChange={(v) => !revBusy && setRevOpen(v)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Minta Revisi Parameter</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">
+              Teknisi hanya perlu memperbaiki parameter yang dipilih tanpa mengunggah ulang 10 foto eviden.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="grid grid-cols-2 gap-2">
+              {REVISION_FIELD_OPTIONS.map((opt) => {
+                const checked = revFields.includes(opt.key);
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => toggleRevField(opt.key)}
+                    className={`px-2.5 py-2 rounded-lg border text-left text-xs font-semibold transition-colors ${
+                      checked
+                        ? 'bg-lightprimary border-primary text-primary'
+                        : 'bg-muted/40 border-border text-foreground hover:border-primary/40'
+                    }`}
+                  >
+                    {checked ? '✓ ' : ''}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Catatan untuk Teknisi</Label>
+              <Input
+                value={revNote}
+                onChange={(e) => setRevNote(e.target.value)}
+                placeholder="Contoh: SN ONT kurang 1 digit"
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revBusy}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={revBusy}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmRevision();
+              }}
+              className="bg-primary text-white font-semibold"
+            >
+              {revBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>Kirim Permintaan Revisi</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Dialog Batal ACT / Revoke */}
+      <AlertDialog open={revokeOpen} onOpenChange={(v) => !revokeBusy && setRevokeOpen(v)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Batal ACT / Revoke Tiket</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">
+              Tiket akan ditutup (REVOKED) dan kunci order teknisi otomatis terbuka.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1 py-1">
+            <Label className="text-xs font-semibold">Alasan Batal / Revoke *</Label>
+            <Input
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              placeholder="REVOKE ORDER"
+              className="h-9 text-xs"
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokeBusy}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={revokeBusy}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmRevoke();
+              }}
+              className="bg-error text-white font-semibold"
+            >
+              {revokeBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>Konfirmasi Revoke</span>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
