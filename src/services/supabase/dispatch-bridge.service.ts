@@ -181,3 +181,29 @@ export function notifyTelegramPsCompleted(
     ps_source: psSource,
   });
 }
+
+
+export interface VerifyValinsFinalResponse {
+  ok: boolean;
+  matched: boolean;
+  valins_final_status: 'VERIFIED' | 'MISMATCH';
+  ocr_valins_id: string | null;
+  expected_valins_id: string;
+  onu_status: string | null;
+  message: string;
+}
+
+export function verifyValinsFinalWeb(params: {
+  ticketId: string;
+  base64: string;
+  mimeType: string;
+  fileName: string;
+}): Promise<VerifyValinsFinalResponse> {
+  return invokeDispatch<VerifyValinsFinalResponse>({
+    action: 'verify_valins_final',
+    ticket_id: params.ticketId,
+    base64: params.base64,
+    mime_type: params.mimeType,
+    file_name: params.fileName,
+  });
+}

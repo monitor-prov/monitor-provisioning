@@ -1350,3 +1350,144 @@ export async function tselReviewWorkflow(params: {
 
   return data as DispatchTicketRecord;
 }
+
+
+// ============================================================================
+// VALINS AKHIR: REQUEST OLEH HD & MANUAL BYPASS (HD / ADMIN)
+// ============================================================================
+
+export async function hdRequestValinsFinalWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  const nowIso = new Date().toISOString();
+  const nextUnread = Array.from(
+    new Set([...(params.ticket.unread_for_roles || []).filter((r) => r !== 'helpdesk'), 'teknisi']),
+  );
+
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      valins_final_status: 'REQUESTED',
+      valins_final_requested_at: nowIso,
+      valins_final_requested_by: params.actorUserId,
+      unread_for_roles: nextUnread,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const msg = `📸 [Valins Akhir] Mohon kirim screenshot eviden Valins Akhir untuk ${params.ticket.ticket_no} / ${params.ticket.sc_normalized} (bisa via Web KAWAL atau reply foto di pesan ini).`;
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'VALINS_FINAL_REQUESTED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim permintaan ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'VALINS_FINAL_REQUESTED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole,
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'VALINS_FINAL_REQUESTED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}
+
+export async function hdBypassValinsFinalWorkflow(params: {
+  ticket: DispatchTicketRecord;
+  manualValinsId: string;
+  reason: string;
+  actorUserId: string;
+  actorName: string;
+  actorRole: string;
+}): Promise<{ ticket: DispatchTicketRecord; telegramWarning: string | null }> {
+  const nowIso = new Date().toISOString();
+  const cleanId = params.manualValinsId.trim();
+  const cleanReason = params.reason.trim();
+  if (!cleanId) throw new Error('ID VALINS manual wajib diisi.');
+
+  const nextUnread = (params.ticket.unread_for_roles || []).filter((r) => r !== 'teknisi');
+  const { data, error } = await sbClient
+    .from('dispatch_tickets')
+    .update({
+      valins_final_status: 'BYPASSED',
+      valins_final_manual_id: cleanId,
+      valins_final_bypassed_by: params.actorUserId,
+      valins_final_bypassed_by_name: params.actorName,
+      valins_final_bypass_note: cleanReason || 'Bypass manual',
+      valins_final_verified_at: nowIso,
+      unread_for_roles: nextUnread,
+      last_activity_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq('id', params.ticket.id)
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+
+  const msg = `✅ [Bypass Valins Manual] ${params.ticket.ticket_no} dinyatakan CLEAR oleh ${params.actorName} (${params.actorRole.toUpperCase()}) — ID VALINS: ${cleanId}${cleanReason ? ` (${cleanReason})` : ''}.`;
+  let telegramWarning: string | null = null;
+  if (params.ticket.telegram_chat_id) {
+    try {
+      await sendTelegramTicketReply({
+        ticketId: params.ticket.id,
+        message: msg,
+        logActionType: 'VALINS_FINAL_BYPASSED',
+        saveLog: true,
+      });
+    } catch (err) {
+      telegramWarning = err instanceof Error ? err.message : 'Gagal kirim info bypass ke Telegram.';
+      await sbClient.from('ticket_logs').insert({
+        ticket_id: params.ticket.id,
+        sc_normalized: params.ticket.sc_normalized,
+        action_type: 'VALINS_FINAL_BYPASSED',
+        actor_user_id: params.actorUserId,
+        actor_name: params.actorName,
+        actor_role: params.actorRole,
+        source_channel: 'WEB',
+        message: msg,
+      });
+    }
+  } else {
+    await sbClient.from('ticket_logs').insert({
+      ticket_id: params.ticket.id,
+      sc_normalized: params.ticket.sc_normalized,
+      action_type: 'VALINS_FINAL_BYPASSED',
+      actor_user_id: params.actorUserId,
+      actor_name: params.actorName,
+      actor_role: params.actorRole,
+      source_channel: 'WEB',
+      message: msg,
+    });
+  }
+
+  return { ticket: data as DispatchTicketRecord, telegramWarning };
+}

@@ -225,6 +225,74 @@ async function sendMediaGroupOrMessage(params: {
   return { primaryMessageId: primaryId, allMessageIds: allIds };
 }
 
+
+interface GeminiValinsResult {
+  valins_id: string | null;
+  onu_status: string | null;
+  odp_summary: string | null;
+  ont_rx_new: string | null;
+  raw_text: string;
+}
+
+async function extractValinsWithGemini(
+  base64: string,
+  mimeType: string,
+  apiKey: string,
+): Promise<GeminiValinsResult> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const prompt =
+    'Baca screenshot aplikasi Valins Apps ini. Ekstrak field berikut dalam format JSON murni tanpa markdown: ' +
+    '{"valins_id":"hanya angka setelah Valins ID atau null","onu_status":"ONLINE/OFFLINE atau null","odp_summary":"nama ODP atau null","ont_rx_new":"nilai redaman ont_rx_new atau null"}. ' +
+    'Jika tidak terlihat jelas, isi null.';
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64 } },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  const data = (await resp.json().catch(() => ({}))) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    error?: { message?: string };
+  };
+  if (!resp.ok || data.error) {
+    throw new Error(`Gemini OCR gagal: ${data.error?.message || `HTTP ${resp.status}`}`);
+  }
+
+  const rawText = String(data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  let parsed: Record<string, unknown> = {};
+  try {
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    parsed = JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    // fallback regex jika bukan JSON murni
+    const m = rawText.match(/valins[\s_]*id["']?\s*[:=]\s*["']?(\d{5,15})/i);
+    parsed = { valins_id: m ? m[1] : null };
+  }
+
+  const rawId = parsed.valins_id ? String(parsed.valins_id).replace(/\D/g, '') : '';
+  return {
+    valins_id: rawId || null,
+    onu_status: parsed.onu_status ? String(parsed.onu_status).trim().toUpperCase() : null,
+    odp_summary: parsed.odp_summary ? String(parsed.odp_summary).trim() : null,
+    ont_rx_new: parsed.ont_rx_new ? String(parsed.ont_rx_new).trim() : null,
+    raw_text: rawText.slice(0, 600),
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -690,6 +758,162 @@ Deno.serve(async (req: Request) => {
       });
 
       return jsonResp({ ok: true, skipped: false, telegram_message_id: sentMsgId });
+    }
+
+
+    // ------------------------------------------------------------------------
+    // 9. OPERASIONAL: Verifikasi Eviden Valins Akhir (Upload Drive + Gemini OCR + Bot Reply)
+    // ------------------------------------------------------------------------
+    if (action === 'verify_valins_final') {
+      if (!isInternalCall && !['admin', 'teknisi', 'helpdesk'].includes(actorRole)) {
+        return jsonResp({ error: 'Role Anda tidak diizinkan mengunggah Valins Akhir.' }, 403);
+      }
+
+      const geminiKey = getEnv('GEMINI_API_KEY');
+      if (!geminiKey) {
+        return jsonResp({ error: 'Secret GEMINI_API_KEY belum diatur di Supabase Edge Function.' }, 500);
+      }
+
+      const ticketId = String(body.ticket_id || '').trim();
+      const base64 = String(body.base64 || '').trim();
+      const mimeType = String(body.mime_type || 'image/jpeg').trim();
+      const fileName = String(body.file_name || 'valins_akhir.jpg').trim();
+
+      if (!ticketId || !base64) {
+        return jsonResp({ error: 'ticket_id dan base64 foto wajib diisi.' }, 400);
+      }
+
+      const { data: ticket, error: tkErr } = await sbAdmin
+        .from('dispatch_tickets')
+        .select('*')
+        .eq('id', ticketId)
+        .single();
+      if (tkErr || !ticket) {
+        return jsonResp({ error: 'Tiket tidak ditemukan.' }, 404);
+      }
+
+      const { data: actSub } = await sbAdmin
+        .from('activation_submissions')
+        .select('id_valins')
+        .eq('ticket_id', ticketId)
+        .maybeSingle();
+
+      const expectedValins = String(actSub?.id_valins || '').replace(/\D/g, '');
+      if (!expectedValins) {
+        return jsonResp({ error: 'ID VALINS awal tidak ditemukan pada tiket ini.' }, 400);
+      }
+
+      // 1. Upload eviden Valins Akhir ke Google Drive (jika bridge dikonfigurasi)
+      let driveData: Record<string, unknown> | null = null;
+      if (gasUrl && gasSecret) {
+        const upRes = await callGasDriveBridge(gasUrl, gasSecret, {
+          action: 'upload',
+          base64,
+          mime_type: mimeType,
+          file_name: fileName,
+          service_area: String(ticket.service_area || 'UMUM'),
+          ticket_no: String(ticket.ticket_no || ticketId),
+          sc_normalized: String(ticket.sc_normalized || ''),
+        });
+        driveData = upRes;
+
+        await sbAdmin.from('ticket_evidences').insert({
+          ticket_id: ticket.id,
+          sc_normalized: ticket.sc_normalized,
+          evidence_key: 'valins_akhir',
+          evidence_label: 'Eviden Valins Akhir',
+          media_type: 'image',
+          drive_file_id: String(upRes.drive_file_id || ''),
+          drive_url: String(upRes.drive_url || ''),
+          preview_url: String(upRes.preview_url || ''),
+          mime_type: mimeType,
+          file_size_bytes: Number(upRes.size_bytes || 0),
+          uploaded_by: actorUserId,
+        });
+      }
+
+      // 2. Jalankan Gemini Vision OCR
+      const ocr = await extractValinsWithGemini(base64, mimeType, geminiKey);
+      const matched = Boolean(ocr.valins_id && ocr.valins_id === expectedValins);
+      const nowIso = new Date().toISOString();
+      const nextStatus = matched ? 'VERIFIED' : 'MISMATCH';
+
+      const curUnread = Array.isArray(ticket.unread_for_roles) ? ticket.unread_for_roles : [];
+      const nextUnread = matched
+        ? Array.from(new Set([...curUnread.filter((r: string) => r !== 'teknisi'), 'helpdesk', 'admin']))
+        : Array.from(new Set([...curUnread, 'teknisi', 'helpdesk']));
+
+      const { data: updatedTicket, error: updErr } = await sbAdmin
+        .from('dispatch_tickets')
+        .update({
+          valins_final_status: nextStatus,
+          valins_final_ocr_id: ocr.valins_id,
+          valins_final_ocr_status: ocr.onu_status,
+          valins_final_ocr_raw: ocr.raw_text,
+          valins_final_verified_at: matched ? nowIso : null,
+          unread_for_roles: nextUnread,
+          last_activity_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', ticket.id)
+        .select()
+        .single();
+      if (updErr) throw new Error(updErr.message);
+
+      const tgReplyText = matched
+        ? `✅ Valins Akhir COCOK (ID: ${ocr.valins_id}${ocr.onu_status ? ` • ${ocr.onu_status}` : ''}) untuk ${ticket.ticket_no} / ${ticket.sc_normalized}. Silakan HD lanjutkan proses PS.`
+        : `❌ Valins Akhir TIDAK COCOK untuk ${ticket.ticket_no} / ${ticket.sc_normalized} (Terbaca OCR: ${ocr.valins_id || 'Tidak terbaca'}, Seharusnya: ${expectedValins}). Mohon kirim ulang screenshot Valins Akhir yang sesuai.`;
+
+      // 3. Reply otomatis ke Group Telegram
+      let sentMsgId: number | null = null;
+      if (botToken && ticket.telegram_chat_id) {
+        try {
+          const sendPayload: Record<string, unknown> = {
+            chat_id: String(ticket.telegram_chat_id),
+            text: tgReplyText,
+          };
+          if (ticket.telegram_message_id) {
+            sendPayload.reply_to_message_id = Number(ticket.telegram_message_id);
+          }
+          const tgRes = await callTelegramJson(botToken, 'sendMessage', sendPayload);
+          const sentMsg = tgRes.result as { message_id?: number };
+          sentMsgId = sentMsg?.message_id ?? null;
+        } catch {
+          // non-blocking
+        }
+      }
+
+      // 4. Catat di ticket_logs
+      await sbAdmin.from('ticket_logs').insert({
+        ticket_id: ticket.id,
+        sc_normalized: ticket.sc_normalized,
+        action_type: matched ? 'VALINS_FINAL_VERIFIED' : 'VALINS_FINAL_MISMATCH',
+        actor_user_id: actorUserId,
+        actor_name: actorName,
+        actor_role: actorRole,
+        source_channel: 'WEB',
+        message: tgReplyText,
+        metadata: {
+          ocr_valins_id: ocr.valins_id,
+          expected_valins_id: expectedValins,
+          onu_status: ocr.onu_status,
+          drive_file_id: driveData?.drive_file_id || null,
+        },
+        telegram_chat_id: ticket.telegram_chat_id || null,
+        telegram_message_id: sentMsgId,
+        telegram_reply_to_id: ticket.telegram_message_id || null,
+      });
+
+      return jsonResp({
+        ok: true,
+        matched,
+        valins_final_status: nextStatus,
+        ocr_valins_id: ocr.valins_id,
+        expected_valins_id: expectedValins,
+        onu_status: ocr.onu_status,
+        message: tgReplyText,
+        ticket: updatedTicket,
+      });
     }
 
     return jsonResp({ error: `Action tidak dikenal: ${action}` }, 400);

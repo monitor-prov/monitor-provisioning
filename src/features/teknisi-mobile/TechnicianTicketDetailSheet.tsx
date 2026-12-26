@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Loader2, MessageSquare, RefreshCw, Send, X } from 'lucide-react';
+import { Camera, CheckCircle2, ExternalLink, Loader2, MessageSquare, RefreshCw, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from 'src/components/ui/sheet';
 import { Badge } from 'src/components/ui/badge';
@@ -17,6 +17,8 @@ import {
   subscribeTicketLogsRealtime,
 } from 'src/services/supabase/realtime.service';
 import { fmtShortDate } from 'src/lib/kawal-logic';
+import { compressImageForUpload } from 'src/lib/media-utils';
+import { verifyValinsFinalWeb } from 'src/services/supabase/dispatch-bridge.service';
 import {
   fetchTicketFullDetailById,
   sendTechnicianWebReply,
@@ -41,6 +43,7 @@ const TechnicianTicketDetailSheet = ({
 }: TechnicianTicketDetailSheetProps) => {
   const { markTicketRead } = useKawalData();
   const [detail, setDetail] = useState<TicketFullDetail | null>(null);
+  const [uploadingValins, setUploadingValins] = useState(false);
   const [loading, setLoading] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
@@ -121,6 +124,37 @@ const TechnicianTicketDetailSheet = ({
   };
 
   const activeTk = detail?.ticket || ticket;
+  const valinsStatus = activeTk?.valins_final_status || 'NONE';
+  const needsValinsUpload = valinsStatus === 'REQUESTED' || valinsStatus === 'MISMATCH';
+
+  const handleUploadValinsFinal = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeTk || uploadingValins) return;
+    setUploadingValins(true);
+    try {
+      const compressed = await compressImageForUpload(file);
+      const res = await verifyValinsFinalWeb({
+        ticketId: activeTk.id,
+        base64: compressed.base64,
+        mimeType: compressed.mimeType,
+        fileName: `valins_akhir_${activeTk.sc_normalized}.jpg`,
+      });
+      URL.revokeObjectURL(compressed.previewObjectUrl);
+      if (res.matched) {
+        toast.success(`Valins Akhir COCOK (${res.ocr_valins_id})!`);
+      } else {
+        toast.error(
+          `Valins tidak cocok (terbaca: ${res.ocr_valins_id || '-'}, seharusnya: ${res.expected_valins_id}). Kirim ulang.`,
+        );
+      }
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal verifikasi Valins Akhir.');
+    } finally {
+      setUploadingValins(false);
+    }
+  };
   const stageMeta = getWorkflowStageMeta(activeTk?.workflow_stage);
   const act = detail?.activation || null;
 
@@ -187,6 +221,57 @@ const TechnicianTicketDetailSheet = ({
                     Catatan Service Area
                   </div>
                   <div className="text-foreground mt-0.5">{activeTk.sa_review_note}</div>
+                </div>
+              )}
+
+              {/* Upload Eviden Valins Akhir (OCR) */}
+              {needsValinsUpload && (
+                <div
+                  className={`rounded-xl border p-3.5 space-y-2.5 ${
+                    valinsStatus === 'MISMATCH'
+                      ? 'bg-lighterror/60 border-error/40'
+                      : 'bg-lightwarning/60 border-warning/40'
+                  }`}
+                >
+                  <div className="text-xs font-bold text-foreground">
+                    {valinsStatus === 'MISMATCH'
+                      ? 'Valins Akhir Tidak Cocok — Kirim Ulang'
+                      : 'Helpdesk Meminta Eviden Valins Akhir'}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {valinsStatus === 'MISMATCH'
+                      ? `OCR terbaca: ${activeTk?.valins_final_ocr_id || 'tidak terbaca'}. Unggah ulang screenshot Valins yang sesuai ID ${act?.id_valins || '-'}.`
+                      : 'Unggah screenshot hasil Valins Apps di sini atau reply foto di Group Telegram.'}
+                  </div>
+                  <label className="inline-flex items-center justify-center gap-2 w-full h-10 rounded-xl bg-primary text-white text-xs font-semibold cursor-pointer hover:bg-primaryemphasis transition-colors">
+                    {uploadingValins ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Memverifikasi OCR...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="h-4 w-4" />
+                        <span>Upload Screenshot Valins Akhir</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingValins}
+                      onChange={(e) => void handleUploadValinsFinal(e)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {(valinsStatus === 'VERIFIED' || valinsStatus === 'BYPASSED') && (
+                <div className="rounded-xl border border-success/35 bg-lightsuccess/50 px-3.5 py-2.5 flex items-center gap-2 text-[11.5px] font-semibold text-successemphasis dark:text-success">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    Valins Akhir CLEAR ({valinsStatus === 'VERIFIED' ? `OCR ${activeTk?.valins_final_ocr_id}` : `Bypass ${activeTk?.valins_final_manual_id}`})
+                  </span>
                 </div>
               )}
 

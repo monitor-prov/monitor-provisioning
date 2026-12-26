@@ -7,7 +7,9 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
+  ScanLine,
   Send,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -47,8 +49,10 @@ import { buildTodayHistoryEntry } from 'src/lib/team-helpers';
 import {
   fetchTicketFullDetailById,
   formatActivationParamsCopyText,
+  hdBypassValinsFinalWorkflow,
   hdMarkManualPsWorkflow,
   hdPickupTicketWorkflow,
+  hdRequestValinsFinalWorkflow,
   sendHelpdeskChatReply,
   syncSystemPsForTicket,
   type TicketFullDetail,
@@ -93,6 +97,11 @@ const HelpdeskTicketDrawer = ({
   const [psDateLocal, setPsDateLocal] = useState(toDatetimeLocalNow);
   const [markingPs, setMarkingPs] = useState(false);
   const [syncingSysPs, setSyncingSysPs] = useState(false);
+  const [reqValinsBusy, setReqValinsBusy] = useState(false);
+  const [bypassOpen, setBypassOpen] = useState(false);
+  const [bypassValinsId, setBypassValinsId] = useState('');
+  const [bypassNote, setBypassNote] = useState('');
+  const [bypassBusy, setBypassBusy] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -151,7 +160,8 @@ const HelpdeskTicketDrawer = ({
     if (
       ticket.workflow_stage !== detail.ticket.workflow_stage ||
       ticket.picked_by_hd !== detail.ticket.picked_by_hd ||
-      ticket.ps_notified_at !== detail.ticket.ps_notified_at
+      ticket.ps_notified_at !== detail.ticket.ps_notified_at ||
+      ticket.valins_final_status !== detail.ticket.valins_final_status
     ) {
       setDetail((prev) => (prev ? { ...prev, ticket } : prev));
     }
@@ -192,6 +202,61 @@ const HelpdeskTicketDrawer = ({
     isHdInProgress && activeTk?.picked_by_hd && activeTk.picked_by_hd !== userId && !isAdmin,
   );
   const canChatAndComplete = canActHd && isHdInProgress && !isPickedByOther;
+  const valinsStatus = activeTk?.valins_final_status || 'NONE';
+  const isValinsCleared = valinsStatus === 'VERIFIED' || valinsStatus === 'BYPASSED';
+
+  const handleRequestValinsFinal = async () => {
+    if (!activeTk || reqValinsBusy) return;
+    setReqValinsBusy(true);
+    try {
+      const res = await hdRequestValinsFinalWorkflow({
+        ticket: activeTk,
+        actorUserId: userId,
+        actorName,
+        actorRole: role,
+      });
+      upsertLocalTicket(res.ticket);
+      setDetail((prev) => (prev ? { ...prev, ticket: res.ticket } : prev));
+      if (res.telegramWarning) toast.warning(`Permintaan tercatat, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Permintaan Valins Akhir dikirim ke Teknisi & Group Telegram.');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal meminta Valins Akhir.');
+    } finally {
+      setReqValinsBusy(false);
+    }
+  };
+
+  const handleConfirmBypassValins = async () => {
+    if (!activeTk || bypassBusy) return;
+    if (!bypassValinsId.trim()) {
+      toast.warning('Isi ID VALINS manual.');
+      return;
+    }
+    setBypassBusy(true);
+    try {
+      const res = await hdBypassValinsFinalWorkflow({
+        ticket: activeTk,
+        manualValinsId: bypassValinsId,
+        reason: bypassNote,
+        actorUserId: userId,
+        actorName,
+        actorRole: role,
+      });
+      upsertLocalTicket(res.ticket);
+      setDetail((prev) => (prev ? { ...prev, ticket: res.ticket } : prev));
+      setBypassOpen(false);
+      setBypassValinsId('');
+      setBypassNote('');
+      if (res.telegramWarning) toast.warning(`Bypass tersimpan, Telegram gagal: ${res.telegramWarning}`);
+      else toast.success('Valins Akhir di-bypass manual (CLEAR).');
+      await loadDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal bypass Valins.');
+    } finally {
+      setBypassBusy(false);
+    }
+  };
 
   const handlePickup = async () => {
     if (!activeTk || !canActHd || pickingUp) return;
@@ -432,11 +497,13 @@ const HelpdeskTicketDrawer = ({
                         <Button
                           type="button"
                           size="sm"
+                          disabled={!isValinsCleared}
+                          title={!isValinsCleared ? 'Tunggu Valins Akhir COCOK atau Bypass Manual' : 'Tandai PS Manual'}
                           onClick={() => {
                             setPsDateLocal(toDatetimeLocalNow());
                             setPsDialogOpen(true);
                           }}
-                          className="h-8 px-3 text-[11px] font-semibold gap-1 bg-success hover:bg-successemphasis text-[#0a2e28]"
+                          className="h-8 px-3 text-[11px] font-semibold gap-1 bg-success hover:bg-successemphasis text-[#0a2e28] disabled:opacity-50"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Tandai PS Manual</span>
@@ -475,6 +542,96 @@ const HelpdeskTicketDrawer = ({
               </div>
             ) : (
               <>
+                {/* Panel Valins Akhir & OCR */}
+                {activeTk && isHdInProgress && (
+                  <div className="rounded-xl border border-border bg-muted/35 p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                        <ScanLine className="h-3.5 w-3.5 text-primary" />
+                        <span>Valins Akhir (OCR)</span>
+                      </div>
+                      <Badge
+                        variant={
+                          valinsStatus === 'VERIFIED' || valinsStatus === 'BYPASSED'
+                            ? 'lightSuccess'
+                            : valinsStatus === 'MISMATCH'
+                              ? 'lightError'
+                              : valinsStatus === 'REQUESTED'
+                                ? 'lightWarning'
+                                : 'gray'
+                        }
+                        className="text-[10px] font-bold"
+                      >
+                        {valinsStatus === 'VERIFIED'
+                          ? 'COCOK (OCR)'
+                          : valinsStatus === 'BYPASSED'
+                            ? 'BYPASS MANUAL'
+                            : valinsStatus === 'MISMATCH'
+                              ? 'TIDAK COCOK'
+                              : valinsStatus === 'REQUESTED'
+                                ? 'MENUNGGU TEKNISI'
+                                : 'BELUM DIMINTA'}
+                      </Badge>
+                    </div>
+
+                    {valinsStatus === 'VERIFIED' && (
+                      <div className="text-[11px] text-successemphasis dark:text-success font-medium">
+                        OCR ID: <strong className="font-mono">{activeTk.valins_final_ocr_id}</strong>
+                        {activeTk.valins_final_ocr_status ? ` • ${activeTk.valins_final_ocr_status}` : ''}
+                      </div>
+                    )}
+                    {valinsStatus === 'MISMATCH' && (
+                      <div className="text-[11px] text-error font-medium">
+                        OCR terbaca <strong className="font-mono">{activeTk.valins_final_ocr_id || '-'}</strong> (seharusnya <strong className="font-mono">{act?.id_valins || '-'}</strong>). Menunggu kirim ulang teknisi.
+                      </div>
+                    )}
+                    {valinsStatus === 'BYPASSED' && (
+                      <div className="text-[11px] text-successemphasis dark:text-success font-medium">
+                        Bypass oleh <strong>{activeTk.valins_final_bypassed_by_name}</strong> — ID:{' '}
+                        <strong className="font-mono">{activeTk.valins_final_manual_id}</strong>
+                        {activeTk.valins_final_bypass_note ? ` (${activeTk.valins_final_bypass_note})` : ''}
+                      </div>
+                    )}
+
+                    {canChatAndComplete && !isValinsCleared && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={reqValinsBusy}
+                          onClick={() => void handleRequestValinsFinal()}
+                          className="h-8 px-3 text-[11px] font-semibold gap-1.5"
+                        >
+                          {reqValinsBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <ScanLine className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {valinsStatus === 'REQUESTED' || valinsStatus === 'MISMATCH'
+                              ? 'Minta Ulang Valins Akhir'
+                              : 'Minta Valins Akhir'}
+                          </span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setBypassValinsId(act?.id_valins || '');
+                            setBypassNote('');
+                            setBypassOpen(true);
+                          }}
+                          className="h-8 px-3 text-[11px] font-semibold gap-1 border-warning/50 text-warningemphasis dark:text-warning hover:bg-lightwarning"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <span>Bypass Manual</span>
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* System Status Info Banner */}
                 {sysStatusInfo && (
                   <div className="rounded-xl bg-muted/60 border border-border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
@@ -833,6 +990,52 @@ const HelpdeskTicketDrawer = ({
             >
               {markingPs && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Konfirmasi PS &amp; Reply Telegram</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Bypass Valins Manual Dialog (HD & Admin) */}
+      <AlertDialog open={bypassOpen} onOpenChange={(v) => !bypassBusy && setBypassOpen(v)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Bypass Valins Akhir Manual</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">
+              Gunakan jika aplikasi Valins sedang kendala. Tiket akan dianggap CLEAR dan kunci order teknisi langsung terbuka.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">ID VALINS Manual *</Label>
+              <Input
+                value={bypassValinsId}
+                onChange={(e) => setBypassValinsId(e.target.value)}
+                placeholder="Masukkan ID Valins"
+                className="h-9 text-xs font-mono"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs font-semibold">Alasan Bypass</Label>
+              <Input
+                value={bypassNote}
+                onChange={(e) => setBypassNote(e.target.value)}
+                placeholder="Contoh: Aplikasi Valins error / timeout"
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={bypassBusy}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={bypassBusy}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmBypassValins();
+              }}
+              className="bg-primary text-white font-semibold"
+            >
+              {bypassBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>Konfirmasi Bypass</span>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

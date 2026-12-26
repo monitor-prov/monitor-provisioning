@@ -68,6 +68,7 @@ export interface ManagedUser {
 }
 
 export type TelegramGroupType = 'AKTIVASI' | 'KENDALA';
+export type ValinsFinalStatus = 'NONE' | 'REQUESTED' | 'VERIFIED' | 'MISMATCH' | 'BYPASSED';
 
 export interface TelegramGroupRecord {
   id: string;
@@ -144,6 +145,17 @@ export interface DispatchTicketRecord {
   telegram_group_id?: string | null;
   telegram_chat_id?: string | null;
   telegram_message_id?: number | null;
+  valins_final_status?: ValinsFinalStatus | null;
+  valins_final_requested_at?: string | null;
+  valins_final_requested_by?: string | null;
+  valins_final_ocr_id?: string | null;
+  valins_final_ocr_status?: string | null;
+  valins_final_ocr_raw?: string | null;
+  valins_final_verified_at?: string | null;
+  valins_final_bypassed_by?: string | null;
+  valins_final_bypassed_by_name?: string | null;
+  valins_final_bypass_note?: string | null;
+  valins_final_manual_id?: string | null;
   unread_for_roles?: string[];
   last_activity_at?: string | null;
   created_at?: string | null;

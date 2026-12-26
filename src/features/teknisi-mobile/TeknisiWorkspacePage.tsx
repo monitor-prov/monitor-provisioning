@@ -262,6 +262,16 @@ const TeknisiWorkspacePage = () => {
     });
   }, [tugasList.length, tiketList.length, riwayatList.length, returnedCount]);
 
+  const blockingValinsTicket = useMemo(() => {
+    return (
+      Object.values(ticketsBySc).find(
+        (tk) =>
+          tk.workflow_stage === 'HD_IN_PROGRESS' &&
+          (tk.valins_final_status === 'REQUESTED' || tk.valins_final_status === 'MISMATCH'),
+      ) || null
+    );
+  }, [ticketsBySc]);
+
   const handleAfterSubmit = (res: { ticket: DispatchTicketRecord; nextOrder: OrderRecord }) => {
     const histEntry = buildTodayHistoryEntry(res.nextOrder, lookups, todayRoster);
     patchLocalOrder(
@@ -345,6 +355,28 @@ const TeknisiWorkspacePage = () => {
       )}
 
       {/* Alert Banner when SA returns a Kendala ticket to Technician */}
+      {/* Kunci Order Lain bila ada Valins Akhir yang belum CLEAR */}
+      {blockingValinsTicket && (
+        <div className="rounded-2xl border border-error/45 bg-lighterror/65 p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0 text-xs">
+            <div className="font-bold text-error">
+              Wajib Kirim Valins Akhir ({blockingValinsTicket.ticket_no})
+            </div>
+            <div className="text-[11px] text-foreground/80 mt-0.5">
+              Aktivasi order lain dikunci sampai Valins Akhir cocok atau di-bypass HD.
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setDetailTicket(blockingValinsTicket)}
+            className="h-8 px-3 text-[11px] font-semibold bg-error hover:bg-erroremphasis text-white shrink-0"
+          >
+            Kirim
+          </Button>
+        </div>
+      )}
+
       {returnedCount > 0 && (
         <div className="rounded-xl bg-lighterror border border-error/35 px-4 py-3 flex items-center gap-2.5 text-xs text-error">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -578,11 +610,16 @@ const TeknisiWorkspacePage = () => {
                       <Button
                         type="button"
                         size="sm"
+                        disabled={Boolean(blockingValinsTicket && blockingValinsTicket.sc_normalized !== o.sc_normalized)}
                         onClick={() => setActivationOrder(o)}
-                        className="h-9 flex-1 text-xs font-semibold gap-1.5 bg-success hover:bg-successemphasis text-[#0a2e28]"
+                        className="h-9 flex-1 text-xs font-semibold gap-1.5 bg-success hover:bg-successemphasis text-[#0a2e28] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Aktivasi</span>
+                        <span>
+                          {blockingValinsTicket && blockingValinsTicket.sc_normalized !== o.sc_normalized
+                            ? 'Terkunci Valins'
+                            : 'Aktivasi'}
+                        </span>
                       </Button>
                       <Button
                         type="button"
