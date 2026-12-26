@@ -138,13 +138,32 @@ async function sendMediaGroupOrMessage(params: {
   caption: string;
   mediaItems: MediaInputItem[];
 }): Promise<{ primaryMessageId: number; allMessageIds: number[] }> {
-  const { token, chatId, threadId, caption, mediaItems } = params;
-  const { main, overflow } = splitCaptionIfNeeded(caption);
+  const { token, chatId, threadId, mediaItems } = params;
 
-  if (!mediaItems || mediaItems.length === 0) {
+  // Pisahkan video agar tidak dikirim sebagai file biner ke Telegram (hindari connection reset).
+  // Video tetap aman tersimpan di Google Drive dan dilampirkan sebagai link di caption.
+  const photoItems = (mediaItems || []).filter((m) => m.media_type !== 'video');
+  const videoItems = (mediaItems || []).filter((m) => m.media_type === 'video');
+
+  let finalCaption = params.caption.trim();
+  if (videoItems.length > 0) {
+    const videoLinks = videoItems
+      .map((v, idx) => {
+        const label = v.evidence_label || `Video #${idx + 1}`;
+        return v.drive_file_id
+          ? `🎬 ${label}: https://drive.google.com/file/d/${v.drive_file_id}/view`
+          : `🎬 ${label} (tersimpan di Web KAWAL)`;
+      })
+      .join('\n');
+    finalCaption = `${finalCaption}\n\n${videoLinks}`;
+  }
+
+  const { main, overflow } = splitCaptionIfNeeded(finalCaption);
+
+  if (photoItems.length === 0) {
     const body: Record<string, unknown> = {
       chat_id: chatId,
-      text: caption,
+      text: finalCaption,
       disable_web_page_preview: true,
     };
     if (threadId) body.message_thread_id = threadId;
@@ -153,8 +172,8 @@ async function sendMediaGroupOrMessage(params: {
     return { primaryMessageId: msg.message_id, allMessageIds: [msg.message_id] };
   }
 
-  // Batasi maksimal 10 media per group sesuai limit Telegram Bot API
-  const slice = mediaItems.slice(0, MAX_MEDIA_GROUP_ITEMS);
+  // Batasi maksimal 10 foto per group sesuai limit Telegram Bot API
+  const slice = photoItems.slice(0, MAX_MEDIA_GROUP_ITEMS);
   const form = new FormData();
   form.append('chat_id', chatId);
   if (threadId) form.append('message_thread_id', String(threadId));
@@ -1068,7 +1087,8 @@ Deno.serve(async (req: Request) => {
 
     return jsonResp({ error: `Action tidak dikenal: ${action}` }, 400);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return jsonResp({ error: message }, 500);
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const safeMsg = rawMsg.replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot***MASKED***');
+    return jsonResp({ error: safeMsg }, 500);
   }
 });

@@ -393,7 +393,7 @@ const KendalaReportSheet = ({
                   Eviden Foto / Video <span className="text-error">*</span> ({mediaList.length}/
                   {MAX_KENDALA_MEDIA})
                 </Label>
-                <span className="text-[10.5px] text-muted-foreground">Galeri maks 15 MB • Rekam 3 mnt</span>
+                <span className="text-[10.5px] text-muted-foreground">Galeri maks 15 MB • Rekam HD 2 mnt</span>
               </div>
 
               <Button
@@ -404,7 +404,7 @@ const KendalaReportSheet = ({
                 className="w-full h-10 text-xs font-semibold gap-2 border-primary/45 text-primary hover:bg-lightprimary"
               >
                 <Video className="h-4 w-4" />
-                <span>Rekam Video Rute (480p • Maks 3 Menit)</span>
+                <span>Rekam Video Rute (720p HD • Maks 2 Menit)</span>
               </Button>
 
               <label className="w-full py-5 px-4 rounded-xl border-2 border-dashed border-border hover:border-primary bg-muted/35 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-muted-foreground hover:text-primary transition-colors">

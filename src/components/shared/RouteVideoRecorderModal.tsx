@@ -5,9 +5,9 @@ import { toast } from 'sonner';
 import { Button } from 'src/components/ui/button';
 import { formatBytes } from 'src/lib/media-utils';
 
-const MAX_DURATION_SEC = 180; // 3 menit
+const MAX_DURATION_SEC = 120; // 2 menit (720p HD ~14 MB)
 const MAX_RECORD_BYTES = 14 * 1024 * 1024; // 14 MB (aman di bawah batas 15 MB)
-const VIDEO_BITRATE = 550_000; // ~550 kbps (480p hemat kuota & cepat upload)
+const VIDEO_BITRATE = 1_200_000; // ~1.2 Mbps (720p HD tajam untuk review rute)
 const AUDIO_BITRATE = 64_000;
 
 interface RouteVideoRecorderModalProps {
@@ -103,8 +103,8 @@ export function RouteVideoRecorderModal({
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: 'environment' },
-              width: { ideal: 854, max: 960 },
-              height: { ideal: 480, max: 540 },
+              width: { ideal: 1280, max: 1280 },
+              height: { ideal: 720, max: 720 },
               frameRate: { ideal: 24, max: 30 },
             },
             audio: true,
@@ -114,8 +114,8 @@ export function RouteVideoRecorderModal({
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: 'environment' },
-              width: { ideal: 854, max: 960 },
-              height: { ideal: 480, max: 540 },
+              width: { ideal: 1280, max: 1280 },
+              height: { ideal: 720, max: 720 },
             },
             audio: false,
           });
@@ -222,7 +222,7 @@ export function RouteVideoRecorderModal({
       const sec = Math.floor((Date.now() - startedAt) / 1000);
       setElapsedSec(sec);
       if (sec >= MAX_DURATION_SEC) {
-        toast.info('Batas durasi 3 menit tercapai. Rekaman otomatis disimpan.');
+        toast.info('Batas durasi 2 menit tercapai. Rekaman otomatis disimpan.');
         handleStopAndSave();
       }
     }, 500);
@@ -240,7 +240,7 @@ export function RouteVideoRecorderModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Perekam Video Rute 480p"
+      aria-label="Perekam Video Rute 720p HD"
       className="fixed inset-0 z-[110] pointer-events-auto bg-black flex flex-col select-none"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
@@ -251,9 +251,9 @@ export function RouteVideoRecorderModal({
         <div className="flex items-center gap-2 min-w-0">
           <Video className="h-4 w-4 text-warning shrink-0" />
           <div className="min-w-0">
-            <div className="text-xs font-bold truncate">Rekam Video Rute (480p Hemat)</div>
+            <div className="text-xs font-bold truncate">Rekam Video Rute (720p HD)</div>
             <div className="text-[10.5px] text-white/70 font-mono tabular-nums">
-              {formatTimer(elapsedSec)} / 03:00 • {formatBytes(recordedBytes)} / 14 MB
+              {formatTimer(elapsedSec)} / 02:00 • {formatBytes(recordedBytes)} / 14 MB
             </div>
           </div>
         </div>
